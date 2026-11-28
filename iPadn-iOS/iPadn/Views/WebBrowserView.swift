@@ -81,6 +81,7 @@ private struct WebViewBridge: UIViewRepresentable {
         let web = WKWebView(frame: .zero, configuration: config)
         web.allowsBackForwardNavigationGestures = true
         web.navigationDelegate = context.coordinator
+        web.uiDelegate = context.coordinator
         web.load(URLRequest(url: url))
         return web
     }
@@ -89,9 +90,24 @@ private struct WebViewBridge: UIViewRepresentable {
         context.coordinator.parent = self
     }
 
-    final class Coordinator: NSObject, WKNavigationDelegate {
+    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
         var parent: WebViewBridge
         init(_ parent: WebViewBridge) { self.parent = parent }
+
+        // target=_blank / window.open 的链接（蓝奏云文件行等）默认会被丢弃，
+        // 这里把新窗口请求在当前 webview 内继续导航，否则点文件毫无反应。
+        func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                      for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+            if let url = navigationAction.request.url {
+                webView.load(URLRequest(url: url))
+            }
+            return nil
+        }
+
+        func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+                      decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            decisionHandler(.allow)
+        }
 
         func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
             parent.loading = true; parent.errorText = nil
