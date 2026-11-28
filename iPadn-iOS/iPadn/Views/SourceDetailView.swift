@@ -16,8 +16,18 @@ struct SourceDetailView: View {
 
     @State private var browsing: BrowserLink?
     @State private var confirmDelete = false
+    @State private var searchText = ""
 
     private var apps: [SourceApp] { sources.apps(forSourceID: sourceID) }
+    /// 按关键词过滤本源应用（名称/开发者/副标题/描述/分类）。
+    private var filteredApps: [SourceApp] {
+        let term = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !term.isEmpty else { return apps }
+        return apps.filter { app in
+            [app.name, app.developer, app.subtitle, app.description, app.category]
+                .joined(separator: " ").lowercased().contains(term)
+        }
+    }
     private var extra: SourceExtra? { sources.extras(forSourceID: sourceID) }
     private var busy: Bool { sources.syncing.contains(sourceID) }
 
@@ -134,31 +144,35 @@ struct SourceDetailView: View {
             HStack {
                 Text("全部应用").font(.headline)
                 Spacer()
-                Text("共 \(apps.count) 个软件").font(.subheadline).foregroundStyle(.secondary)
+                Text("共 \(filteredApps.count) 个软件").font(.subheadline).foregroundStyle(.secondary)
             }
+            SearchInput(text: $searchText, placeholder: "搜索本软件源", capsule: true)
             let grouped = groupedApps
-            ForEach(grouped.keys.sorted(), id: \.self) { cat in
-                Section {
-                    ForEach(grouped[cat] ?? []) { app in
-                        SourceDetailAppRow(app: app) { openLink(app) }
-                    }
-                } header: {
-                    Text(cat).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-                        .padding(.top, 8)
-                }
-            }
-            if apps.isEmpty {
-                Text(busy ? "正在同步应用…" : "该源暂无应用")
+            if grouped.isEmpty {
+                Text(searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                     ? (busy ? "正在同步应用…" : "该源暂无应用")
+                     : "没有匹配的应用")
                     .font(.subheadline).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity).padding(.vertical, 24)
+            } else {
+                ForEach(grouped.keys.sorted(), id: \.self) { cat in
+                    Section {
+                        ForEach(grouped[cat] ?? []) { app in
+                            SourceDetailAppRow(app: app) { openLink(app) }
+                        }
+                    } header: {
+                        Text(cat).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                            .padding(.top, 8)
+                    }
+                }
             }
         }
     }
 
-    /// 按分类分组；无分类归入「未分类」，组内保持源顺序平铺。
+    /// 按分类分组；无分类归入「未分类」，组内保持源顺序平铺；受搜索过滤。
     private var groupedApps: [String: [SourceApp]] {
         var map: [String: [SourceApp]] = [:]
-        for app in apps {
+        for app in filteredApps {
             let cat = app.category.isEmpty ? "未分类" : app.category
             map[cat, default: []].append(app)
         }

@@ -13,6 +13,8 @@ struct SourcesView: View {
     @State private var adding = false
     @State private var browsing: BrowserLink?
     @State private var showingBuiltinSettings = false
+    /// 软件源列表默认收起，点标题行按钮展开/收起。
+    @State private var sourcesExpanded = false
 
     var body: some View {
         NavigationStack {
@@ -100,46 +102,59 @@ struct SourcesView: View {
 
     private var sourcesSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("全部软件源").font(.headline)
-                Spacer()
-                Text("\(sources.sources.count + (sources.builtin != nil ? 1 : 0)) 个").font(.subheadline).foregroundStyle(.secondary)
-            }
-            // 内置软件源置顶
-            if let builtin = sources.builtin {
-                NavigationLink {
-                    SourceDetailView(
-                        sources: sources,
-                        source: builtin,
-                        sourceID: SourceManager.builtinID,
-                        isBuiltin: true,
-                        onRefresh: { Task { await sources.syncBuiltin() } },
-                        onSettings: { showingBuiltinSettings = true },
-                        openLink: openLink
-                    )
-                } label: {
-                    SourceRowLabel(source: builtin, busy: sources.syncing.contains(SourceManager.builtinID))
+            Button {
+                sourcesExpanded.toggle()
+            } label: {
+                HStack {
+                    Text("全部软件源").font(.headline)
+                    Spacer()
+                    Text("\(sources.sources.count + (sources.builtin != nil ? 1 : 0)) 个")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                    Image(systemName: sourcesExpanded ? "chevron.up" : "chevron.down")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.secondary)
                 }
-                .buttonStyle(.plain)
+                .contentShape(Rectangle())
             }
-            if sources.sources.isEmpty && sources.builtin == nil {
-                emptySources
-            } else {
-                ForEach(sources.sources) { source in
+            .buttonStyle(.plain)
+
+            if sourcesExpanded {
+                // 内置软件源置顶
+                if let builtin = sources.builtin {
                     NavigationLink {
                         SourceDetailView(
                             sources: sources,
-                            source: source,
-                            sourceID: source.id,
-                            isBuiltin: false,
-                            onRefresh: { Task { await sources.sync(sourceID: source.id) } },
-                            onDelete: { sources.removeSource(source.id) },
+                            source: builtin,
+                            sourceID: SourceManager.builtinID,
+                            isBuiltin: true,
+                            onRefresh: { Task { await sources.syncBuiltin() } },
+                            onSettings: { showingBuiltinSettings = true },
                             openLink: openLink
                         )
                     } label: {
-                        SourceRowLabel(source: source, busy: sources.syncing.contains(source.id))
+                        SourceRowLabel(source: builtin, busy: sources.syncing.contains(SourceManager.builtinID))
                     }
                     .buttonStyle(.plain)
+                }
+                if sources.sources.isEmpty && sources.builtin == nil {
+                    emptySources
+                } else {
+                    ForEach(sources.sources) { source in
+                        NavigationLink {
+                            SourceDetailView(
+                                sources: sources,
+                                source: source,
+                                sourceID: source.id,
+                                isBuiltin: false,
+                                onRefresh: { Task { await sources.sync(sourceID: source.id) } },
+                                onDelete: { sources.removeSource(source.id) },
+                                openLink: openLink
+                            )
+                        } label: {
+                            SourceRowLabel(source: source, busy: sources.syncing.contains(source.id))
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
             }
         }
