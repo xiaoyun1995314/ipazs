@@ -12,6 +12,7 @@ struct PackageSourceDetailView: View {
     @State private var confirmingDelete = false
     @State private var deleting = false
     @State private var quickBuildInfo: QuickBuildInfo?
+    @State private var signingJob: DownloadJob?
     @Environment(\.dismiss) private var dismiss
 
     private var job: DownloadJob? { manager.jobs.first { $0.id == jobID } }
@@ -119,6 +120,11 @@ struct PackageSourceDetailView: View {
             ToolbarItem(placement: .compatibleTopBarTrailing) {
                 Menu {
                     if exists, let url {
+                        if let job {
+                            Button("签名", systemImage: "signature") {
+                                signingJob = job
+                            }
+                        }
                         Button("重新检查", systemImage: "arrow.clockwise") {
                             Task { await ui.detect(url, force: true) }
                         }.disabled(ui.detecting.contains(url))
@@ -144,6 +150,12 @@ struct PackageSourceDetailView: View {
             }
         }
         .packageFilePresenter($presentation)
+        .sheet(item: $signingJob) { job in
+            SigningSignView(job: job)
+                .sheetNotice()
+                .environmentObject(store)
+                .environmentObject(manager)
+        }
         .actionConfirmation(
             isPresented: $confirmingDelete,
             title: "删除原始 IPA？",
