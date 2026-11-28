@@ -44,6 +44,11 @@ struct DownloadsView: View {
     @ObservedObject private var fairPlay = FairPlayHub.shared.service
     @ObservedObject private var decryptRecords = DecryptRecordStore.shared
     @ObservedObject private var packages = FairPlayPresentation.shared
+    /// 已签名产物（signedOutputDirectory 内的 .ipa），供下载页「已签名」分区一键安装。
+    @ObservedObject private var signing = SigningStore.shared
+    @State private var signedFiles: [SignedFile] = []
+    @State private var installingSigned: URL?
+    @State private var signedInstallMessage: String?
     @State private var pendingPackage: PackageRoute?
     @State private var pendingStart: UUID?
     @State private var pendingLibrary = false
@@ -147,11 +152,13 @@ struct DownloadsView: View {
             #if canImport(TestFlightKit)
             tfProducts.refresh()
             #endif
+            refreshSignedFiles()
         }
         .refreshable {
             #if canImport(TestFlightKit)
             tfProducts.refresh()
             #endif
+            refreshSignedFiles()
             await store.checkForUpdates(force: true)
         }
         .animation(UX.motion(reduceMotion), value: manager.jobs.map(\.id))
@@ -601,6 +608,89 @@ struct DownloadsView: View {
         }
     }
 
+    // MARK: - 已签名产物（下载页「已签名」分区）
+
+    /// 扫描签名输出目录内的 .ipa，按修改时间倒序。
+    private func refreshSignedFiles() {
+        let directory = signing.signedOutputDirectory
+        let entries = (try? FileManager.default.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey]
+        )) ?? []
+        let built: [SignedFile] = entries
+            .filter { $0.pathExtension.lowercased() == "ipa" }
+            .compactMap { url in
+                let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
+                let size = Int64(values?.fileSize ?? 0)
+                let modified = values?.contentModificationDate ?? .distantPast
+                return SignedFile(url: url, size: size, modified: modified)
+            }
+        signedFiles = built.sorted { $0.modified > $1.modified }
+    }
+
+    /// 读取 IPA 的 bundleID 后发起原生安装（与签名页安装一致）。
+    private func installSigned(_ file: SignedFile) {
+        installingSigned = file.url
+        signedInstallMessage = "正在安装…"
+        Task { @MainActor in
+            do {
+                let app = try await Task.detached(priority: .utility) {
+                    try PackageService.inspect(file.url)
+                }.value
+                try await InstallCoordinator.shared.accept(
+                    package: file.url,
+                    bundleID: app.bundleID,
+                    source: .local,
+                    method: .native,
+                    installation: nil
+                ) { text in
+                    signedInstallMessage = text
+                }
+                installingSigned = nil
+                signedInstallMessage = nil
+                store.infoMessage = AppText.text("安装已发起")
+            } catch {
+                installingSigned = nil
+                signedInstallMessage = nil
+                store.errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    @ViewBuilder private func signedRow(_ file: SignedFile) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(verbatim: file.url.lastPathComponent)
+                    .font(.body.weight(.medium))
+                    .lineLimit(1)
+                Text(verbatim: file.detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            if installingSigned == file.url {
+                ProgressView()
+                    .progressViewStyle(.circular)
+                    .tint(UX.tint)
+                    .frame(width: 28, height: 28)
+            } else {
+                Button {
+                    installSigned(file)
+                } label: {
+                    Text("安装")
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 7)
+                        .background(UX.tint.opacity(0.12), in: Capsule())
+                        .foregroundStyle(UX.tint)
+                }
+                .buttonStyle(.plain)
+                .disabled(installingSigned != nil)
+                .accessibilityIdentifier("downloads.signed.install")
+            }
+        }
+    }
+
     @ViewBuilder private func downloadList(visible: [DownloadJob], updates: [UUID: StoreApp]) -> some View {
             #if canImport(TestFlightKit)
             let visibleActiveTF = filteredActiveTFItems
@@ -633,6 +723,22 @@ struct DownloadsView: View {
                             .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                     }
                     .listRowBackground(Color.clear).listRowSeparator(.hidden)
+                }
+                if !signedFiles.isEmpty {
+                    Section {
+                        ForEach(signedFiles) { file in
+                            signedRow(file)
+                        }
+                    } header: {
+                        HStack(spacing: 6) {
+                            Text("已签名")
+                            Spacer()
+                        }
+                    } footer: {
+                        Text("已签名的包可以一键安装")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 if let error = manager.storageError { Section { InlineIssue(message: error) } }
                 if InstallLog.insideLiveContainer && !liveContainerTipDismissed {
