@@ -445,7 +445,9 @@ struct RootView: View {
             #endif
         }
         .compatibleOnChange(of: packages.navigationRevision) { _ in
-            guard store.settings.proMode else { packages.clearPath(); return }
+            // push/navigate 会 bump revision；非 Pro Mode 下 packages 的 NavigationStack
+            // 由 path 自行驱动，这里绝不能 clearPath，否则刚压入的路由被清掉、点进去就弹回。
+            guard store.settings.proMode else { return }
             tabs.select(.packages, in: tabOrder)
         }
         .onReceive(packages.service.$phase.removeDuplicates()) { phase in

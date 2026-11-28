@@ -84,7 +84,8 @@ final class FairPlayPresentation: ObservableObject {
     }
 
     func push(_ route: PackageRoute) {
-        routes.append(route)
+        // 只驱动 path（NavigationStack 的真实数据源），routes 在 didSet 中镜像同步，
+        // 避免先改 routes 再 append path 时 didSet 误裁剪刚压入的路由。
         path.append(route)
         navigationRevision = UUID()
     }
