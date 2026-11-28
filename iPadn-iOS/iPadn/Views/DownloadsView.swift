@@ -47,8 +47,12 @@ struct DownloadsView: View {
     /// 已签名产物（signedOutputDirectory 内的 .ipa），供下载页「已签名」分区一键安装。
     @ObservedObject private var signing = SigningStore.shared
     @State private var signedFiles: [SignedFile] = []
+    /// 后台读取的签名包元信息（显示名 / bundleID / 版本），键为文件 URL。
+    @State private var signedApps: [URL: StoreApp] = [:]
     @State private var installingSigned: URL?
     @State private var signedInstallMessage: String?
+    @State private var pendingDeleteSigned: URL?
+    @State private var confirmingDeleteSigned = false
     @State private var pendingPackage: PackageRoute?
     @State private var pendingStart: UUID?
     @State private var pendingLibrary = false
@@ -388,6 +392,12 @@ struct DownloadsView: View {
                 #endif
             }
         }
+        .actionConfirmation(isPresented: $confirmingDeleteSigned, title: "删除这个签名包？", message: "文件会从本地删除，无法恢复。", confirmTitle: "删除") {
+            let url = pendingDeleteSigned
+            pendingDeleteSigned = nil
+            guard let url else { return }
+            deleteSigned(url)
+        }
         .sheet(item: $inspectingPackage) { target in
             NavigationStack {
                 PackageInfoView(file: target.file, job: target.job)
@@ -610,7 +620,7 @@ struct DownloadsView: View {
 
     // MARK: - 已签名产物（下载页「已签名」分区）
 
-    /// 扫描签名输出目录内的 .ipa，按修改时间倒序。
+    /// 扫描签名输出目录内的 .ipa，按修改时间倒序；并后台读取各包显示名/bundleID。
     private func refreshSignedFiles() {
         let directory = signing.signedOutputDirectory
         let entries = (try? FileManager.default.contentsOfDirectory(
@@ -626,29 +636,53 @@ struct DownloadsView: View {
                 return SignedFile(url: url, size: size, modified: modified)
             }
         signedFiles = built.sorted { $0.modified > $1.modified }
+        // 后台预取元信息：文件名常为 UUID，需从 Info.plist 读显示名。
+        let urls = Set(built.map { $0.url })
+        let cached = signedApps.filter { urls.contains($0.key) }
+        signedApps = cached
+        for url in urls where cached[url] == nil {
+            Task.detached(priority: .utility) {
+                let app = try? PackageService.inspect(url)
+                await MainActor.run {
+                    guard let app else { return }
+                    signedApps[url] = app
+                }
+            }
+        }
     }
 
-    /// 读取 IPA 的 bundleID 后发起原生安装（与签名页安装一致）。
+    /// 删除签名包文件并刷新列表。
+    private func deleteSigned(_ url: URL) {
+        do {
+            try FileManager.default.removeItem(at: url)
+        } catch {
+            store.errorMessage = error.localizedDescription
+        }
+        refreshSignedFiles()
+    }
+
+    /// 走「一键安装」(palera.in)：起本地 manifest 服务并把安装链接交给系统。
     private func installSigned(_ file: SignedFile) {
+        guard let app = signedApps[file.url] else {
+            store.errorMessage = AppText.text("正在读取安装包信息，请稍候再试")
+            return
+        }
         installingSigned = file.url
-        signedInstallMessage = "正在安装…"
+        signedInstallMessage = "正在准备安装…"
         Task { @MainActor in
             do {
-                let app = try await Task.detached(priority: .utility) {
-                    try PackageService.inspect(file.url)
-                }.value
-                try await InstallCoordinator.shared.accept(
-                    package: file.url,
+                let job = DownloadJob(app: StoreApp(
+                    id: app.id,
+                    name: app.name,
                     bundleID: app.bundleID,
-                    source: .local,
-                    method: .native,
-                    installation: nil
-                ) { text in
-                    signedInstallMessage = text
-                }
+                    version: app.version
+                ), status: .completed)
+                let url = try await store.installation.automaticInstallURL(job: job, file: file.url)
+                try Task.checkCancellation()
                 installingSigned = nil
                 signedInstallMessage = nil
                 store.infoMessage = AppText.text("安装已发起")
+                openURL(url)
             } catch {
                 installingSigned = nil
                 signedInstallMessage = nil
@@ -658,14 +692,18 @@ struct DownloadsView: View {
     }
 
     @ViewBuilder private func signedRow(_ file: SignedFile) -> some View {
-        HStack(alignment: .center, spacing: 12) {
+        let app = signedApps[file.url]
+        let displayName = app?.name.isEmpty == false ? app!.name : file.url.deletingPathExtension().lastPathComponent
+        let subtitle = app?.version.isEmpty == false ? "版本 \(app!.version)" : file.detail
+        return HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(verbatim: file.url.lastPathComponent)
+                Text(verbatim: displayName)
                     .font(.body.weight(.medium))
                     .lineLimit(1)
-                Text(verbatim: file.detail)
+                Text(verbatim: subtitle)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
             Spacer()
             if installingSigned == file.url {
@@ -688,6 +726,17 @@ struct DownloadsView: View {
                 .disabled(installingSigned != nil)
                 .accessibilityIdentifier("downloads.signed.install")
             }
+            Button(role: .destructive) {
+                pendingDeleteSigned = file.url
+                confirmingDeleteSigned = true
+            } label: {
+                Image(systemName: "trash")
+                    .foregroundStyle(.secondary)
+                    .frame(width: 32, height: 32)
+            }
+            .buttonStyle(.plain)
+            .disabled(installingSigned != nil)
+            .accessibilityIdentifier("downloads.signed.delete")
         }
     }
 
