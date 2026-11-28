@@ -98,9 +98,10 @@ private struct WebViewBridge: UIViewRepresentable {
         // 这里把新窗口请求在当前 webview 内继续导航，否则点文件毫无反应。
         func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                       for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-            if let url = navigationAction.request.url {
-                webView.load(URLRequest(url: url))
-            }
+            let url = navigationAction.request.url
+            // 空窗口 / about:blank 不抢导航，交给页面后续 location.href 自行跳转，避免二次加载竞态。
+            guard let url, url.scheme == "http" || url.scheme == "https" else { return nil }
+            webView.load(URLRequest(url: url))
             return nil
         }
 
@@ -116,13 +117,20 @@ private struct WebViewBridge: UIViewRepresentable {
             parent.loading = false
             parent.canGoBack = webView.canGoBack
             parent.title = webView.title
+            parent.errorText = nil
+        }
+        // 重定向中途取消（NSURLErrorCancelled / -999）不是真失败，不盖错误页。
+        private func isCancelled(_ error: Error) -> Bool {
+            (error as? URLError)?.code == .cancelled
         }
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
             parent.loading = false
+            guard !isCancelled(error) else { return }
             parent.errorText = error.localizedDescription
         }
         func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
             parent.loading = false
+            guard !isCancelled(error) else { return }
             parent.errorText = error.localizedDescription
         }
     }
