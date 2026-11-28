@@ -7,16 +7,30 @@ import WebKit
 struct WebBrowserView: View {
     let url: URL
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var store: ToolStore
     @State private var canGoBack = false
     @State private var loading = true
     @State private var errorText: String?
     @State private var dynamicTitle: String?
 
+    /// 识别到真实文件直链（.ipa/.zip/.deb/.dylib 或文件响应）时回调，由外层接入内部下载队列。
+    private func enqueueIfFile(_ fileURL: URL) {
+        do {
+            try store.downloads.enqueueURL(fileURL)
+            store.selectTab(.downloads)
+            store.infoMessage = "已开始下载 \(fileURL.lastPathComponent)"
+            dismiss()
+        } catch {
+            store.errorMessage = error.localizedDescription
+        }
+    }
+
     var body: some View {
         NavigationStack {
             ZStack {
                 WebViewBridge(url: url, canGoBack: $canGoBack, loading: $loading,
-                              errorText: $errorText, title: $dynamicTitle)
+                              errorText: $errorText, title: $dynamicTitle,
+                              onFileDirectLink: enqueueIfFile)
                 if loading {
                     ProgressView().controlSize(.large)
                 }
@@ -70,6 +84,18 @@ private struct WebViewBridge: UIViewRepresentable {
     @Binding var loading: Bool
     @Binding var errorText: String?
     @Binding var title: String?
+    let onFileDirectLink: (URL) -> Void
+
+    /// 真实文件直链后缀：IPA + 插件（zip/deb/dylib）。
+    private static let fileSuffixes = [".ipa", ".zip", ".deb", ".dylib"]
+
+    /// URL 后缀嗅探（忽略 ?query）判断是否文件直链。
+    static func isFileDirectLink(_ url: URL) -> Bool {
+        let absolute = url.absoluteString.lowercased()
+        let head: String
+        if let q = absolute.firstIndex(of: "?") { head = String(absolute[..<q]) } else { head = absolute }
+        return fileSuffixes.contains { head.hasSuffix($0) }
+    }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -99,6 +125,11 @@ private struct WebViewBridge: UIViewRepresentable {
         func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                       for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
             let url = navigationAction.request.url
+            // 新窗口里的文件直链同样交给内部下载队列。
+            if let url, url.scheme == "https", WebViewBridge.isFileDirectLink(url) {
+                parent.onFileDirectLink(url)
+                return nil
+            }
             // 空窗口 / about:blank 不抢导航，交给页面后续 location.href 自行跳转，避免二次加载竞态。
             guard let url, url.scheme == "http" || url.scheme == "https" else { return nil }
             webView.load(URLRequest(url: url))
@@ -107,6 +138,14 @@ private struct WebViewBridge: UIViewRepresentable {
 
         func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                       decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            // 真实文件直链（.ipa/.zip/.deb/.dylib）不交给网页加载，交给内部下载队列。
+            if let url = navigationAction.request.url,
+               url.scheme == "https",
+               WebViewBridge.isFileDirectLink(url) {
+                parent.onFileDirectLink(url)
+                decisionHandler(.cancel)
+                return
+            }
             decisionHandler(.allow)
         }
 
