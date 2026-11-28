@@ -41,6 +41,7 @@ jobs:
       - name: Build unsigned IPA
         run: |
           set -o pipefail
+          mkdir -p build
           bash scripts/build_unsigned_ipa.sh 2>&1 | tee build/build.log
           echo "==================== 编译错误尾部日志 ===================="
           tail -n 200 build/build.log
