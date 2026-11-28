@@ -119,9 +119,14 @@ private struct WebViewBridge: UIViewRepresentable {
             parent.title = webView.title
             parent.errorText = nil
         }
-        // 重定向中途取消（NSURLErrorCancelled / -999）不是真失败，不盖错误页。
+        // 子 frame / 重定向中途取消、WebKit 取消类错误不是整页失败，不盖错误页。
         private func isCancelled(_ error: Error) -> Bool {
-            (error as? URLError)?.code == .cancelled
+            let ns = error as NSError
+            // NSURLErrorCancelled = -999
+            if ns.code == -999 { return true }
+            // WebKitErrorDomain 里的 Frame load interrupted = 102
+            if ns.domain == "WebKitErrorDomain", ns.code == 102 { return true }
+            return false
         }
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
             parent.loading = false
