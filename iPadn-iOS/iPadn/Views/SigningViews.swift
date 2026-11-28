@@ -348,15 +348,14 @@ struct SigningCertificatesView: View {
             at: directory,
             includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey]
         )) ?? []
-        signedFiles = entries
-            .filter { $0.pathExtension.lowercased() == "ipa" }
-            .compactMap { url in
-                let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
-                let size = Int64(values?.fileSize ?? 0)
-                let modified = values?.contentModificationDate ?? .distantPast
-                return SignedFile(url: url, size: size, modified: modified)
-            }
-            .sorted { $0.modified > $1.modified }
+        let ipaURLs = entries.filter { $0.pathExtension.lowercased() == "ipa" }
+        let built: [SignedFile] = ipaURLs.compactMap { url in
+            let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
+            let size = Int64(values?.fileSize ?? 0)
+            let modified = values?.contentModificationDate ?? .distantPast
+            return SignedFile(url: url, size: size, modified: modified)
+        }
+        signedFiles = built.sorted { $0.modified > $1.modified }
     }
 }
 
