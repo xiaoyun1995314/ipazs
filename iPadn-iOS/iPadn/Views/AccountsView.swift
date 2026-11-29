@@ -386,7 +386,9 @@ struct LoginView: View {
         .navigationTitle("").navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(busy)
         .toolbar {
-            if busy { ToolbarItem(placement: .compatibleTopBarTrailing) { Button("取消") { loginTask?.cancel() } } }
+            ToolbarItem(placement: .compatibleTopBarTrailing) {
+                if busy { Button("取消") { loginTask?.cancel() } }
+            }
         }
         .onDisappear { loginTask?.cancel() }
     }

@@ -436,15 +436,15 @@ private struct PairingGuideView: View {
             }
             .navigationTitle("在本机配对").navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if pairing.phase.isActive {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("取消配对", role: .destructive) {
-                            pairing.cancel()
-                            dismiss()
+                        if pairing.phase.isActive {
+                            Button("取消配对", role: .destructive) {
+                                pairing.cancel()
+                                dismiss()
+                            }
+                            .accessibilityIdentifier("installation.pairing-cancel")
                         }
-                        .accessibilityIdentifier("installation.pairing-cancel")
-                    }
-                }
+                        }
                 ToolbarItem(placement: .confirmationAction) {
                     if pairing.phase.isActive {
                         Button("打开设置") { openSettings() }.accessibilityIdentifier("installation.pairing-open-settings")

@@ -194,7 +194,7 @@ struct TestFlightDetailView: View {
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .compatibleNavBarBackground()
-        .toolbarColorScheme(heroCollapsed ? nil : .dark, for: .navigationBar)
+        .compatibleToolbarColorScheme(heroCollapsed ? nil : .dark, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .principal) {
                 Text(verbatim: displayName)
@@ -204,14 +204,14 @@ struct TestFlightDetailView: View {
                     .animation(.easeInOut(duration: 0.18), value: heroCollapsed)
                     .accessibilityHidden(!heroCollapsed)
             }
-            if let inviteLinkURL {
                 ToolbarItem(placement: .compatibleTopBarTrailing) {
-                    CompatShareLink(item: inviteLinkURL) {
-                        Image(systemName: "square.and.arrow.up")
+                    if let inviteLinkURL {
+                        CompatShareLink(item: inviteLinkURL) {
+                            Image(systemName: "square.and.arrow.up")
+                        }
+                        .accessibilityLabel(Text("分享测试链接"))
                     }
-                    .accessibilityLabel(Text("分享测试链接"))
-                }
-            }
+                    }
         }
         .task(id: app.id) {
             await model.ensureDetailLoaded(for: app)

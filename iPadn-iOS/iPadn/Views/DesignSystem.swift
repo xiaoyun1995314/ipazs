@@ -1654,8 +1654,12 @@ extension View {
     }
 
     /// iOS 16 sheet detents; omitted on iOS 15 (sheet stays full-screen).
-    @ViewBuilder func compatibleSheetDetents<D>(_ detents: [D]) -> some View {
-        if #available(iOS 16, *) { presentationDetents(Set(detents as! [PresentationDetent])) }
+    /// 注意：参数类型必须是确定的 [PresentationDetent]，不能用泛型 [D]。
+    /// 泛型会让调用点的 `[.medium, .large]` 失去上下文，报
+    /// "reference to member 'medium' cannot be resolved without a contextual type"。
+    /// PresentationDetent 本身是 iOS 16+，故整体进 #available。
+    @ViewBuilder func compatibleSheetDetents(_ detents: [PresentationDetent]) -> some View {
+        if #available(iOS 16, *) { presentationDetents(Set(detents)) }
         else { self }
     }
 
@@ -1682,6 +1686,12 @@ extension View {
     /// iOS 16 `scrollDisabled`; iOS 15 忽略（保持可滚动）。
     @ViewBuilder func compatibleScrollDisabled(_ disabled: Bool) -> some View {
         if #available(iOS 16, *) { scrollDisabled(disabled) } else { self }
+    }
+
+    /// iOS 16 `toolbarColorScheme`；iOS 15 忽略（沿用导航栏默认配色）。
+    @ViewBuilder func compatibleToolbarColorScheme(_ scheme: ColorScheme?, for bars: ToolbarPlacementSet) -> some View {
+        if #available(iOS 16, *) { toolbarColorScheme(scheme, for: bars) }
+        else { self }
     }
 
     /// iOS 16 `navigationDestination(for:)` 路由注册；iOS 15 无此 API，跳过。
