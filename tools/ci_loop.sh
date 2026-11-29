@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# ci_loop.sh —— 在 macOS runner 上跑：构建 → 抓错误 → 把结果写进 ci-loop/ 目录
+# 由 .github/workflows/ci-loop.yml 调用。不负责改代码，只负责把每一轮的错误证据落盘，
+# 供人工/AI 下一轮集中分析。
+set -uo pipefail
+
+ROUND="${1:-1}"
+MAX="${2:-6}"
+OUT="ci-loop/round-${ROUND}"
+mkdir -p "$OUT"
+
+echo "=== ci_loop round=${ROUND} max=${MAX} ===" | tee "$OUT/summary.txt"
+echo "时间: $(date -u +%FT%TZ)" | tee -a "$OUT/summary.txt"
+echo "commit: $(git rev-parse --short HEAD 2>/dev/null || echo unknown)" | tee -a "$OUT/summary.txt"
+
+# ---- 1. 执行构建，全量日志落盘 ----
+set -o pipefail
+if bash scripts/build_unsigned_ipa.sh > "$OUT/build.log" 2>&1; then
+  BUILD_RC=0
+else
+  BUILD_RC=$?
+fi
+set +o pipefail
+
+echo "build_rc=${BUILD_RC}" | tee -a "$OUT/summary.txt"
+
+# ---- 2. 从日志里抽取结构化错误 ----
+# Swift 编译器错误形如:  path/file.swift:123:45: error: message
+grep -aE "\.swift:[0-9]+:[0-9]+: error:" "$OUT/build.log" \
+  | sed 's/\r//g' | sort -u > "$OUT/swift_errors.txt" || true
+
+# 链接/签名/其他错误
+grep -aE "(error: |Undefined symbol|ld: |clang: error|** ARCHIVE FAILED |** BUILD FAILED |Code Signing Error)" \
+  "$OUT/build.log" | sed 's/\r//g' | sort -u > "$OUT/other_errors.txt" || true
+
+# 按文件聚合，便于定位重灾区
+sed 's/^\(.*\.swift\):[0-9]*:[0-9]*:.*/\1/' "$OUT/swift_errors.txt" \
+  | sort | uniq -c | sort -rn > "$OUT/errors_by_file.txt" || true
+
+SWIFT_N=$(wc -l < "$OUT/swift_errors.txt" | tr -d ' ')
+OTHER_N=$(wc -l < "$OUT/other_errors.txt" | tr -d ' ')
+echo "swift_errors=${SWIFT_N} other_errors=${OTHER_N}" | tee -a "$OUT/summary.txt"
+
+# ---- 3. 成功则直接收工 ----
+if [ "$BUILD_RC" = "0" ] && ls iPadn-iOS/build/*.ipa >/dev/null 2>&1; then
+  echo "RESULT=SUCCESS" | tee -a "$OUT/summary.txt"
+  cp iPadn-iOS/build/*.ipa "$OUT/" 2>/dev/null || true
+  echo "SUCCESS" > ci-loop/STATUS
+  exit 0
+fi
+
+echo "RESULT=FAIL" | tee -a "$OUT/summary.txt"
+
+# ---- 4. 失败：决定是否再来一轮 ----
+if [ "$ROUND" -ge "$MAX" ]; then
+  echo "已达最大轮次 ${MAX}，停止自循环" | tee -a "$OUT/summary.txt"
+  echo "GIVEUP" > ci-loop/STATUS
+  exit 1
+fi
+
+# 写下一轮指令（供 workflow 读取后决定是否 self-dispatch）
+NEXT=$((ROUND + 1))
+echo "NEXT_ROUND=${NEXT}" | tee -a "$OUT/summary.txt"
+echo "CONTINUE ${NEXT}" > ci-loop/STATUS
+
+# 把最关键的报错摘要写进 step summary，网页上直接可见
+{
+  echo "## ci-loop round ${ROUND} 失败"
+  echo "- swift_errors: ${SWIFT_N}"
+  echo "- other_errors: ${OTHER_N}"
+  echo ""
+  echo "### 按文件聚合"
+  cat "$OUT/errors_by_file.txt" 2>/dev/null | head -20
+  echo ""
+  echo "### Swift 错误（前 40 条）"
+  head -40 "$OUT/swift_errors.txt" 2>/dev/null
+} >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+
+exit 1
