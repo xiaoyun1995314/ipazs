@@ -767,6 +767,7 @@ struct SigningSignView: View {
             certificateURL: certificateURL,
             profileURL: profileURL,
             password: password,
+            sourceName: job.app.name,
             bundleIdentifier: bundleID,
             displayName: displayName,
             version: "",

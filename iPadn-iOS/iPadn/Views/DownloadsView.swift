@@ -657,7 +657,7 @@ struct DownloadsView: View {
         signedApps = cached
         for url in urls where cached[url] == nil {
             Task.detached(priority: .utility) {
-                let app = try? PackageService.inspect(url)
+                let app = try? PackageService.inspect(url, preferInfoPlistName: true)
                 await MainActor.run {
                     guard let app else { return }
                     signedApps[url] = app
