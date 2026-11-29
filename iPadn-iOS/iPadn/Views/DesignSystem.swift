@@ -1303,8 +1303,10 @@ struct VerificationCodeField: View {
 
 struct ToolPageStyle: ViewModifier {
     func body(content: Content) -> some View {
-        content.listStyle(.insetGrouped).scrollContentBackground(.hidden)
-            .background(Color(.systemGroupedBackground)).scrollDismissesKeyboard(.interactively)
+        content.listStyle(.insetGrouped)
+            .compatibleScrollContentBackground()
+            .background(Color(.systemGroupedBackground))
+            .compatibleScrollDismissesKeyboard()
             .compatibleListSectionSpacing(20)
             .compatibleVerticalContentMargin(.bottom, 20)
     }
@@ -1391,7 +1393,8 @@ extension Animation {
 extension View {
     @ViewBuilder func compatibleSymbolReplacement() -> some View {
         if #available(iOS 17, *) { contentTransition(.symbolEffect(.replace)) }
-        else { contentTransition(.opacity) }
+        else if #available(iOS 16, *) { contentTransition(.opacity) }
+        else { self }
     }
     @ViewBuilder func compatibleSelectionFeedback<T: Equatable>(trigger: T) -> some View {
         if #available(iOS 17, *) { sensoryFeedback(.selection, trigger: trigger) }
@@ -1528,19 +1531,23 @@ extension View {
     ) -> some View {
         if #available(iOS 17, *) {
             navigationDestination(item: item, destination: destination)
-        } else {
+        } else if #available(iOS 16, *) {
             navigationDestination(isPresented: Binding(
                 get: { item.wrappedValue != nil },
                 set: { if !$0 { item.wrappedValue = nil } }
             )) {
                 if let value = item.wrappedValue { destination(value) }
             }
+        } else {
+            // iOS 15 has no navigationDestination(item:) API; present via a
+            // bound NavigationLink in the caller when needed.
+            self
         }
     }
 
     @ViewBuilder func compatibleInteractionShape<S: Shape>(_ shape: S) -> some View {
         if #available(iOS 17, *) { contentShape([.interaction, .accessibility], shape) }
-        else { contentShape(.interaction, shape) }
+        else { contentShape(shape) }
     }
 
     @ViewBuilder func compatibleScrollBounce() -> some View {
@@ -1551,11 +1558,13 @@ extension View {
     /// Digits roll down as a countdown ticks, like Telegram's undo timer.
     @ViewBuilder func compatibleCountdownTransition() -> some View {
         if #available(iOS 17, *) { contentTransition(.numericText(countsDown: true)) }
-        else { contentTransition(.numericText()) }
+        else if #available(iOS 16, *) { contentTransition(.numericText()) }
+        else { self }
     }
 
     @ViewBuilder func compatibleNumericTransition() -> some View {
-        contentTransition(.numericText())
+        if #available(iOS 16, *) { contentTransition(.numericText()) }
+        else { self }
     }
 
     @ViewBuilder func compatibleBounce(trigger: some Equatable) -> some View {
@@ -1571,6 +1580,112 @@ extension View {
     @ViewBuilder func legacyHorizontalPadding(_ margin: CGFloat) -> some View {
         if #available(iOS 17, *) { self }
         else { padding(.horizontal, margin) }
+    }
+
+    // MARK: iOS 15 backports for iOS 16-only SwiftUI APIs
+
+    /// iOS 16 `scrollContentBackground(.hidden)`; omitted on iOS 15.
+    @ViewBuilder func compatibleScrollContentBackground() -> some View {
+        if #available(iOS 16, *) { scrollContentBackground(.hidden) }
+        else { self }
+    }
+
+    /// iOS 16 `scrollDismissesKeyboard(.interactively)`; omitted on iOS 15.
+    @ViewBuilder func compatibleScrollDismissesKeyboard() -> some View {
+        if #available(iOS 16, *) { scrollDismissesKeyboard(.interactively) }
+        else { self }
+    }
+
+    /// iOS 16 `NavigationStack`; falls back to `NavigationView` on iOS 15.
+    @ViewBuilder func compatibleNavigationStack<Content: View>(
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        if #available(iOS 16, *) {
+            NavigationStack { content() }
+        } else {
+            NavigationView { content() }
+                .navigationViewStyle(.stack)
+        }
+    }
+
+    /// iOS 16 path-bound `NavigationStack`; on iOS 15 the path binding cannot
+    /// drive pushes, but the screen still renders without crashing.
+    @ViewBuilder func compatibleNavigationStack<Path: Hashable, Content: View>(
+        path: Binding<[Path]>, @ViewBuilder content: () -> Content
+    ) -> some View {
+        if #available(iOS 16, *) {
+            NavigationStack(path: path) { content() }
+        } else {
+            NavigationView { content() }
+                .navigationViewStyle(.stack)
+        }
+    }
+
+    /// iOS 16 tab-bar `toolbarBackground`; omitted on iOS 15.
+    @ViewBuilder func compatibleTabBarBackground() -> some View {
+        if #available(iOS 16, *) {
+            self.toolbarBackground(.visible, for: .tabBar)
+                .toolbarBackground(.ultraThinMaterial, for: .tabBar)
+        } else {
+            self
+        }
+    }
+
+    /// iOS 16 `contentTransition`; omitted on iOS 15 (no transition).
+    @ViewBuilder func compatibleContentTransition(_ transition: ContentTransition) -> some View {
+        if #available(iOS 16, *) { contentTransition(transition) }
+        else { self }
+    }
+
+    /// iOS 16 sheet detents; omitted on iOS 15 (sheet stays full-screen).
+    @available(iOS 16, *)
+    @ViewBuilder func compatibleSheetDetents(_ detents: [PresentationDetent]) -> some View {
+        presentationDetents(detents)
+    }
+
+    /// iOS 16 `menuOrder(.fixed)`; omitted on iOS 15.
+    @ViewBuilder func compatibleMenuOrderFixed() -> some View {
+        if #available(iOS 16, *) { menuOrder(.fixed) }
+        else { self }
+    }
+}
+
+/// iOS 16 `LabeledContent` backport: on iOS 16 it renders the native row; on
+/// iOS 15 it lays the label and value out as a baseline-aligned HStack.
+struct CompatibleLabeledContent<Label: View, Content: View>: View {
+    private let label: () -> Label
+    private let content: () -> Content
+
+    init(_ titleKey: LocalizedStringKey, value: String) where Label == Text, Content == Text {
+        self.label = { Text(titleKey) }
+        self.content = { Text(value) }
+    }
+
+    init(_ title: String, value: String) where Label == Text, Content == Text {
+        self.label = { Text(title) }
+        self.content = { Text(value) }
+    }
+
+    init(_ titleKey: LocalizedStringKey, @ViewBuilder content: () -> Content) where Label == Text {
+        self.label = { Text(titleKey) }
+        self.content = content
+    }
+
+    init(_ title: String, @ViewBuilder content: () -> Content) where Label == Text {
+        self.label = { Text(title) }
+        self.content = content
+    }
+
+    var body: some View {
+        if #available(iOS 16, *) {
+            LabeledContent { content() } label: { label() }
+        } else {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                label()
+                Spacer(minLength: 12)
+                content().foregroundStyle(.secondary)
+            }
+        }
     }
 }
 

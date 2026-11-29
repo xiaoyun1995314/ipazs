@@ -7,7 +7,7 @@ import PackageDescription
 // TestFlightKit; AppleAuth and ZIPFoundation come through transitively.
 let package = Package(
     name: "TestFlightKit",
-    platforms: [.iOS(.v16)],
+    platforms: [.iOS(.v15)],
     products: [.library(name: "TestFlightKit", targets: ["TestFlightKit"])],
     dependencies: [
         .package(path: "../Vendor/AppleAuth"),

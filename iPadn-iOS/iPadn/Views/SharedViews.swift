@@ -347,36 +347,45 @@ struct RootView: View {
     var body: some View {
         Group {
             if sizeClass == .regular {
-                NavigationSplitView {
-                    List(selection: sidebarSelectionBinding) {
-                        Section {
-                            ForEach(destinations, id: \.id) { item in
-                                Label(item.title, systemImage: item.symbol)
-                                    .badge(item.id == .downloads ? downloadsBadge : (item.id == .accounts && store.appUpdate != nil ? 1 : 0))
-                                    .tag(item.id)
+                if #available(iOS 16, *) {
+                    NavigationSplitView {
+                        List(selection: sidebarSelectionBinding) {
+                            Section {
+                                ForEach(destinations, id: \.id) { item in
+                                    Label(item.title, systemImage: item.symbol)
+                                        .badge(item.id == .downloads ? downloadsBadge : (item.id == .accounts && store.appUpdate != nil ? 1 : 0))
+                                        .tag(item.id)
+                                }
+                            }
+
+                        }.navigationTitle("iPadn").navigationSplitViewColumnWidth(min: 220, ideal: 250, max: 300)
+                    } detail: {
+                        // Mount only the active section's NavigationStack inside NavigationSplitView's
+                        // detail column. Stacking sibling NavigationStacks in a ZStack causes SwiftUI
+                        // to coalesce their navigation bars and path bindings—leaking hidden-tab toolbar
+                        // buttons and blocking Account sub-page pushes when Pro Mode adds PackagesView.
+                        let activeTab: TabID = (tabs.id == .packages && !store.settings.proMode) ? .search : tabs.id
+                        Group {
+                            switch activeTab {
+                            case .search: pageStack(.search)
+                            case .sources: pageStack(.sources)
+                            case .downloads: pageStack(.downloads)
+                            case .packages: pageStack(.packages)
+                            case .purchased: pageStack(.purchased)
+                            case .accounts: pageStack(.accounts)
                             }
                         }
-
-                    }.navigationTitle("iPadn").navigationSplitViewColumnWidth(min: 220, ideal: 250, max: 300)
-                } detail: {
-                    // Mount only the active section's NavigationStack inside NavigationSplitView's
-                    // detail column. Stacking sibling NavigationStacks in a ZStack causes SwiftUI
-                    // to coalesce their navigation bars and path bindings—leaking hidden-tab toolbar
-                    // buttons and blocking Account sub-page pushes when Pro Mode adds PackagesView.
-                    let activeTab: TabID = (tabs.id == .packages && !store.settings.proMode) ? .search : tabs.id
-                    Group {
-                        switch activeTab {
-                        case .search: pageStack(.search)
-                        case .sources: pageStack(.sources)
-                        case .downloads: pageStack(.downloads)
-                        case .packages: pageStack(.packages)
-                        case .purchased: pageStack(.purchased)
-                        case .accounts: pageStack(.accounts)
-                        }
+                        .id(activeTab)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(Color(.systemGroupedBackground))
                     }
-                    .id(activeTab)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Color(.systemGroupedBackground))
+                } else {
+                    // iOS 15 has no NavigationSplitView; show the active page inside a stack-style
+                    // NavigationView instead of crashing.
+                    NavigationView {
+                        pageStack((tabs.id == .packages && !store.settings.proMode) ? .search : tabs.id)
+                    }
+                    .navigationViewStyle(.stack)
                 }
             } else {
                 TabView(selection: tabSelectionBinding) {
@@ -398,8 +407,7 @@ struct RootView: View {
                         .badge(store.appUpdate != nil ? 1 : 0)
                         .tag(TabID.accounts)
                 }
-                .toolbarBackground(.visible, for: .tabBar)
-                .toolbarBackground(.ultraThinMaterial, for: .tabBar)
+                .compatibleTabBarBackground()
                 .background {
                     TabReselectScroll(
                         selected: tabs.selection,
@@ -529,7 +537,7 @@ struct RootView: View {
                 .environmentObject(downloads)
         }
         .sheet(item: $store.loginPrompt) { prompt in
-            NavigationStack {
+            compatibleNavigationStack {
                 LoginView(initialAccountID: prompt.accountID) {
                     let retry = prompt.retry
                     store.loginPrompt = nil
@@ -572,7 +580,7 @@ struct RootView: View {
     @ViewBuilder private func pageStack(_ id: TabID) -> some View {
         switch id {
         case .packages:
-            NavigationStack(path: $packages.path) {
+            compatibleNavigationStack(path: $packages.path) {
                 PackagesView().navigationDestination(for: PackageRoute.self) { route in
                     Group {
                         switch route {
@@ -592,7 +600,7 @@ struct RootView: View {
         case .accounts:
             AccountsTabStack(nav: store.accountNav)
         default:
-            NavigationStack { page(id) }
+            compatibleNavigationStack { page(id) }
         }
     }
     @ViewBuilder private func tabLabel(_ item: Destination) -> some View {
@@ -613,7 +621,7 @@ struct RootView: View {
 private struct AccountsTabStack: View {
     @ObservedObject var nav: AccountNavigation
     var body: some View {
-        NavigationStack(path: $nav.path) {
+        compatibleNavigationStack(path: $nav.path) {
             AccountsView()
                 .accountNavigationDestinations()
         }
@@ -804,7 +812,7 @@ private struct RootNoticeOverlay: View {
                                 Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                                 Text(message).font(.subheadline.weight(.medium)).foregroundStyle(.primary)
                                     .fixedSize(horizontal: false, vertical: true)
-                                    .contentTransition(.opacity)
+                                    .compatibleContentTransition(.opacity)
                             }
                             .padding(.horizontal, 18).padding(.vertical, 11).frame(minHeight: 44)
                         }
@@ -1448,7 +1456,7 @@ private struct SheetNoticeOverlay: View {
                         Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                         Text(message).font(.subheadline.weight(.medium)).foregroundStyle(.primary)
                             .fixedSize(horizontal: false, vertical: true)
-                            .contentTransition(.opacity)
+                            .compatibleContentTransition(.opacity)
                     }
                     .padding(.horizontal, 18).padding(.vertical, 11).frame(minHeight: 44)
                 }
