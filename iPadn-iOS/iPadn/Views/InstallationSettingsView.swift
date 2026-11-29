@@ -274,7 +274,7 @@ struct InstallationSettingsView: View {
         Task {
             // The spinner stays until Settings opens with the profile (the app
             // leaves the screen) or a few seconds pass.
-            defer { busy = false; Task { try? await Task.sleep(for: .seconds(8)); if working == .profile { working = nil } } }
+            defer { busy = false; Task { try? await compatSleep(seconds: 8); if working == .profile { working = nil } } }
             do {
                 guard let profile = try await Task.detached(priority: .userInitiated, operation: {
                     try InstallationCertificate.localProfile()

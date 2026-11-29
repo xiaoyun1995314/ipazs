@@ -2,6 +2,15 @@ import SwiftUI
 import UIKit
 import QuartzCore
 
+/// iOS 15 backport for `Task.sleep(for: .milliseconds/.seconds:)` (Foundation `Duration`
+/// is iOS 16+). Call sites keep their `try await` / `try? await` prefix unchanged.
+func compatSleep(ms: Double) async throws {
+    try await Task.sleep(nanoseconds: UInt64(ms * 1_000_000))
+}
+func compatSleep(seconds: Double) async throws {
+    try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+}
+
 // Visual language modeled on the App Store with the iPadn monochrome accent:
 // grouped backgrounds, capsule action buttons, ring progress, large titles.
 enum UX {
@@ -822,13 +831,13 @@ private struct ScrolledUnderBarModifier: ViewModifier {
 extension View {
     /// Sets `shown` once `active` has lasted a moment and clears it as soon
     /// as it ends, so quick work (a cache hit) never flashes a spinner.
-    func revealAfterDelay(_ active: Bool, into shown: Binding<Bool>, delay: Duration = .milliseconds(300)) -> some View {
+    func revealAfterDelay(_ active: Bool, into shown: Binding<Bool>, delay ms: Double = 300) -> some View {
         task(id: active) {
             guard active else {
                 if shown.wrappedValue { withAnimation(.easeOut(duration: 0.15)) { shown.wrappedValue = false } }
                 return
             }
-            try? await Task.sleep(for: delay)
+            try? await compatSleep(ms: ms)
             guard !Task.isCancelled else { return }
             withAnimation(.easeIn(duration: 0.15)) { shown.wrappedValue = true }
         }
@@ -1353,9 +1362,9 @@ struct MarqueeText: View {
                 offset = 0
                 guard overflow > 1, !reduceMotion else { return }
                 do {
-                    try await Task.sleep(for: .milliseconds(900))
+                    try await compatSleep(ms: 900)
                     withAnimation(.easeInOut(duration: max(0.8, Double(overflow) / 35))) { offset = -overflow - 14 }
-                    try await Task.sleep(for: .milliseconds(Int(max(0.8, Double(overflow) / 35) * 1000) + 1200))
+                    try await compatSleep(ms: Double(Int(max(0.8, Double(overflow) / 35) * 1000) + 1200))
                     withAnimation(.easeInOut(duration: 0.45)) { offset = 0 }
                 } catch { offset = 0 }
             }
@@ -1632,20 +1641,21 @@ extension View {
     }
 
     /// iOS 16 navigation-bar `toolbarBackground`; omitted on iOS 15.
-    @ViewBuilder func compatibleNavBarBackground(_ style: ToolbarBackgroundStyle) -> some View {
-        if #available(iOS 16, *) { toolbarBackground(style, for: .navigationBar) }
-        else { self }
+    @ViewBuilder func compatibleNavBarBackground(_ style: Any) -> some View {
+        if #available(iOS 16, *) {
+            toolbarBackground(style as! ToolbarBackgroundStyle, for: .navigationBar)
+        } else { self }
     }
 
     /// iOS 16 `contentTransition`; omitted on iOS 15 (no transition).
-    @ViewBuilder func compatibleContentTransition(_ transition: ContentTransition) -> some View {
-        if #available(iOS 16, *) { contentTransition(transition) }
+    @ViewBuilder func compatibleContentTransition(_ transition: Any) -> some View {
+        if #available(iOS 16, *) { contentTransition(transition as! ContentTransition) }
         else { self }
     }
 
     /// iOS 16 sheet detents; omitted on iOS 15 (sheet stays full-screen).
     @ViewBuilder func compatibleSheetDetents(_ detents: [PresentationDetent]) -> some View {
-        if #available(iOS 16, *) { presentationDetents(detents) }
+        if #available(iOS 16, *) { presentationDetents(Set(detents)) }
         else { self }
     }
 
@@ -1686,12 +1696,12 @@ struct CompatibleLabeledContent<Label: View, Content: View>: View {
         self.content = { Text(value) }
     }
 
-    init(_ titleKey: LocalizedStringKey, @ViewBuilder content: () -> Content) where Label == Text {
+    init(_ titleKey: LocalizedStringKey, @ViewBuilder content: @escaping () -> Content) where Label == Text {
         self.label = { Text(titleKey) }
         self.content = content
     }
 
-    init(_ title: String, @ViewBuilder content: () -> Content) where Label == Text {
+    init(_ title: String, @ViewBuilder content: @escaping () -> Content) where Label == Text {
         self.label = { Text(title) }
         self.content = content
     }
@@ -1710,7 +1720,8 @@ struct CompatibleLabeledContent<Label: View, Content: View>: View {
 }
 
 /// Places views left to right and wraps to a new line when one doesn't fit,
-/// like tags (recent searches).
+/// like tags (recent searches). Uses the iOS 16 `Layout` protocol.
+@available(iOS 16, *)
 struct ChipFlow: Layout {
     var spacing: CGFloat = 8
 

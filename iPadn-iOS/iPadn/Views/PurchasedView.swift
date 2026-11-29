@@ -272,7 +272,7 @@ struct PurchasedView: View {
         .refreshable { if apple.active != nil { await store.refreshOwned() } }
         .task(id: term) {
             // Clearing is instant; typing waits for a short pause.
-            if !term.isEmpty { try? await Task.sleep(for: .milliseconds(250)) }
+            if !term.isEmpty { try? await compatSleep(ms: 250) }
             guard !Task.isCancelled else { return }
             query = term
         }

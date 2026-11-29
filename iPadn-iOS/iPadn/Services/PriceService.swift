@@ -194,7 +194,7 @@ enum InAppPriceService {
         var outcome = await page(appID: appID, country: country)
         if case .failure(let reason) = outcome, !reason.isRedirect {
             // One retry: a busy storefront page often answers the second time.
-            try? await Task.sleep(for: .seconds(1))
+            try? await compatSleep(seconds: 1)
             outcome = await page(appID: appID, country: country)
         }
         let redirected: Bool

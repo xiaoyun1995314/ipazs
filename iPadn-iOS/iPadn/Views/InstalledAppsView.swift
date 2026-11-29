@@ -122,7 +122,7 @@ struct InstalledAppsView: View {
             if phase == .active, issue != nil, apps.isEmpty { Task { await load() } }
         }
         .task(id: term) {
-            if !term.isEmpty { try? await Task.sleep(for: .milliseconds(200)) }
+            if !term.isEmpty { try? await compatSleep(ms: 200) }
             guard !Task.isCancelled else { return }
             query = term
         }

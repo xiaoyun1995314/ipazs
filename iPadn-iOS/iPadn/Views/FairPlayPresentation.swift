@@ -18,7 +18,7 @@ struct StandalonePackageMeta: Equatable {
 @MainActor
 final class FairPlayPresentation: ObservableObject {
     static let shared = FairPlayPresentation()
-    @Published var path = NavigationPath() {
+    @Published var path: [PackageRoute] = [] {
         didSet {
             if path.isEmpty {
                 routes.removeAll()
@@ -76,7 +76,7 @@ final class FairPlayPresentation: ObservableObject {
     var records: DecryptRecordStore { .shared }
 
     func navigate(_ route: PackageRoute) {
-        var next = NavigationPath()
+        var next = [PackageRoute]()
         next.append(route)
         routes = [route]
         path = next
@@ -98,7 +98,7 @@ final class FairPlayPresentation: ObservableObject {
     /// Resets the package stack without bumping `navigationRevision` (used when leaving Pro Mode).
     func clearPath() {
         routes.removeAll()
-        if !path.isEmpty { path = NavigationPath() }
+        if !path.isEmpty { path = [] }
     }
 
     func notePresented(_ route: PackageRoute) {

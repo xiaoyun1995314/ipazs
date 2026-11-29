@@ -257,7 +257,7 @@ final class TFProductIndex: ObservableObject {
             let restoredID = entry.item.id
             recentlyRestoredBundleIDs.insert(restoredID)
             Task { @MainActor [weak self] in
-                try? await Task.sleep(for: .milliseconds(1600))
+                try? await compatSleep(ms: 1600)
                 self?.recentlyRestoredBundleIDs.remove(restoredID)
             }
             restoredAny = true

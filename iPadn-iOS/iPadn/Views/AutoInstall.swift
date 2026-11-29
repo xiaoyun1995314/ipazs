@@ -73,7 +73,7 @@ enum AutoInstall {
         while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
         if top.isBeingDismissed || top.presentedViewController != nil || top is UIAlertController || String(describing: type(of: top)).contains("PackageInstallation") {
             Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(500))
+                try? await compatSleep(ms: 500)
                 presentNext(store)
             }
             return
@@ -82,7 +82,7 @@ enum AutoInstall {
         sheet.closed = {
             showing = nil
             Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(400))
+                try? await compatSleep(ms: 400)
                 presentNext(store)
             }
         }

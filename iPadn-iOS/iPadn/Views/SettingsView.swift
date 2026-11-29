@@ -427,7 +427,7 @@ struct SettingsView: View {
         .compatibleOnChange(of: store.settings.directTranslation) { on in
             guard on, page == .appearance else { return }
             Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(150))
+                try? await compatSleep(ms: 150)
                 guard store.settings.directTranslation else { return }
                 withAnimation { reader.scrollTo("settings.translation.resources", anchor: .bottom) }
             }

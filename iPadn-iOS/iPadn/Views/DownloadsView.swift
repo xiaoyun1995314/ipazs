@@ -1893,7 +1893,7 @@ struct DownloadTaskRow: View {
         }
         .task(id: celebrating) {
             guard celebrating else { return }
-            try? await Task.sleep(for: .milliseconds(1100))
+            try? await compatSleep(ms: 1100)
             guard !Task.isCancelled else { return }
             celebrating = false
         }

@@ -176,7 +176,9 @@ struct ExternalDownloadPrompt: Identifiable, Equatable {
 
 @MainActor
 final class AccountNavigation: ObservableObject {
-    @Published var path = NavigationPath() {
+    /// iOS 15 backport: `NavigationPath` is iOS 16; back the stack with a plain
+    /// `[AccountRoute]` array that mirrors push/pop/count.
+    @Published var path: [AccountRoute] = [] {
         didSet {
             if path.isEmpty {
                 routes.removeAll()
@@ -193,15 +195,13 @@ final class AccountNavigation: ObservableObject {
     }
 
     func setRoutes(_ newRoutes: [AccountRoute]) {
-        var next = NavigationPath()
-        for route in newRoutes { next.append(route) }
         routes = newRoutes
-        path = next
+        path = newRoutes
     }
 
     func reset() {
         routes.removeAll()
-        if !path.isEmpty { path = NavigationPath() }
+        if !path.isEmpty { path = [] }
     }
 
     func notePresented(_ route: AccountRoute) {
@@ -931,7 +931,7 @@ final class ToolStore: ObservableObject {
         // does not contend with the floating notice animation or fire redundant network requests.
         accountSyncTask = Task { @MainActor [weak self] in
             if debounce {
-                do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+                do { try await compatSleep(ms: 250) } catch { return }
             } else {
                 await Task.yield()
             }
