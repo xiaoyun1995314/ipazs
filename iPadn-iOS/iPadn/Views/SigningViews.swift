@@ -438,7 +438,7 @@ struct SigningSignView: View {
             }
             .packageFilePresenter($presentation)
             .sheetNotice()
-            .onChange(of: photoItem) { _, newItem in
+            .onChange(of: photoItem) { newItem in
                 Task { await loadPhotoIcon(newItem) }
             }
         }
