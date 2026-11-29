@@ -57,6 +57,20 @@ jobs:
           path: iPadn-iOS/build/*.ipa
           retention-days: 14
 
+      # 构建失败时把完整编译日志作为 artifact 上传：
+      # Actions 网页日志的 blob 在部分网络/策略下无法经 API 回读(403 main-policy)，
+      # 落成一个文件才能被远端读取与排查。always() 保证失败也执行。
+      - name: Upload build log on failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: |
+            build/build.log
+            iPadn-iOS/build/build.log
+          retention-days: 7
+          if-no-files-found: ignore
+
   publish-release:
     needs: build
     if: ${{ github.event.inputs.publish_release == 'true' && github.event_name == 'workflow_dispatch' }}
