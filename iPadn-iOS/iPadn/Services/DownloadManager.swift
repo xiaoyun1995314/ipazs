@@ -1362,7 +1362,8 @@ final class DownloadManager: NSObject, ObservableObject {
         var next = jobs
         // 保留原始文件后缀，供 process 阶段按类型分流（ipa / zip / deb / dylib）。
         // origin=import：本地导入，归入应用包页，下载页不显示。
-        next.insert(DownloadJob(id: id, app: inspected, sourceURL: source, status: .processing, origin: "import"), at: 0)        do { try saveNewJobs(next) }
+        next.insert(DownloadJob(id: id, app: inspected, sourceURL: source, status: .processing, origin: "import"), at: 0)
+        do { try saveNewJobs(next) }
         catch { try? FileManager.default.removeItem(at: LocalResources.stagingURL(id)); throw error }
         process(id)
     }
