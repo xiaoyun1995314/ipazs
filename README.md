@@ -38,21 +38,6 @@
   <img src="docs/images/zh/07-native-install.jpg" width="24%" alt="原生安装">
   <img src="docs/images/zh/08-languages.jpg" width="24%" alt="阿拉伯语界面">
 </p>
-
----
-## 2.3.5 更新优化更新没有提高版本
-
-- **## TestFlight 登录 / 拉包接入（本轮更新）
-
-本版在原工程自带 TestFlightKit 的基础上，补入 AppleAuth 本地 SPM 二进制模块，使 TestFlight 页从「不可用」变为可登录：支持 Apple ID（GSA）登录、拉取账号名下测试 App 列表、选择测试包下载。
-
-- 接入 AppleAuth（本地 xcframework，含设备 arm64 + 模拟器 arm64），经 TestFlightKit 本地包传递依赖。
-- 移植 TFZipShim，补齐 SINF 解包所需的 tf_zip_* / tf_add_sinf 等 C 符号，解决链接阶段 symbol not found。
-- AppleAuth Device 新增 importAccount，对齐 TFLogin 的会话导入。
-- 已云编译成功，设备 IPA 二进制确认编入 TFLogin / TFAPI / TFDownload / TFSINF / TFProducts 及 GSA 登录、store-cookies、PET 登录全套符号。
-
-> ⚠️ 真机待验收：Linux 无 Xcode，GSA 登录与 TF 拉包只能在真机签名后实测，请先用备用 Apple 账号体验，勿分享配对文件与令牌。模拟器测试为已知无关失败项，不影响设备 IPA。
-
 ---
 ## 2.4.2 应用包页与账号页体验优化
 
