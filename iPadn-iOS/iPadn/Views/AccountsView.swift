@@ -19,6 +19,7 @@ private struct AccountsListContent: View {
     @State private var deleting: AppleAccount?
     @State private var signingOut = false
     @State private var headerAway = false
+    @State private var showingSigningCertificates = false
 
     var body: some View {
         List {
@@ -112,6 +113,14 @@ private struct AccountsListContent: View {
                 NavigationLink(value: AccountRoute.testFlight) { Label("TestFlight", systemImage: "airplane").font(.body.weight(.bold)) }
                     .accessibilityIdentifier("account.testflight")
 #endif
+                Button {
+                    showingSigningCertificates = true
+                    UX.feedback()
+                } label: {
+                    Label("签名证书", systemImage: "key.fill")
+                        .font(.body.weight(.bold))
+                }
+                .accessibilityIdentifier("accounts.signing-certificates")
                 NavigationLink(value: AccountRoute.settings(.root)) {
                     AccountSettingsRow(store: store)
                         .font(.body.weight(.bold))
@@ -135,6 +144,12 @@ private struct AccountsListContent: View {
         }
         .animation(UX.motion(reduceMotion), value: apple.accounts.map(\.id))
         .toolPage().rootTabBar("账号", headerScrolledAway: headerAway)
+        .sheet(isPresented: $showingSigningCertificates) {
+            SigningCertificatesView()
+                .sheetNotice()
+                .environmentObject(store)
+                .environmentObject(store.downloads)
+        }
         .actionConfirmation(isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), title: "移除账号？", message: removalMessage, confirmTitle: "移除账号") {
             guard let id = deleting?.id else { return }
             Task {

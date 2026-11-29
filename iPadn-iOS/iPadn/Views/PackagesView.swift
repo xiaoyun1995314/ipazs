@@ -504,12 +504,6 @@ struct PackagesView: View {
                 Button { ui.push(.help) } label: {
                     Label("使用说明与兼容性", systemImage: "questionmark.circle")
                 }
-                Button {
-                    showingSigningCertificates = true
-                    UX.feedback()
-                } label: {
-                    Label("签名证书", systemImage: "key.fill")
-                }
             }
 
             Section {
