@@ -764,9 +764,10 @@ struct SigningSignView: View {
             password: password,
             bundleIdentifier: bundleID,
             displayName: displayName,
+            version: "",
+            appIconURL: customAppIconURL,
             embedProvision: true,
             injections: injections,
-            appIconURL: customAppIconURL,
             outputDirectory: signing.signedOutputDirectory
         )
 

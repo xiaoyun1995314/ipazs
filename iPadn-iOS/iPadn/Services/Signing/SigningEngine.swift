@@ -250,7 +250,7 @@ enum SigningEngine {
     /// 读取目标 png 的原始尺寸，把源图等比缩放居中绘制后返回 PNG 数据。
     private static func scaledPNG(_ cgImage: CGImage, targetURL: URL) -> Data? {
         let opts = [kCGImageSourceShouldCache: false] as CFDictionary
-        guard let source = CGImageSourceCreateWithURL(targetURL, opts),
+        guard let source = CGImageSourceCreateWithURL(targetURL as CFURL, opts),
               let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let w = props[kCGImagePropertyPixelWidth] as? Int, w > 0,
               let h = props[kCGImagePropertyPixelHeight] as? Int, h > 0 else { return nil }
@@ -258,7 +258,8 @@ enum SigningEngine {
         guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8,
                                   bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        ctx.setFillColor(CGColor.white)
+        let white = CGColor(colorSpace: CGColorSpaceCreateDeviceRGB(), components: [1, 1, 1, 1])!
+        ctx.setFillColor(white)
         ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
         // CGContext 原点在左下，翻转 Y 轴避免图标上下颠倒。
         ctx.translateBy(x: 0, y: CGFloat(h))
@@ -268,7 +269,7 @@ enum SigningEngine {
         let scale = min(sx, sy)
         let drawW = CGFloat(cgImage.width) * scale
         let drawH = CGFloat(cgImage.height) * scale
-        ctx.interpolationQuality = .high
+        ctx.interpolationQuality = CGInterpolationQuality.high
         ctx.draw(cgImage, in: CGRect(x: (CGFloat(w) - drawW) / 2, y: (CGFloat(h) - drawH) / 2, width: drawW, height: drawH))
         guard let result = ctx.makeImage() else { return nil }
         let data = NSMutableData()
