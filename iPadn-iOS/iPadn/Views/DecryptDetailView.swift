@@ -31,10 +31,14 @@ struct DecryptDetailView: View {
                 filesSection(record)
                 if !live { informationSection(record) }
                 Section {
-                    NavigationLink(value: PackageRoute.log(record.id)) {
+                    compatibleNavigationLink(value: PackageRoute.log(record.id)) {
+                        DecryptLogView(recordID: record.id)
+                    } label: {
                         Label("技术日志与详情", systemImage: "text.alignleft")
                     }
-                    NavigationLink(value: PackageRoute.help) {
+                    compatibleNavigationLink(value: PackageRoute.help) {
+                        DecryptHelpView()
+                    } label: {
                         Label("使用说明与兼容性", systemImage: "questionmark.circle")
                     }
                 }

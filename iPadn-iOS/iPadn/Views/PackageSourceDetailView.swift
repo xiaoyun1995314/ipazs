@@ -89,7 +89,9 @@ struct PackageSourceDetailView: View {
                 Section("处理记录") {
                     ForEach(attempts) { record in
                         let style = DecryptOutcomeStyle(record)
-                        NavigationLink(value: PackageRoute.record(record.id)) {
+                        compatibleNavigationLink(value: PackageRoute.record(record.id)) {
+                            DecryptDetailView(recordID: record.id)
+                        } label: {
                             HStack(spacing: 12) {
                                 Image(systemName: style.symbol)
                                     .foregroundStyle(style.color)
