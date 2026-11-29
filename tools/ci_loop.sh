@@ -6,7 +6,11 @@ set -uo pipefail
 
 ROUND="${1:-1}"
 MAX="${2:-6}"
-OUT="ci-loop/round-${ROUND}"
+
+# 仓库根目录：本脚本可能在 iPadn-iOS/ 下被 cwd 调用，必须自己定位根
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+OUT="${REPO_ROOT}/ci-loop/round-${ROUND}"
 mkdir -p "$OUT"
 
 echo "=== ci_loop round=${ROUND} max=${MAX} ===" | tee "$OUT/summary.txt"
@@ -15,7 +19,8 @@ echo "commit: $(git rev-parse --short HEAD 2>/dev/null || echo unknown)" | tee -
 
 # ---- 1. 执行构建，全量日志落盘 ----
 set -o pipefail
-if bash scripts/build_unsigned_ipa.sh > "$OUT/build.log" 2>&1; then
+# 构建脚本在 仓库根/scripts/，产物落在 仓库根/iPadn-iOS/build/
+if bash "${REPO_ROOT}/scripts/build_unsigned_ipa.sh" > "$OUT/build.log" 2>&1; then
   BUILD_RC=0
 else
   BUILD_RC=$?
@@ -23,6 +28,7 @@ fi
 set +o pipefail
 
 echo "build_rc=${BUILD_RC}" | tee -a "$OUT/summary.txt"
+echo "log_lines=$(wc -l < "$OUT/build.log" | tr -d ' ')" | tee -a "$OUT/summary.txt"
 
 # ---- 2. 从日志里抽取结构化错误 ----
 # Swift 编译器错误形如:  path/file.swift:123:45: error: message
@@ -44,7 +50,8 @@ echo "swift_errors=${SWIFT_N} other_errors=${OTHER_N}" | tee -a "$OUT/summary.tx
 # ---- 3. 成功则直接收工 ----
 if [ "$BUILD_RC" = "0" ] && ls iPadn-iOS/build/*.ipa >/dev/null 2>&1; then
   echo "RESULT=SUCCESS" | tee -a "$OUT/summary.txt"
-  cp iPadn-iOS/build/*.ipa "$OUT/" 2>/dev/null || true
+  cp "${REPO_ROOT}"/iPadn-iOS/build/*.ipa "$OUT/" 2>/dev/null || true
+  echo "IPA_COPIED=$(ls "$OUT"/*.ipa 2>/dev/null | head -1)" >> "$OUT/summary.txt"
   echo "SUCCESS" > ci-loop/STATUS
   exit 0
 fi

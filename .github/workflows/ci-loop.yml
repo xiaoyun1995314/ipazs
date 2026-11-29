@@ -60,13 +60,15 @@ jobs:
       - name: 构建并抓错误
         id: build
         continue-on-error: true
-        working-directory: iPadn-iOS
         env:
           CODE_SIGNING_ALLOWED: "NO"
           CODE_SIGN_IDENTITY: ""
         run: |
-          chmod +x ../tools/ci_loop.sh
-          ../tools/ci_loop.sh "${{ steps.rd.outputs.round }}" "${{ steps.rd.outputs.max }}"
+          chmod +x tools/ci_loop.sh
+          ./tools/ci_loop.sh "${{ steps.rd.outputs.round }}" "${{ steps.rd.outputs.max }}"
+          echo "---- STATUS ----"; cat ci-loop/STATUS || echo "(无STATUS)"
+          echo "---- summary ----"; cat "ci-loop/round-${{ steps.rd.outputs.round }}/summary.txt" 2>/dev/null || true
+          echo "---- build.log 尾20行 ----"; tail -20 "ci-loop/round-${{ steps.rd.outputs.round }}/build.log" 2>/dev/null || true
 
       - name: 提交本轮错误证据
         if: always()
