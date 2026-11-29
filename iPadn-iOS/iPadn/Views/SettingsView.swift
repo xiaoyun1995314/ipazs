@@ -53,7 +53,9 @@ struct SettingsView: View {
         }
     }
     private func pageLink(_ page: Page, _ symbol: String, _ identifier: String) -> some View {
-        NavigationLink(value: AccountRoute.settings(page)) { Label(page.title, systemImage: symbol) }
+        compatibleNavigationLink(value: AccountRoute.settings(page)) { SettingsView(page: page) } label: {
+            Label(page.title, systemImage: symbol)
+        }
             .accessibilityIdentifier(identifier)
     }
     var body: some View {
@@ -66,7 +68,7 @@ struct SettingsView: View {
                 pageLink(.appearance, "paintbrush", "settings.page.appearance")
                 pageLink(.lock, "lock", "settings.page.lock")
                 pageLink(.sources, "clock.arrow.circlepath", "settings.page.sources")
-                NavigationLink(value: AccountRoute.installation) { Label("安装设置", systemImage: "arrow.down.app") }
+                compatibleNavigationLink(value: AccountRoute.installation) { InstallationSettingsView() } label: { Label("安装设置", systemImage: "arrow.down.app") }
                     .accessibilityIdentifier("settings.installation")
                 pageLink(.maintenance, "wrench.and.screwdriver", "settings.page.maintenance")
             }
@@ -160,7 +162,7 @@ struct SettingsView: View {
             }
             if page == .appearance {
             Section {
-                NavigationLink(value: AccountRoute.searchRegions) {
+                compatibleNavigationLink(value: AccountRoute.searchRegions) { SearchRegionsView() } label: {
                     HStack {
                         Text("商店地区")
                         Spacer()
@@ -242,12 +244,23 @@ struct SettingsView: View {
             if page == .sources {
             ForEach($store.settings.versionSources) { $source in
                 Section {
-                    NavigationLink(value: AccountRoute.versionSource(source.id)) {
+                    if #available(iOS 16, *) {
+                        NavigationLink(value: AccountRoute.versionSource(source.id)) {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(source.name).foregroundStyle(.primary)
+                                    Text(source.urlTemplate).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                                    if let check = sourceChecks[source.id] { SourceCheckLabel(state: check) }
+                                }
+                                Spacer()
+                                Text(source.enabled ? "已启用" : "已停用").font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    } else {
                         HStack {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(source.name).foregroundStyle(.primary)
                                 Text(source.urlTemplate).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                                if let check = sourceChecks[source.id] { SourceCheckLabel(state: check) }
                             }
                             Spacer()
                             Text(source.enabled ? "已启用" : "已停用").font(.caption).foregroundStyle(.secondary)
