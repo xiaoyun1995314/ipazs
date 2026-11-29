@@ -1,4 +1,5 @@
 import SwiftUI
+import ZIPFoundation
 
 struct PackagesView: View {
     @EnvironmentObject private var store: ToolStore
@@ -12,6 +13,11 @@ struct PackagesView: View {
     @ObservedObject private var packageRemovals = PackageFileRemovalStore.shared
 
     @State private var products = false
+    /// 插件库 / 压缩包库分组默认收起，点标题行展开。
+    @State private var pluginsExpanded = false
+    @State private var zipsExpanded = false
+    /// 正在解压的 zip 任务 id。
+    @State private var unzippingJobID: UUID?
     @State private var picking = false
     @State private var importing = false
     @State private var term = ""
@@ -89,9 +95,14 @@ struct PackagesView: View {
         allOriginals.filter { kind(of: $0).isPlugin }
     }
 
-    /// 应用（IPA）与未明确归类的包，走原有原始 IPA 流程。
+    /// 普通 zip 压缩包，归入压缩包库分组。
+    private var zipJobs: [DownloadJob] {
+        allOriginals.filter { kind(of: $0) == .zip }
+    }
+
+    /// 应用（IPA）与未明确归类的包，走原有原始 IPA 流程；zip 归压缩包库，排除在外。
     private var appJobs: [DownloadJob] {
-        allOriginals.filter { !kind(of: $0).isPlugin }
+        allOriginals.filter { !kind(of: $0).isPlugin && kind(of: $0) != .zip }
     }
 
     private var originals: [DownloadJob] {
@@ -107,6 +118,17 @@ struct PackagesView: View {
     /// 插件库列表（按搜索词过滤、同排序）。
     private var filteredPlugins: [DownloadJob] {
         pluginJobs.filter {
+            matches([$0.app.name, $0.app.version, $0.app.bundleID, $0.localFilename ?? "", kind(of: $0).label])
+        }.sorted {
+            sort == 1 ? $0.app.name.localizedStandardCompare($1.app.name) == .orderedAscending
+                : sort == 2 ? $0.app.size > $1.app.size
+                : $0.createdAt > $1.createdAt
+        }
+    }
+
+    /// 压缩包库列表（按搜索词过滤、同排序）。
+    private var filteredZips: [DownloadJob] {
+        zipJobs.filter {
             matches([$0.app.name, $0.app.version, $0.app.bundleID, $0.localFilename ?? "", kind(of: $0).label])
         }.sorted {
             sort == 1 ? $0.app.name.localizedStandardCompare($1.app.name) == .orderedAscending
@@ -179,9 +201,9 @@ struct PackagesView: View {
     private var hasVisibleItems: Bool {
         if products { return !(outputs.isEmpty && filteredOrphans.isEmpty) }
         #if canImport(TestFlightKit)
-        return !(originals.isEmpty && filteredStandalone.isEmpty && filteredTFItems.isEmpty)
+        return !(originals.isEmpty && filteredStandalone.isEmpty && filteredTFItems.isEmpty && filteredZips.isEmpty)
         #else
-        return !(originals.isEmpty && filteredStandalone.isEmpty)
+        return !(originals.isEmpty && filteredStandalone.isEmpty && filteredZips.isEmpty)
         #endif
     }
     private var selectableItems: [SelectionItem] {
@@ -587,7 +609,7 @@ struct PackagesView: View {
             }
             return entries
         }()
-        if unifiedOriginals.isEmpty && currentStandalone.isEmpty && filteredPlugins.isEmpty {
+        if unifiedOriginals.isEmpty && currentStandalone.isEmpty && filteredPlugins.isEmpty && filteredZips.isEmpty {
             Section {
                 if term.isEmpty {
                     EmptyState(
@@ -637,13 +659,30 @@ struct PackagesView: View {
             }
             if !filteredPlugins.isEmpty {
                 Section {
-                    ForEach(filteredPlugins, id: \.id) { job in
-                        pluginRow(job)
+                    if pluginsExpanded {
+                        ForEach(filteredPlugins, id: \.id) { job in
+                            pluginRow(job)
+                        }
                     }
                 } header: {
-                    Label("插件库", systemImage: "puzzlepiece.extension")
+                    groupToggleRow(expanded: $pluginsExpanded, count: filteredPlugins.count,
+                                    title: "插件库", symbol: "puzzlepiece.extension")
                 } footer: {
                     Text("动态库 / Deb 插件保存在此，后续签名时可勾选注入到应用。")
+                }
+            }
+            if !filteredZips.isEmpty {
+                Section {
+                    if zipsExpanded {
+                        ForEach(filteredZips, id: \.id) { job in
+                            zipRow(job)
+                        }
+                    }
+                } header: {
+                    groupToggleRow(expanded: $zipsExpanded, count: filteredZips.count,
+                                    title: "压缩包库", symbol: "doc.zipper")
+                } footer: {
+                    Text("普通 zip 压缩包保存在此；点「解压」后自动识别其中的 IPA / 插件并归类。")
                 }
             }
         }
@@ -830,6 +869,28 @@ struct PackagesView: View {
         }
     }
 
+    /// 分组标题行：点击展开/收起，带数量与箭头。
+    @ViewBuilder private func groupToggleRow(expanded: Binding<Bool>, count: Int, title: String, symbol: String) -> some View {
+        Button {
+            expanded.wrappedValue.toggle()
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: symbol)
+                    .foregroundStyle(.secondary)
+                Text(title).font(.headline)
+                Spacer()
+                Text("\(count) 个")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                Image(systemName: expanded.wrappedValue ? "chevron.up" : "chevron.down")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
     /// 插件库行：dylib / deb 插件，只做查看、分享、删除，不走解密。
     @ViewBuilder
     private func pluginRow(_ job: DownloadJob) -> some View {
@@ -871,6 +932,103 @@ struct PackagesView: View {
                         .disabled(ui.protects(job.id))
                 }
         }
+    }
+
+    /// 压缩包库行：普通 zip，提供解压（自动归类）、查看、分享、删除。
+    @ViewBuilder
+    private func zipRow(_ job: DownloadJob) -> some View {
+        let kind = kind(of: job)
+        if let url = manager.fileURL(job) {
+            let sizeText = job.app.size > 0 ? job.app.size.byteLabel : ""
+            let metadata = [kind.label, sizeText]
+                .filter { !$0.isEmpty }.joined(separator: " · ")
+            let rowName = PackageStage.displayName(job.app.name)
+            let row = PackageLibraryRow(
+                name: rowName,
+                icon: manager.packageIconURL(job) ?? job.app.iconURL,
+                metadata: metadata,
+                status: kind.label,
+                symbol: "doc.zipper",
+                color: .teal
+            )
+            packageNavRow(route: .source(job.id)) { row }
+                .revealActions(
+                    id: "pkg.zip." + job.id.uuidString,
+                    enabled: !ui.protects(job.id) && !swipingDeleteJobs.contains(job.id),
+                    restored: manager.recentlyRestoredIDs.contains(job.id),
+                    [
+                        .delete(fills: true) { swipeDeleteOriginalJob(job) },
+                        RevealAction(title: "分享", systemImage: "square.and.arrow.up", tint: .blue, role: nil) {
+                            exportFile(url, suggestedName: rowName + ".zip", kind: .share)
+                        }
+                    ]
+                )
+                .contextMenu {
+                    Button("解压并归类", systemImage: "arrow.down.square") { unzipJob(job) }
+                        .disabled(ui.protects(job.id) || unzippingJobID == job.id)
+                    Button("保存压缩包", systemImage: "folder") {
+                        exportFile(url, suggestedName: rowName + ".zip", kind: .save)
+                    }
+                    Button("分享压缩包", systemImage: "square.and.arrow.up") {
+                        exportFile(url, suggestedName: rowName + ".zip", kind: .share)
+                    }
+                    Button("删除压缩包", systemImage: "trash", role: .destructive) { requestDeleteOriginalJob(job) }
+                        .disabled(ui.protects(job.id))
+                }
+        }
+    }
+
+    /// 解压 zip 到临时目录，递归识别其中的 ipa / deb / dylib，逐个导入归类，再删原压缩包。
+    private func unzipJob(_ job: DownloadJob) {
+        guard let url = manager.fileURL(job), unzippingJobID == nil else { return }
+        unzippingJobID = job.id
+        Task { @MainActor in
+            let fm = FileManager.default
+            let tempRoot = fm.temporaryDirectory
+                .appendingPathComponent("zip-unzip-\(job.id.uuidString)", isDirectory: true)
+            do {
+                try fm.createDirectory(at: tempRoot, withIntermediateDirectories: true)
+                try fm.unzipItem(at: url, to: tempRoot)
+                let found = Self.collectPackageFiles(in: tempRoot)
+                if found.isEmpty {
+                    store.errorMessage = AppText.text("压缩包内未找到 IPA 或插件文件，原压缩包保留")
+                    try? fm.removeItem(at: tempRoot)
+                    unzippingJobID = nil
+                    return
+                }
+                var imported = 0
+                for file in found {
+                    do { try await manager.importFile(file); imported += 1 }
+                    catch { store.errorMessage = error.localizedDescription }
+                }
+                store.infoMessage = AppText.text("已解压并导入 \(imported) 个文件")
+                try? fm.removeItem(at: tempRoot)
+                // 解压完成后直接删除原 zip 任务与文件（不再弹确认）。
+                do {
+                    _ = try await manager.removeBatch(Set([job.id]))
+                    ui.markFilesChanged()
+                } catch { store.errorMessage = error.localizedDescription }
+            } catch {
+                try? fm.removeItem(at: tempRoot)
+                store.errorMessage = error.localizedDescription
+            }
+            unzippingJobID = nil
+        }
+    }
+
+    /// 递归收集目录内的 ipa / deb / dylib / framework / so 文件（跳过目录）。
+    private static func collectPackageFiles(in root: URL) -> [URL] {
+        let fm = FileManager.default
+        guard let enumerator = fm.enumerator(at: root, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]) else { return [] }
+        var result: [URL] = []
+        for case let fileURL as URL in enumerator {
+            let ext = fileURL.pathExtension.lowercased()
+            guard ["ipa", "deb", "dylib", "framework", "so"].contains(ext) else { continue }
+            let values = try? fileURL.resourceValues(forKeys: [.isDirectoryKey])
+            if values?.isDirectory == true { continue }
+            result.append(fileURL)
+        }
+        return result
     }
 
     private func standaloneRow(_ url: URL) -> some View {

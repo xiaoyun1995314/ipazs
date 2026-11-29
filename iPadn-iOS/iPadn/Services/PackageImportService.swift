@@ -2,8 +2,9 @@ import Foundation
 
 enum PackageImportService {
     static func prepare(_ source: URL, id: UUID) throws -> StoreApp {
-        guard source.isFileURL, ["ipa", "zip"].contains(source.pathExtension.lowercased()) else {
-            throw ToolError.message(AppText.text("请选择 IPA 安装包"))
+        let ext = source.pathExtension.lowercased()
+        guard source.isFileURL, ["ipa", "zip", "deb", "dylib", "framework", "so"].contains(ext) else {
+            throw ToolError.message(AppText.text("请选择 IPA、压缩包或插件文件"))
         }
         let access = source.startAccessingSecurityScopedResource()
         defer { if access { source.stopAccessingSecurityScopedResource() } }
@@ -19,7 +20,13 @@ enum PackageImportService {
             }
             if let coordinationError { throw coordinationError }
             if let copyError { throw copyError }
-            return try PackageService.inspect(stage)
+            // 非 IPA（zip / deb / dylib）没有 Info.plist，不做 IPA 元信息解析，
+            // 先给占位 StoreApp，落包后由 DownloadManager 按类型分流。
+            if ext == "ipa" {
+                return try PackageService.inspect(stage)
+            }
+            let name = source.deletingPathExtension().lastPathComponent
+            return StoreApp(id: UUID().uuidString, name: name, bundleID: "", version: "")
         } catch {
             try? FileManager.default.removeItem(at: stage)
             throw error

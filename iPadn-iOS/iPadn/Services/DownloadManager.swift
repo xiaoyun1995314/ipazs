@@ -1360,7 +1360,8 @@ final class DownloadManager: NSObject, ObservableObject {
             throw ToolError.message(storageError!)
         }
         var next = jobs
-        next.insert(DownloadJob(id: id, app: inspected, status: .processing), at: 0)
+        // 保留原始文件后缀，供 process 阶段按类型分流（ipa / zip / deb / dylib）。
+        next.insert(DownloadJob(id: id, app: inspected, sourceURL: source, status: .processing), at: 0)
         do { try saveNewJobs(next) }
         catch { try? FileManager.default.removeItem(at: LocalResources.stagingURL(id)); throw error }
         process(id)
@@ -1402,13 +1403,16 @@ final class DownloadManager: NSObject, ObservableObject {
                     if job.rawFormat != nil {
                         return try MacPackageStorage.finish(staging: LocalResources.stagingURL(id), job: job)
                     }
-                    // 插件直链（zip 插件包 / deb / dylib）：不是 IPA，跳过 IPA 校验，
-                    // 直接落包并标记为插件，供应用包页「插件库」分组使用。
+                    // 插件直链（deb / dylib）：不是 IPA，跳过 IPA 校验，直接落包并标记为插件，
+                    // 供应用包页「插件库」分组使用。zip 单独归入「压缩包库」，不当插件。
                     // staging 临时名无扩展名，必须按原始下载 URL 的后缀判定。
                     let staging = LocalResources.stagingURL(id)
                     let sourceExt = job.sourceURL?.pathExtension.lowercased() ?? staging.pathExtension.lowercased()
-                    if ["zip", "deb", "dylib"].contains(sourceExt) {
+                    if ["deb", "dylib", "framework", "so"].contains(sourceExt) {
                         return try Self.finishPluginFile(staging: staging, id: id, job: job, ext: sourceExt)
+                    }
+                    if sourceExt == "zip" {
+                        return try Self.finishZipFile(staging: staging, id: id, job: job)
                     }
                     let result = try PackageService.finish(staging: LocalResources.stagingURL(id), id: id, asset: job.asset)
                     _ = try? PackageIconService.save(from: LocalResources.packages.appendingPathComponent(result.0), id: id)
@@ -1823,6 +1827,22 @@ final class DownloadManager: NSObject, ObservableObject {
         var app = job.app
         app.size = length
         app.category = "插件"
+        return (filename, app)
+    }
+
+    /// 普通 zip 压缩包：原样落包，归入应用包页「压缩包库」分组，不进插件库。
+    nonisolated private static func finishZipFile(staging: URL, id: UUID, job: DownloadJob) throws -> (String, StoreApp) {
+        let fm = FileManager.default
+        let length = (try? fm.attributesOfItem(atPath: staging.path)[.size] as? NSNumber)?.int64Value ?? 0
+        try fm.createDirectory(at: LocalResources.packages, withIntermediateDirectories: true)
+        let base = PackageService.safeName(job.app.name.isEmpty ? "压缩包" : job.app.name)
+        let filename = "\(id.uuidString)-\(base.prefix(60)).zip"
+        let destination = LocalResources.packages.appendingPathComponent(filename)
+        try? fm.removeItem(at: destination)
+        try fm.moveItem(at: staging, to: destination)
+        var app = job.app
+        app.size = length
+        app.category = "压缩包"
         return (filename, app)
     }
 
