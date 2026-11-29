@@ -20,7 +20,11 @@ struct PackageLibraryRow: View {
             if typeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(alignment: .center, spacing: 12) {
-                        AppIcon(url: icon, size: min(iconSize, 44)).accessibilityHidden(true)
+                        if let icon {
+                            AppIcon(url: icon, size: min(iconSize, 44)).accessibilityHidden(true)
+                        } else if let symbol {
+                            SymbolPlaceholder(symbol: symbol, color: color, size: min(iconSize, 44))
+                        }
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 6) {
                                 Text(verbatim: name)
@@ -42,7 +46,7 @@ struct PackageLibraryRow: View {
                 }
             } else {
                 HStack(alignment: .center, spacing: 12) {
-                    AppIcon(url: icon, size: iconSize).accessibilityHidden(true)
+                    iconView
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
                             Text(verbatim: name)
@@ -67,6 +71,16 @@ struct PackageLibraryRow: View {
         }
         .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private var iconView: some View {
+        if let icon {
+            AppIcon(url: icon, size: iconSize).accessibilityHidden(true)
+        } else if let symbol {
+            SymbolPlaceholder(symbol: symbol, color: color, size: iconSize)
+        } else {
+            AppIcon(url: nil, size: iconSize).accessibilityHidden(true)
+        }
     }
 
     @ViewBuilder private var rowDetails: some View {
@@ -101,6 +115,23 @@ struct PackageLibraryRow: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .font(.footnote)
+    }
+}
+
+struct SymbolPlaceholder: View {
+    let symbol: String
+    let color: Color
+    var size: CGFloat = 54
+    var body: some View {
+        RoundedRectangle(cornerRadius: size * UX.iconCorner, style: .continuous)
+            .fill(color.opacity(0.14))
+            .frame(width: size, height: size)
+            .overlay(
+                Image(systemName: symbol)
+                    .font(.system(size: size * 0.42, weight: .semibold))
+                    .foregroundStyle(color)
+            )
+            .accessibilityHidden(true)
     }
 }
 

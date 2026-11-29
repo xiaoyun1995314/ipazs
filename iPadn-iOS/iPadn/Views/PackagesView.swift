@@ -374,6 +374,29 @@ struct PackagesView: View {
                 .listRowBackground(Color.clear)
             } else {
                 Section {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("应用包 - 需长按可签名 - 点击可以解密")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        HStack(alignment: .firstTextBaseline, spacing: 2) {
+                            Text("本软件--大部分功能需要")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                            Text("长按")
+                                .font(.footnote.weight(.heavy))
+                                .foregroundStyle(.primary)
+                            Text("或者点击")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+
+                Section {
                     SearchInput(text: $term, placeholder: "搜索名称、版本或 Bundle ID", capsule: true)
                     categoryPicker
                 }
@@ -684,7 +707,15 @@ struct PackagesView: View {
                     groupToggleRow(expanded: $zipsExpanded, count: filteredZips.count,
                                     title: "压缩包库", symbol: "doc.zipper")
                 } footer: {
-                    Text("普通 zip 压缩包保存在此；点「解压」后自动识别其中的 IPA / 插件并归类。")
+                    HStack(alignment: .firstTextBaseline, spacing: 2) {
+                        Text("普通 zip 压缩包保存在此；")
+                        Text("长按")
+                            .font(.footnote.weight(.heavy))
+                            .foregroundStyle(.primary)
+                        Text("「解压」后自动识别其中的 IPA / 插件并归类。")
+                    }
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
                 }
             }
         }
