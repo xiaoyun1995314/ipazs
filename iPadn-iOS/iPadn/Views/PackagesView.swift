@@ -517,7 +517,9 @@ struct PackagesView: View {
             if job.status == .completed {
                 importSucceeded += 1
                 if !importing && importAllowsAutoOpen && importedIDs.count == 1,
-                   store.tabs.id == .packages, ui.path.isEmpty {
+                   store.tabs.id == .packages, ui.path.isEmpty,
+                   let kind = PackageKind(rawValue: job.packageKind ?? ""),
+                   !kind.isPlugin, kind != .zip {
                     singleCompletedID = job.id
                 }
                 finished.insert(job.id)
@@ -780,6 +782,14 @@ struct PackagesView: View {
         .buttonStyle(RevealRowButtonStyle())
     }
 
+    /// 不可点的普通行（插件 / zip）：非 IPA 没有详情页，只展示，不提供跳转。
+    @ViewBuilder private func plainPackageRow<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        HStack(spacing: 10) {
+            content()
+        }
+        .contentShape(Rectangle())
+    }
+
     @ViewBuilder private func selectableRow<Content: View, Active: View>(
         _ item: SelectionItem,
         disabled: Bool,
@@ -909,7 +919,7 @@ struct PackagesView: View {
                 symbol: kind == .dylib ? "puzzlepiece" : "doc.zipper",
                 color: .purple
             )
-            packageNavRow(route: .source(job.id)) { row }
+            plainPackageRow { row }
                 .revealActions(
                     id: "pkg.plugin." + job.id.uuidString,
                     enabled: !ui.protects(job.id) && !swipingDeleteJobs.contains(job.id),
@@ -951,7 +961,7 @@ struct PackagesView: View {
                 symbol: "doc.zipper",
                 color: .teal
             )
-            packageNavRow(route: .source(job.id)) { row }
+            plainPackageRow { row }
                 .revealActions(
                     id: "pkg.zip." + job.id.uuidString,
                     enabled: !ui.protects(job.id) && !swipingDeleteJobs.contains(job.id),

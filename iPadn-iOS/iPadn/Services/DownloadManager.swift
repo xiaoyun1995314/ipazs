@@ -1409,6 +1409,21 @@ final class DownloadManager: NSObject, ObservableObject {
                     // staging 临时名无扩展名，必须按原始下载 URL 的后缀判定。
                     let staging = LocalResources.stagingURL(id)
                     let sourceExt = job.sourceURL?.pathExtension.lowercased() ?? staging.pathExtension.lowercased()
+                    // 扩展名可能因导入/iCloud 占位 URL 丢失，先用文件头嗅探兜底分流。
+                    let kind = PackageKindInspector.inspect(url: staging)
+                    let effectiveExt: String
+                    switch kind {
+                    case .dylib: effectiveExt = sourceExt == "framework" || sourceExt == "so" ? sourceExt : "dylib"
+                    case .deb: effectiveExt = "deb"
+                    case .zip: effectiveExt = "zip"
+                    case .app, .unknown: effectiveExt = sourceExt
+                    }
+                    if kind.isPlugin {
+                        return try Self.finishPluginFile(staging: staging, id: id, job: job, ext: effectiveExt)
+                    }
+                    if kind == .zip {
+                        return try Self.finishZipFile(staging: staging, id: id, job: job)
+                    }
                     if ["deb", "dylib", "framework", "so"].contains(sourceExt) {
                         return try Self.finishPluginFile(staging: staging, id: id, job: job, ext: sourceExt)
                     }
