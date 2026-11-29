@@ -289,15 +289,15 @@ struct PackageSourceDetailView: View {
 
     private func detailsSection(_ url: URL) -> some View {
         Section("文件与检测") {
-            LabeledContent(
+            CompatibleLabeledContent(
                 "加密状态",
                 value: ui.detecting.contains(url) ? AppText.text("正在检查…") : PackageStage.detection(ui.detections[url])
             )
             if let checked = ui.detections[url]?.checkedAt {
-                LabeledContent("检测时间", value: checked.formatted(date: .abbreviated, time: .shortened))
+                CompatibleLabeledContent("检测时间", value: checked.formatted(date: .abbreviated, time: .shortened))
             }
             if let platformKey = resolvedDetailPlatform {
-                LabeledContent("客户端") {
+                CompatibleLabeledContent("客户端") {
                     HStack(spacing: 6) {
                         PlatformGlyph(platform: platformKey, size: 14)
                         Text(verbatim: PlatformGlyph.displayName(for: platformKey))

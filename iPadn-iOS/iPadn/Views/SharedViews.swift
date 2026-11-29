@@ -537,7 +537,7 @@ struct RootView: View {
                 .environmentObject(downloads)
         }
         .sheet(item: $store.loginPrompt) { prompt in
-            compatibleNavigationStack {
+            compatiblecompatibleNavigationStack {
                 LoginView(initialAccountID: prompt.accountID) {
                     let retry = prompt.retry
                     store.loginPrompt = nil
@@ -600,7 +600,7 @@ struct RootView: View {
         case .accounts:
             AccountsTabStack(nav: store.accountNav)
         default:
-            compatibleNavigationStack { page(id) }
+            compatiblecompatibleNavigationStack { page(id) }
         }
     }
     @ViewBuilder private func tabLabel(_ item: Destination) -> some View {

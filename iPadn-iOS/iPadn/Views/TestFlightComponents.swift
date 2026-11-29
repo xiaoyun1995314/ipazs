@@ -237,7 +237,7 @@ struct TFVerificationSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
+        compatibleNavigationStack {
             ScrollView {
                 VStack(spacing: 18) {
                     Image(systemName: isSMS ? "message.badge.filled.fill" : "lock.shield.fill")
@@ -306,7 +306,7 @@ struct TFVerificationSheet: View {
             }
         }
         .interactiveDismissDisabled()
-        .presentationDetents([.medium, .large])
+        .compatibleSheetDetents([.medium, .large])
     }
 }
 
@@ -319,7 +319,7 @@ struct TFPhoneSelectionSheet: View {
     let onCancel: () -> Void
 
     var body: some View {
-        NavigationStack {
+        compatibleNavigationStack {
             List {
                 Section {
                     ForEach(phones) { phone in
@@ -359,7 +359,7 @@ struct TFPhoneSelectionSheet: View {
             }
         }
         .interactiveDismissDisabled()
-        .presentationDetents([.medium, .large])
+        .compatibleSheetDetents([.medium, .large])
     }
 }
 
@@ -449,7 +449,7 @@ struct TFDecryptModalSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        NavigationStack {
+        compatibleNavigationStack {
             DecryptDetailView(recordID: recordID)
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
@@ -528,7 +528,7 @@ struct TFInstallSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
+        compatibleNavigationStack {
             Form {
                 Section {
                     HStack(spacing: 14) {
@@ -679,7 +679,7 @@ struct TFInstallSheet: View {
                 dismiss()
             }
         }
-        .presentationDetents([.medium, .large])
+        .compatibleSheetDetents([.medium, .large])
     }
 
     private func triggerShare() {
@@ -790,7 +790,7 @@ struct TFAccountSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
+        compatibleNavigationStack {
             List {
                 // Current TestFlight Account Summary (clean minimal dot, no raw DSID/tag clutter)
                 Section {
@@ -949,7 +949,7 @@ struct TFAccountSheet: View {
                 dismiss()
             }
         }
-        .presentationDetents([.large])
+        .compatibleSheetDetents([.large])
     }
 }
 
@@ -960,7 +960,7 @@ struct TFDiagnosticsSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        NavigationStack {
+        compatibleNavigationStack {
             TFDiagnosticsContent(model: model, dismissSheet: { dismiss() })
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
@@ -968,7 +968,7 @@ struct TFDiagnosticsSheet: View {
                     }
                 }
         }
-        .presentationDetents([.medium, .large])
+        .compatibleSheetDetents([.medium, .large])
     }
 }
 

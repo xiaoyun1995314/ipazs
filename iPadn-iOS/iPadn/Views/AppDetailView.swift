@@ -366,20 +366,20 @@ struct AppDetailView: View {
                     .padding(.bottom, 24)
                 }
                 CardSection {
-                    if app.isDelisted { LabeledContent("商店状态", value: AppText.text("已下架")) }
-                    if !app.displayCategory.isEmpty { LabeledContent("类别", value: app.displayCategory) }
-                    if app.size > 0 { LabeledContent("大小", value: app.size.byteLabel) }
+                    if app.isDelisted { CompatibleLabeledContent("商店状态", value: AppText.text("已下架")) }
+                    if !app.displayCategory.isEmpty { CompatibleLabeledContent("类别", value: app.displayCategory) }
+                    if app.size > 0 { CompatibleLabeledContent("大小", value: app.size.byteLabel) }
                     if !app.minimumOS.isEmpty {
-                        LabeledContent("兼容性", value: AppText.text("\(store.settings.store.platform.title) \(app.minimumOS) 或更高版本"))
+                        CompatibleLabeledContent("兼容性", value: AppText.text("\(store.settings.store.platform.title) \(app.minimumOS) 或更高版本"))
                     }
-                    LabeledContent("价格", value: app.priceLabel)
-                    LabeledContent("商店地区", value: store.settings.store.country)
+                    CompatibleLabeledContent("价格", value: app.priceLabel)
+                    CompatibleLabeledContent("商店地区", value: store.settings.store.country)
                     if !app.bundleID.isEmpty {
-                        LabeledContent("Bundle ID") {
+                        CompatibleLabeledContent("Bundle ID") {
                             Text(app.bundleID).font(.footnote.monospaced()).textSelection(.enabled).multilineTextAlignment(.trailing)
                         }
                     }
-                    if let developer = extras?.developer, !developer.isEmpty { LabeledContent("开发者", value: developer) }
+                    if let developer = extras?.developer, !developer.isEmpty { CompatibleLabeledContent("开发者", value: developer) }
                     if store.settings.store.platform != .macOS {
                         if let storeURL {
                             Link(destination: storeURL) { Label("在 App Store 中查看", systemImage: "arrow.up.forward.square") }

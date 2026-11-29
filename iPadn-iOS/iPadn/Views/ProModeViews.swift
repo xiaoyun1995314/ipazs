@@ -13,7 +13,7 @@ struct CredentialsView: View {
     var body: some View {
         Form {
             Section {
-                LabeledContent("设备标识") {
+                CompatibleLabeledContent("设备标识") {
                     Text(apple.guid).font(.body.monospaced()).textSelection(.enabled)
                 }
                 Button("拷贝设备标识", systemImage: "doc.on.doc") { copy(apple.guid, secret: false) }
@@ -28,10 +28,10 @@ struct CredentialsView: View {
             ForEach(apple.accounts) { account in
                 Section {
                     if !account.dsid.isEmpty {
-                        LabeledContent("DSID") { Text(account.dsid).font(.body.monospaced()).textSelection(.enabled) }
+                        CompatibleLabeledContent("DSID") { Text(account.dsid).font(.body.monospaced()).textSelection(.enabled) }
                     }
-                    if !account.storeFront.isEmpty { LabeledContent("商店代码", value: account.storeFront) }
-                    LabeledContent("令牌") {
+                    if !account.storeFront.isEmpty { CompatibleLabeledContent("商店代码", value: account.storeFront) }
+                    CompatibleLabeledContent("令牌") {
                         Text(revealed.contains(account.id) ? account.passwordToken : String(repeating: "•", count: 12))
                             .font(.footnote.monospaced()).lineLimit(revealed.contains(account.id) ? nil : 1)
                             .textSelection(.enabled)
@@ -215,10 +215,10 @@ private struct PackageFileView: View {
     var body: some View {
         Form {
             Section {
-                LabeledContent("路径") { Text(item.path).font(.footnote.monospaced()).textSelection(.enabled) }
-                LabeledContent("大小", value: Int64(clamping: item.size).byteLabel)
-                LabeledContent("压缩后", value: Int64(clamping: item.compressedSize).byteLabel)
-                if let modified = item.modified { LabeledContent("修改时间", value: modified.formatted(date: .abbreviated, time: .shortened)) }
+                CompatibleLabeledContent("路径") { Text(item.path).font(.footnote.monospaced()).textSelection(.enabled) }
+                CompatibleLabeledContent("大小", value: Int64(clamping: item.size).byteLabel)
+                CompatibleLabeledContent("压缩后", value: Int64(clamping: item.compressedSize).byteLabel)
+                if let modified = item.modified { CompatibleLabeledContent("修改时间", value: modified.formatted(date: .abbreviated, time: .shortened)) }
             }
             if let image {
                 Section("预览") { Image(uiImage: image).resizable().scaledToFit().frame(maxHeight: 280).frame(maxWidth: .infinity) }

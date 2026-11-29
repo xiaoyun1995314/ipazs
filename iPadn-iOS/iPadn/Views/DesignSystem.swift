@@ -1631,6 +1631,12 @@ extension View {
         }
     }
 
+    /// iOS 16 navigation-bar `toolbarBackground`; omitted on iOS 15.
+    @ViewBuilder func compatibleNavBarBackground(_ style: ToolbarBackgroundStyle) -> some View {
+        if #available(iOS 16, *) { toolbarBackground(style, for: .navigationBar) }
+        else { self }
+    }
+
     /// iOS 16 `contentTransition`; omitted on iOS 15 (no transition).
     @ViewBuilder func compatibleContentTransition(_ transition: ContentTransition) -> some View {
         if #available(iOS 16, *) { contentTransition(transition) }
@@ -1638,9 +1644,23 @@ extension View {
     }
 
     /// iOS 16 sheet detents; omitted on iOS 15 (sheet stays full-screen).
-    @available(iOS 16, *)
     @ViewBuilder func compatibleSheetDetents(_ detents: [PresentationDetent]) -> some View {
-        presentationDetents(detents)
+        if #available(iOS 16, *) { presentationDetents(detents) }
+        else { self }
+    }
+
+    /// iOS 16 route-based `NavigationLink(value:)`; on iOS 15 falls back to a
+    /// destination-bound `NavigationLink` using the provided concrete view.
+    @ViewBuilder func compatibleNavigationLink<Value: Hashable, Destination: View, Label: View>(
+        value: Value,
+        @ViewBuilder destination: @escaping () -> Destination,
+        @ViewBuilder label: () -> Label
+    ) -> some View {
+        if #available(iOS 16, *) {
+            NavigationLink(value: value) { label() }
+        } else {
+            NavigationLink { destination() } label: { label() }
+        }
     }
 
     /// iOS 16 `menuOrder(.fixed)`; omitted on iOS 15.

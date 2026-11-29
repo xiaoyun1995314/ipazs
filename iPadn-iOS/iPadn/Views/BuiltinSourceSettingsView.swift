@@ -14,7 +14,7 @@ struct BuiltinSourceSettingsView: View {
     private var currentURL: String { store.settings.builtinSourceURL }
 
     var body: some View {
-        NavigationStack {
+        compatibleNavigationStack {
             Form {
                 Section {
                     if editing {

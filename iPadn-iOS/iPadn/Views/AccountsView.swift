@@ -371,7 +371,7 @@ struct LoginView: View {
             .frame(maxWidth: 460).padding(.horizontal, 24).padding(.vertical, 20)
             .frame(maxWidth: .infinity)
         }
-        .scrollDismissesKeyboard(.interactively)
+        .compatibleScrollDismissesKeyboard()
         .background(Color(.systemGroupedBackground).ignoresSafeArea())
         .navigationTitle("").navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(busy)
@@ -475,7 +475,7 @@ struct ExistingAccountVerificationView: View {
     @State private var sent = false
 
     var body: some View {
-        NavigationStack {
+        compatibleNavigationStack {
             ScrollView {
                 VerificationStep(account: accountID, code: $code, busy: busy, issue: issue,
                                  submitTitle: AppText.text("验证并继续"), sent: sent, resend: requestCode, submit: verify)

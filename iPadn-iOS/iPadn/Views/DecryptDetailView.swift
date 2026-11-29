@@ -293,9 +293,9 @@ struct DecryptDetailView: View {
     private func metricsSection(_ record: DecryptRecord) -> some View {
         Section {
             if typeSize.isAccessibilitySize {
-                LabeledContent("本次解密", value: AppText.text("\(record.counts.decrypted) 个"))
-                LabeledContent("原本未加密", value: AppText.text("\(record.counts.plain) 个"))
-                LabeledContent("处理失败", value: AppText.text("\(record.counts.failed) 个"))
+                CompatibleLabeledContent("本次解密", value: AppText.text("\(record.counts.decrypted) 个"))
+                CompatibleLabeledContent("原本未加密", value: AppText.text("\(record.counts.plain) 个"))
+                CompatibleLabeledContent("处理失败", value: AppText.text("\(record.counts.failed) 个"))
             } else {
                 HStack(spacing: 0) {
                     metricCell(caption: "本次解密", value: "\(record.counts.decrypted)", tint: .green)
@@ -440,12 +440,12 @@ struct DecryptDetailView: View {
 
     private func informationSection(_ record: DecryptRecord) -> some View {
         Section("处理信息") {
-            LabeledContent("开始时间", value: record.startedAt.formatted(date: .abbreviated, time: .shortened))
+            CompatibleLabeledContent("开始时间", value: record.startedAt.formatted(date: .abbreviated, time: .shortened))
             if let finished = record.finishedAt {
-                LabeledContent("结束时间", value: finished.formatted(date: .abbreviated, time: .shortened))
+                CompatibleLabeledContent("结束时间", value: finished.formatted(date: .abbreviated, time: .shortened))
             }
             if record.origin == .automatic {
-                LabeledContent("发起方式", value: AppText.text("自动解密"))
+                CompatibleLabeledContent("发起方式", value: AppText.text("自动解密"))
             }
             if let summary = record.verificationSummary {
                 DisclosureGroup("校验详情") {

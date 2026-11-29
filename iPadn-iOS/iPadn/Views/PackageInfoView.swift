@@ -20,7 +20,7 @@ struct PackageInfoView: View {
         Form {
             if let info {
                 Section("概览") {
-                    LabeledContent("客户端") {
+                    CompatibleLabeledContent("客户端") {
                         HStack(spacing: 6) {
                             if detectedTestFlight {
                                 TestFlightIcon(size: 14)
@@ -48,11 +48,11 @@ struct PackageInfoView: View {
                     if !info.languages.isEmpty {
                         NavigationLink {
                             List(info.languages, id: \.self) { code in
-                                LabeledContent(Locale.current.localizedString(forIdentifier: code) ?? code, value: code)
+                                CompatibleLabeledContent(Locale.current.localizedString(forIdentifier: code) ?? code, value: code)
                             }
                             .toolPage().navigationTitle("支持的语言").navigationBarTitleDisplayMode(.inline)
                         } label: {
-                            LabeledContent("支持的语言", value: "\(info.languages.count)")
+                            CompatibleLabeledContent("支持的语言", value: "\(info.languages.count)")
                         }
                     }
                 }
@@ -79,18 +79,18 @@ struct PackageInfoView: View {
                 if !info.extensions.isEmpty {
                     Section {
                         ForEach(info.extensions) { item in
-                            LabeledContent(item.name, value: PackageInfoService.extensionKind(item.point) ?? item.point)
+                            CompatibleLabeledContent(item.name, value: PackageInfoService.extensionKind(item.point) ?? item.point)
                         }
                     } header: {
                         Text("扩展") + Text(verbatim: " · \(info.extensions.count)")
                     }
                 }
                 Section("其他") {
-                    LabeledContent("Apple Watch 版", value: info.hasWatchApp ? AppText.text("包含") : AppText.text("不包含"))
-                    LabeledContent("App Clip", value: info.hasAppClip ? AppText.text("包含") : AppText.text("不包含"))
-                    LabeledContent("内置框架", value: "\(info.frameworks)")
+                    CompatibleLabeledContent("Apple Watch 版", value: info.hasWatchApp ? AppText.text("包含") : AppText.text("不包含"))
+                    CompatibleLabeledContent("App Clip", value: info.hasAppClip ? AppText.text("包含") : AppText.text("不包含"))
+                    CompatibleLabeledContent("内置框架", value: "\(info.frameworks)")
                     if !info.backgroundModes.isEmpty {
-                        LabeledContent("后台运行", value: info.backgroundModes
+                        CompatibleLabeledContent("后台运行", value: info.backgroundModes
                             .map { PackageInfoService.backgroundModeName($0) ?? $0 }
                             .reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
                             .joined(separator: AppText.text("、")))
@@ -163,7 +163,7 @@ struct PackageInfoView: View {
 
     @ViewBuilder private func row(_ title: LocalizedStringKey, _ value: String, monospaced: Bool = false) -> some View {
         if !value.isEmpty {
-            LabeledContent(title) {
+            CompatibleLabeledContent(title) {
                 Text(verbatim: value).font(monospaced ? .footnote.monospaced() : .body)
                     .foregroundStyle(.secondary).textSelection(.enabled).lineLimit(1).minimumScaleFactor(0.7)
             }
@@ -181,7 +181,7 @@ struct PackageBuildInfoRows: View {
         Group {
             if let buildInfo {
                 if !buildInfo.sdk.isEmpty {
-                    LabeledContent("编译 SDK") {
+                    CompatibleLabeledContent("编译 SDK") {
                         Text(verbatim: buildInfo.sdk)
                             .foregroundStyle(.secondary)
                             .textSelection(.enabled)
@@ -191,7 +191,7 @@ struct PackageBuildInfoRows: View {
                     .accessibilityIdentifier("package.build-sdk")
                 }
                 if !buildInfo.xcode.isEmpty {
-                    LabeledContent("Xcode 版本") {
+                    CompatibleLabeledContent("Xcode 版本") {
                         Text(verbatim: buildInfo.xcode)
                             .foregroundStyle(.secondary)
                             .textSelection(.enabled)
@@ -201,7 +201,7 @@ struct PackageBuildInfoRows: View {
                     .accessibilityIdentifier("package.build-xcode")
                 }
             } else if !loaded {
-                LabeledContent("编译 SDK", value: "…")
+                CompatibleLabeledContent("编译 SDK", value: "…")
             }
         }
         .task(id: file) {

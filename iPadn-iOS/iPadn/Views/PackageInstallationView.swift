@@ -47,7 +47,7 @@ struct PackageInstallationView: View {
     private var isLockedInSystemInstall: Bool { nativePhase?.isCancellable == false }
     private var canCancel: Bool { autoStartPending || busy || isNativeCancellable }
     var body: some View {
-        NavigationStack {
+        compatibleNavigationStack {
             Form {
                 Section {
                     VStack(spacing: 14) {
@@ -78,7 +78,7 @@ struct PackageInstallationView: View {
                                      : nativePhase != nil ? "正在安装…"
                                      : busy ? "正在准备…"
                                      : openingSystem ? "正在打开安装…" : "安装")
-                                    .contentTransition(.opacity)
+                                    .compatibleContentTransition(.opacity)
                             }
                             .frame(maxWidth: .infinity)
                             .animation(.easeOut(duration: 0.15), value: busy || openingSystem || cancelling || nativePhase != nil)
@@ -135,7 +135,7 @@ struct PackageInstallationView: View {
                 }
                 Section {
                     NavigationLink { InstallationSettingsView() } label: {
-                        LabeledContent("安装方式", value: store.settings.installationMethodTitle)
+                        CompatibleLabeledContent("安装方式", value: store.settings.installationMethodTitle)
                     }.accessibilityIdentifier("installation.settings")
                     .disabled(nativePhase != nil)
                 } footer: {

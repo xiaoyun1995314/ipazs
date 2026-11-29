@@ -29,7 +29,7 @@ struct PackageCompareView: View {
                 if !comparison.basics.isEmpty {
                     Section("基本信息") {
                         ForEach(comparison.basics) { change in
-                            LabeledContent(change.title) {
+                            CompatibleLabeledContent(change.title) {
                                 Text(verbatim: "\(change.old) → \(change.new)").foregroundStyle(.secondary)
                                     .multilineTextAlignment(.trailing).textSelection(.enabled)
                             }

@@ -39,7 +39,7 @@ struct SigningCertificatesView: View {
     private enum ImportKind { case p12, profile }
 
     var body: some View {
-        NavigationStack {
+        compatibleNavigationStack {
             Form {
                 certificateSection
                 profileSection
@@ -308,7 +308,7 @@ struct SigningCertificatesView: View {
     }
 
     private var passwordSheet: some View {
-        NavigationStack {
+        compatibleNavigationStack {
             Form {
                 Section {
                     SecureField("证书密码（可留空）", text: $p12Password)
@@ -333,7 +333,7 @@ struct SigningCertificatesView: View {
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        .compatibleSheetDetents([.medium, .large])
     }
 
     private func export(_ url: URL, kind: PackageFilePresentation.Kind) {
@@ -420,7 +420,7 @@ struct SigningSignView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        compatibleNavigationStack {
             Form {
                 packageHeader
                 certProfileSection

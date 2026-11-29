@@ -383,7 +383,7 @@ private struct InstalledAppInfoView: View {
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("installed.lookup.no-id")
                 } else {
-                    LabeledContent("商店地区", value: StoreRegions.name(catalog.country))
+                    CompatibleLabeledContent("商店地区", value: StoreRegions.name(catalog.country))
                     if let listing = catalog.listing(for: app) {
                         NavigationLink { AppDetailView(app: listing) } label: { Text("查看商店详情") }
                             .accessibilityIdentifier("installed.store-details")
@@ -413,7 +413,7 @@ private struct InstalledAppInfoView: View {
 
     @ViewBuilder private func field(_ title: LocalizedStringKey, _ value: String?, id: String) -> some View {
         if let value, !value.isEmpty {
-            LabeledContent(title) {
+            CompatibleLabeledContent(title) {
                 Text(verbatim: value).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
             }

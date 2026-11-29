@@ -651,7 +651,7 @@ struct AddVersionSourceView: View {
     @State private var source = VersionSource(name: AppText.text("新来源"), urlTemplate: "https://", containerKey: "data", reverse: false)
     @State private var error: String?
     var body: some View {
-        NavigationStack {
+        compatibleNavigationStack {
             VersionSourceEditor(source: $source)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }

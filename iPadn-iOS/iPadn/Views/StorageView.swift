@@ -74,15 +74,15 @@ struct StorageView: View {
         let older = olderVersions
         List {
             Section {
-                LabeledContent("安装包", value: measuring ? AppText.text("正在计算…") : AppText.text("\(allEntries.count) 个 · \(total(allEntries).byteLabel)"))
-                if let available { LabeledContent("设备可用空间", value: available.byteLabel) }
+                CompatibleLabeledContent("安装包", value: measuring ? AppText.text("正在计算…") : AppText.text("\(allEntries.count) 个 · \(total(allEntries).byteLabel)"))
+                if let available { CompatibleLabeledContent("设备可用空间", value: available.byteLabel) }
             } footer: {
                 Text("安装包保存在 iPadn 中，也可以在「文件」App 的「我的 iPhone › iPadn › Packages」中查看。")
             }
             if !older.isEmpty {
                 Section {
                     Button(role: .destructive) { confirmingCleanup = true } label: {
-                        LabeledContent("删除旧版本", value: AppText.text("\(older.count) 个 · \(totalJobs(older).byteLabel)"))
+                        CompatibleLabeledContent("删除旧版本", value: AppText.text("\(older.count) 个 · \(totalJobs(older).byteLabel)"))
                     }
                     .accessibilityIdentifier("storage.remove-older")
                 } footer: {

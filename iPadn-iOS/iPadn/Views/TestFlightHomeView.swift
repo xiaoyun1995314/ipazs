@@ -322,7 +322,7 @@ struct TestFlightHomeView: View {
         } primaryAction: {
             showingAccountSheet = true
         }
-        .menuOrder(.fixed)
+        .compatibleMenuOrderFixed()
         .accessibilityLabel(Text("账号与设置"))
         .accessibilityIdentifier("tf.toolbar.account")
     }

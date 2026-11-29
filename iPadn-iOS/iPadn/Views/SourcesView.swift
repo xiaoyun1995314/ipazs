@@ -17,7 +17,7 @@ struct SourcesView: View {
     @State private var sourcesExpanded = false
 
     var body: some View {
-        NavigationStack {
+        compatibleNavigationStack {
             ScrollView {
                 VStack(spacing: 18) {
                     headerCard
@@ -212,7 +212,7 @@ struct SourcesView: View {
     // MARK: - 添加源弹窗
 
     private var addSourceSheet: some View {
-        NavigationStack {
+        compatibleNavigationStack {
             Form {
                 Section {
                     TextField("软件源地址（appstore.json）", text: $addURL)
