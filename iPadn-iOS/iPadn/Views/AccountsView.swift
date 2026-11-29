@@ -32,7 +32,7 @@ private struct AccountsListContent: View {
             if let error = apple.accountStorageError { Section { InlineIssue(message: error) } }
             Section {
                 if apple.active == nil {
-                    NavigationLink(value: AccountRoute.login) {
+                    compatibleNavigationLink(value: AccountRoute.login) { LoginView() } label: {
                         HStack(spacing: 14) {
                             AccountAvatar(account: nil, size: 60)
                             VStack(alignment: .leading, spacing: 3) {
@@ -91,7 +91,7 @@ private struct AccountsListContent: View {
                                       // Text starts after the 20pt margin, 36pt avatar and 12pt gap.
                                       separatorInset: 68, title: "移除") { deleting = account }
                     }
-                    NavigationLink(value: AccountRoute.login) {
+                    compatibleNavigationLink(value: AccountRoute.login) { LoginView() } label: {
                         Label("添加账号", systemImage: "plus").font(.body.weight(.bold))
                     }
                 } footer: {
@@ -104,14 +104,24 @@ private struct AccountsListContent: View {
                 // 内置软件源开关：开=显示，关=隐藏，默认开启
                 BuiltinSourceToggleRow()
                 if InstalledAppsView.isSupported {
-                    NavigationLink(value: AccountRoute.installedApps) { Label("本机应用", systemImage: "iphone").font(.body.weight(.bold)) }
+                    compatibleNavigationLink(value: AccountRoute.installedApps) { InstalledAppsView() } label: {
+                        Label("本机应用", systemImage: "iphone").font(.body.weight(.bold))
+                    }
                         .accessibilityIdentifier("accounts.installed-apps")
-                    NavigationLink(value: AccountRoute.wifiTransfer) { Label("Wi‑Fi 传输", systemImage: "laptopcomputer.and.arrow.down").font(.body.weight(.bold)) }
+                    compatibleNavigationLink(value: AccountRoute.wifiTransfer) { WiFiTransferView() } label: {
+                        Label("Wi‑Fi 传输", systemImage: "laptopcomputer.and.arrow.down").font(.body.weight(.bold))
+                    }
                         .accessibilityIdentifier("account.wifi-transfer")
                 }
 #if canImport(TestFlightKit)
-                NavigationLink(value: AccountRoute.testFlight) { Label("TestFlight", systemImage: "airplane").font(.body.weight(.bold)) }
+                if #available(iOS 16, *) {
+                    NavigationLink(value: AccountRoute.testFlight) {
+                        Label("TestFlight", systemImage: "airplane").font(.body.weight(.bold))
+                    }
                     .accessibilityIdentifier("account.testflight")
+                } else {
+                    Label("TestFlight", systemImage: "airplane").font(.body.weight(.bold))
+                }
 #endif
                 Button {
                     showingSigningCertificates = true
@@ -121,7 +131,7 @@ private struct AccountsListContent: View {
                         .font(.body.weight(.bold))
                 }
                 .accessibilityIdentifier("accounts.signing-certificates")
-                NavigationLink(value: AccountRoute.settings(.root)) {
+                compatibleNavigationLink(value: AccountRoute.settings(.root)) { SettingsView(page: .root) } label: {
                     AccountSettingsRow(store: store)
                         .font(.body.weight(.bold))
                 }
