@@ -20,7 +20,17 @@ echo "commit: $(git rev-parse --short HEAD 2>/dev/null || echo unknown)" | tee -
 # ---- 1. 执行构建，全量日志落盘 ----
 set -o pipefail
 # 构建脚本在 仓库根/scripts/，产物落在 仓库根/iPadn-iOS/build/
-if bash "${REPO_ROOT}/scripts/build_unsigned_ipa.sh" > "$OUT/build.log" 2>&1; then
+# 注意：脚本真实位置是 仓库根/iPadn-iOS/scripts/（ios-build.yml 靠 working-directory: iPadn-iOS
+# 才写成 scripts/...）。这里用绝对路径，不依赖 cwd。
+BUILD_SCRIPT="${REPO_ROOT}/iPadn-iOS/scripts/build_unsigned_ipa.sh"
+if [ ! -f "$BUILD_SCRIPT" ]; then
+  echo "致命：找不到构建脚本 ${BUILD_SCRIPT}" | tee -a "$OUT/summary.txt"
+  ls -la "${REPO_ROOT}" "${REPO_ROOT}/iPadn-iOS" 2>&1 | head -40 | tee -a "$OUT/ls.txt"
+  echo "FATAL_NO_SCRIPT" > "${REPO_ROOT}/ci-loop/STATUS"
+  exit 127
+fi
+echo "build_script=${BUILD_SCRIPT}" | tee -a "$OUT/summary.txt"
+if bash "${BUILD_SCRIPT}" > "$OUT/build.log" 2>&1; then
   BUILD_RC=0
 else
   BUILD_RC=$?
