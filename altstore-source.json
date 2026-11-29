@@ -33,7 +33,7 @@
           "version": "2.4.3",
           "buildVersion": "44",
           "date": "2026-11-29T14:30:00Z",
-          "localizedDescription": "## ipazs 2.4.3\n\n安装包为未签名 IPA，请使用自用签名工具签名后安装。\n\n### ✨ v2.4.3 本次改动\n\n- **自定义图标改相册直选**：签名页「自定义图标」由系统文件选择器改为直接调用系统相册（PhotosPicker），点选相册照片即可作为自定义 App 图标，无需在文件 App 里翻找；选图后自动写入临时目录并应用到签名包。\n- **签名证书入口上移**：「签名证书」从应用包页菜单移出，迁到账号页功能列表「设置」上方（钥匙图标），入口更直接；应用包页右上角菜单不再重复该项。\n\n### 🔧 v2.4.2 应用包页与账号页体验优化\n\n- **下载页归类整理**：下载页只显示网络下载任务；本地导入的文件、插件（dylib/deb）、zip 压缩包不再出现在下载页，统一归入应用包页对应分组；导入的 IPA 也不进下载页，仅签名完成的包在「已签名」分区显示。\n- **乱码名兜底**：直链 URL 末段为无意义哈希时，插件 / zip 的显示名与落包名改用「插件」「压缩包」，不再显示乱码串；zip 保持手动「解压」，不自动归类。\n- **导入更稳**：本地导入分流改用文件头魔数识别（deb 归档 / Mach-O / PK zip），文件选择器丢失扩展名时也能正确归类插件、zip，减少偶发导入失败；插件 / zip 导入后不再跳到 IPA 详情页，行不可点进。\n- **应用包页说明与图标**：搜索框上方新增「需长按可签名 · 点击可解密」操作提示；插件 / zip 无真实图标时显示类型彩色占位（插件紫色积木、压缩包青色拉链包）；右上角「导入」统一选择 IPA / 插件 / zip。\n- **账号页布局**：登录后隐藏顶部账号大卡，商店地区单列于列表下方；账号名、添加账号及功能列表文字统一加大加粗，左上角导航大标题「账号」保留。\n\n### 📦 签名源\n\n`https://raw.githubusercontent.com/xiaoyun1995314/ipazs/main/altstore-source.json`\n\n更早版本的更新内容见 [Releases](https://github.com/xiaoyun1995314/ipazs/releases)。",
+          "localizedDescription": "## ipazs 2.4.3\n\n安装包为未签名 IPA，请使用自用签名工具签名后安装。\n\n### ✨ 本次改动\n\n- **自定义图标改相册直选**：签名页「自定义图标」由系统文件选择器改为直接调用系统相册（PhotosPicker），点选相册照片即可作为自定义 App 图标，无需在文件 App 里翻找；选图后自动写入临时目录并应用到签名包。\n- **签名证书入口上移**：「签名证书」从应用包页菜单移出，迁到账号页功能列表「设置」上方（钥匙图标），入口更直接；应用包页右上角菜单不再重复该项。\n\n### 📦 签名源\n\n`https://raw.githubusercontent.com/xiaoyun1995314/ipazs/main/altstore-source.json`\n\n更早版本的更新内容见 [Releases](https://github.com/xiaoyun1995314/ipazs/releases)。",
           "downloadURL": "https://github.com/xiaoyun1995314/ipazs/releases/download/v2.4.3/ipazs-2.4.3.ipa",
           "size": 53705502,
           "minOSVersion": "16.0"
@@ -146,7 +146,7 @@
       },
       "version": "2.4.3",
       "versionDate": "2026-11-29T14:30:00Z",
-      "versionDescription": "## ipazs 2.4.3\n\n安装包为未签名 IPA，请使用自用签名工具签名后安装。\n\n### ✨ v2.4.3 本次改动\n\n- **自定义图标改相册直选**：签名页「自定义图标」由系统文件选择器改为直接调用系统相册（PhotosPicker），点选相册照片即可作为自定义 App 图标，无需在文件 App 里翻找；选图后自动写入临时目录并应用到签名包。\n- **签名证书入口上移**：「签名证书」从应用包页菜单移出，迁到账号页功能列表「设置」上方（钥匙图标），入口更直接；应用包页右上角菜单不再重复该项。\n\n### 🔧 v2.4.2 应用包页与账号页体验优化\n\n- **下载页归类整理**：下载页只显示网络下载任务；本地导入的文件、插件（dylib/deb）、zip 压缩包不再出现在下载页，统一归入应用包页对应分组；导入的 IPA 也不进下载页，仅签名完成的包在「已签名」分区显示。\n- **乱码名兜底**：直链 URL 末段为无意义哈希时，插件 / zip 的显示名与落包名改用「插件」「压缩包」，不再显示乱码串；zip 保持手动「解压」，不自动归类。\n- **导入更稳**：本地导入分流改用文件头魔数识别（deb 归档 / Mach-O / PK zip），文件选择器丢失扩展名时也能正确归类插件、zip，减少偶发导入失败；插件 / zip 导入后不再跳到 IPA 详情页，行不可点进。\n- **应用包页说明与图标**：搜索框上方新增「需长按可签名 · 点击可解密」操作提示；插件 / zip 无真实图标时显示类型彩色占位（插件紫色积木、压缩包青色拉链包）；右上角「导入」统一选择 IPA / 插件 / zip。\n- **账号页布局**：登录后隐藏顶部账号大卡，商店地区单列于列表下方；账号名、添加账号及功能列表文字统一加大加粗，左上角导航大标题「账号」保留。\n\n### 📦 签名源\n\n`https://raw.githubusercontent.com/xiaoyun1995314/ipazs/main/altstore-source.json`\n\n更早版本的更新内容见 [Releases](https://github.com/xiaoyun1995314/ipazs/releases)。",
+      "versionDescription": "## ipazs 2.4.3\n\n安装包为未签名 IPA，请使用自用签名工具签名后安装。\n\n### ✨ 本次改动\n\n- **自定义图标改相册直选**：签名页「自定义图标」由系统文件选择器改为直接调用系统相册（PhotosPicker），点选相册照片即可作为自定义 App 图标，无需在文件 App 里翻找；选图后自动写入临时目录并应用到签名包。\n- **签名证书入口上移**：「签名证书」从应用包页菜单移出，迁到账号页功能列表「设置」上方（钥匙图标），入口更直接；应用包页右上角菜单不再重复该项。\n\n### 📦 签名源\n\n`https://raw.githubusercontent.com/xiaoyun1995314/ipazs/main/altstore-source.json`\n\n更早版本的更新内容见 [Releases](https://github.com/xiaoyun1995314/ipazs/releases)。",
       "downloadURL": "https://github.com/xiaoyun1995314/ipazs/releases/download/v2.4.3/ipazs-2.4.3.ipa",
       "size": 53705502
     }
@@ -154,7 +154,7 @@
   "news": [],
   "version": "2.4.3",
   "versionDate": "2026-11-29T14:30:00Z",
-  "versionDescription": "## ipazs 2.4.3\n\n安装包为未签名 IPA，请使用自用签名工具签名后安装。\n\n### ✨ v2.4.3 本次改动\n\n- **自定义图标改相册直选**：签名页「自定义图标」由系统文件选择器改为直接调用系统相册（PhotosPicker），点选相册照片即可作为自定义 App 图标，无需在文件 App 里翻找；选图后自动写入临时目录并应用到签名包。\n- **签名证书入口上移**：「签名证书」从应用包页菜单移出，迁到账号页功能列表「设置」上方（钥匙图标），入口更直接；应用包页右上角菜单不再重复该项。\n\n### 🔧 v2.4.2 应用包页与账号页体验优化\n\n- **下载页归类整理**：下载页只显示网络下载任务；本地导入的文件、插件（dylib/deb）、zip 压缩包不再出现在下载页，统一归入应用包页对应分组；导入的 IPA 也不进下载页，仅签名完成的包在「已签名」分区显示。\n- **乱码名兜底**：直链 URL 末段为无意义哈希时，插件 / zip 的显示名与落包名改用「插件」「压缩包」，不再显示乱码串；zip 保持手动「解压」，不自动归类。\n- **导入更稳**：本地导入分流改用文件头魔数识别（deb 归档 / Mach-O / PK zip），文件选择器丢失扩展名时也能正确归类插件、zip，减少偶发导入失败；插件 / zip 导入后不再跳到 IPA 详情页，行不可点进。\n- **应用包页说明与图标**：搜索框上方新增「需长按可签名 · 点击可解密」操作提示；插件 / zip 无真实图标时显示类型彩色占位（插件紫色积木、压缩包青色拉链包）；右上角「导入」统一选择 IPA / 插件 / zip。\n- **账号页布局**：登录后隐藏顶部账号大卡，商店地区单列于列表下方；账号名、添加账号及功能列表文字统一加大加粗，左上角导航大标题「账号」保留。\n\n### 📦 签名源\n\n`https://raw.githubusercontent.com/xiaoyun1995314/ipazs/main/altstore-source.json`\n\n更早版本的更新内容见 [Releases](https://github.com/xiaoyun1995314/ipazs/releases)。",
+  "versionDescription": "## ipazs 2.4.3\n\n安装包为未签名 IPA，请使用自用签名工具签名后安装。\n\n### ✨ 本次改动\n\n- **自定义图标改相册直选**：签名页「自定义图标」由系统文件选择器改为直接调用系统相册（PhotosPicker），点选相册照片即可作为自定义 App 图标，无需在文件 App 里翻找；选图后自动写入临时目录并应用到签名包。\n- **签名证书入口上移**：「签名证书」从应用包页菜单移出，迁到账号页功能列表「设置」上方（钥匙图标），入口更直接；应用包页右上角菜单不再重复该项。\n\n### 📦 签名源\n\n`https://raw.githubusercontent.com/xiaoyun1995314/ipazs/main/altstore-source.json`\n\n更早版本的更新内容见 [Releases](https://github.com/xiaoyun1995314/ipazs/releases)。",
   "downloadURL": "https://github.com/xiaoyun1995314/ipazs/releases/download/v2.4.3/ipazs-2.4.3.ipa",
   "size": 53705502
 }
