@@ -7,7 +7,7 @@
 **在 iPhone 和 iPad 上搜索、下载、安装你拥有的 App。**
 支持 iPhone、iPad、Apple TV 与 Mac 应用，包括历史版本与已下架应用。
 
-✨ **v2.4.2 下载页按类型归类隐藏 · 导入文件头识别更稳 · 应用包页操作提示与类型图标 · 账号页布局上移字体加大加粗** · 📢 **反馈与问题请在 GitHub Issues 提交**
+✨ **v2.4.3 签名页自定义图标改相册直选 · 签名证书入口上移到设置上方** · 📢 **反馈与问题请在 GitHub Issues 提交**
 
 [![最新版本](https://img.shields.io/github/v/release/xiaoyun1995314/ipazs?label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC&logo=github&logoColor=white&labelColor=2E3136&color=3A6EA5)](https://github.com/xiaoyun1995314/ipazs/releases/latest)
 [![下载量](https://img.shields.io/github/downloads/xiaoyun1995314/ipazs/total?label=%E4%B8%8B%E8%BD%BD%E9%87%8F&logo=icloud&logoColor=white&labelColor=2E3136&color=2D8A68)](https://github.com/xiaoyun1995314/ipazs/releases)
@@ -39,6 +39,13 @@
   <img src="docs/images/zh/08-languages.jpg" width="24%" alt="阿拉伯语界面">
 </p>
 ---
+## 2.4.3 签名页相册选图与证书入口调整
+
+- **自定义图标改相册直选**：签名页「自定义图标」由系统文件选择器改为直接调用系统相册（PhotosPicker），点选相册照片即可作为自定义 App 图标，无需在文件 App 里翻找；选图后自动写入临时目录并应用到签名包。
+- **签名证书入口上移**：「签名证书」从应用包页菜单移出，迁到账号页功能列表「设置」上方（钥匙图标），入口更直接；应用包页右上角菜单不再重复该项。
+
+---
+
 ## 2.4.2 应用包页与账号页体验优化
 
 - **下载页归类整理**：下载页只显示网络下载任务；本地导入的文件、插件（dylib/deb）、zip 压缩包不再出现在下载页，统一归入应用包页对应分组；导入的 IPA 也不进下载页，仅签名完成的包在「已签名」分区显示。
