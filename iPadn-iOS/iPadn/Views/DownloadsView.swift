@@ -98,14 +98,29 @@ struct DownloadsView: View {
                 || "TF".localizedCaseInsensitiveContains(term)
         }
     }
-    private var hasAnyDownloads: Bool { !manager.jobs.isEmpty || !tfProducts.items.isEmpty || !tfModel.activeDownloads.isEmpty }
+    private var hasAnyDownloads: Bool {
+        !manager.jobs.contains { !hidesOnDownloadPage($0) } || !tfProducts.items.isEmpty || !tfModel.activeDownloads.isEmpty
+    }
     private var pendingDeleteCount: Int { pendingDeleteJobs.count + pendingDeleteTF.count }
     #else
-    private var hasAnyDownloads: Bool { !manager.jobs.isEmpty }
+    private var hasAnyDownloads: Bool { !manager.jobs.contains { !hidesOnDownloadPage($0) } }
     private var pendingDeleteCount: Int { pendingDeleteJobs.count }
     #endif
+    /// 下载页只显示网络下载任务；本地导入（origin=import）与已归入应用包页的
+    /// 插件（dylib/deb）、压缩包（zip）不在此显示。
+    private func hidesOnDownloadPage(_ job: DownloadJob) -> Bool {
+        if job.origin == "import" { return true }
+        let kind = PackageKind(rawValue: job.packageKind ?? "") ?? .unknown
+        return kind.isPlugin || kind == .zip
+    }
+
     private var filteredJobs: [DownloadJob] {
-        manager.jobs.filter { !swipingDelete.contains($0.id) && filter.includes($0.status) && (term.isEmpty || $0.app.name.localizedCaseInsensitiveContains(term) || $0.app.bundleID.localizedCaseInsensitiveContains(term) || $0.app.version.localizedCaseInsensitiveContains(term)) }
+        manager.jobs.filter {
+            !swipingDelete.contains($0.id)
+            && !hidesOnDownloadPage($0)
+            && filter.includes($0.status)
+            && (term.isEmpty || $0.app.name.localizedCaseInsensitiveContains(term) || $0.app.bundleID.localizedCaseInsensitiveContains(term) || $0.app.version.localizedCaseInsensitiveContains(term))
+        }
     }
     private var selectableItems: [SelectionItem] {
         var items: [SelectionItem] = filteredJobs.compactMap { job in

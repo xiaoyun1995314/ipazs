@@ -1361,8 +1361,8 @@ final class DownloadManager: NSObject, ObservableObject {
         }
         var next = jobs
         // 保留原始文件后缀，供 process 阶段按类型分流（ipa / zip / deb / dylib）。
-        next.insert(DownloadJob(id: id, app: inspected, sourceURL: source, status: .processing), at: 0)
-        do { try saveNewJobs(next) }
+        // origin=import：本地导入，归入应用包页，下载页不显示。
+        next.insert(DownloadJob(id: id, app: inspected, sourceURL: source, status: .processing, origin: "import"), at: 0)        do { try saveNewJobs(next) }
         catch { try? FileManager.default.removeItem(at: LocalResources.stagingURL(id)); throw error }
         process(id)
     }
@@ -1814,17 +1814,32 @@ final class DownloadManager: NSObject, ObservableObject {
         }
     }
 
+    /// 名字是否为无意义的哈希串（纯十六进制、无空格/中文/点号分隔），用于兜底替换乱码名。
+    nonisolated private static func looksLikeHash(_ name: String) -> Bool {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count >= 8 else { return false }
+        let hasSeparator = trimmed.contains(where: { $0 == " " || $0 == "." || $0 == "_" || $0 == "-" })
+        let hasNonASCII = trimmed.contains(where: { !$0.isASCII })
+        if hasSeparator || hasNonASCII { return false }
+        let hex = trimmed.allSatisfy { $0.isHexDigit }
+        let alnum = trimmed.allSatisfy { $0.isLetter || $0.isNumber }
+        return hex || (alnum && trimmed.count >= 16)
+    }
+
     /// 插件直链落包：zip 插件包 / deb / dylib，非 IPA，跳过 IPA 校验直接归档。
     nonisolated private static func finishPluginFile(staging: URL, id: UUID, job: DownloadJob, ext: String) throws -> (String, StoreApp) {
         let fm = FileManager.default
         let length = (try? fm.attributesOfItem(atPath: staging.path)[.size] as? NSNumber)?.int64Value ?? 0
         try fm.createDirectory(at: LocalResources.packages, withIntermediateDirectories: true)
-        let base = PackageService.safeName(job.app.name.isEmpty ? "插件" : job.app.name)
+        let rawName = job.app.name
+        let displayName = (rawName.isEmpty || looksLikeHash(rawName)) ? "插件" : rawName
+        let base = PackageService.safeName(displayName)
         let filename = "\(id.uuidString)-\(base.prefix(60)).\(ext)"
         let destination = LocalResources.packages.appendingPathComponent(filename)
         try? fm.removeItem(at: destination)
         try fm.moveItem(at: staging, to: destination)
         var app = job.app
+        app.name = displayName
         app.size = length
         app.category = "插件"
         return (filename, app)
@@ -1835,12 +1850,15 @@ final class DownloadManager: NSObject, ObservableObject {
         let fm = FileManager.default
         let length = (try? fm.attributesOfItem(atPath: staging.path)[.size] as? NSNumber)?.int64Value ?? 0
         try fm.createDirectory(at: LocalResources.packages, withIntermediateDirectories: true)
-        let base = PackageService.safeName(job.app.name.isEmpty ? "压缩包" : job.app.name)
+        let rawName = job.app.name
+        let displayName = (rawName.isEmpty || looksLikeHash(rawName)) ? "压缩包" : rawName
+        let base = PackageService.safeName(displayName)
         let filename = "\(id.uuidString)-\(base.prefix(60)).zip"
         let destination = LocalResources.packages.appendingPathComponent(filename)
         try? fm.removeItem(at: destination)
         try fm.moveItem(at: staging, to: destination)
         var app = job.app
+        app.name = displayName
         app.size = length
         app.category = "压缩包"
         return (filename, app)

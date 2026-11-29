@@ -255,6 +255,8 @@ struct DownloadJob: Codable, Identifiable {
     /// retrying in the foreground avoids the background session's sandbox.
     var foregroundFallback: Bool?
     var createdAt = Date()
+    /// 任务来源：download = 网络下载（留在下载页），import = 本地导入（归入应用包页，下载页不显示）。
+    var origin: String = "download"
     var progress: Double { expected > 0 ? min(1, max(0, Double(downloaded) / Double(expected))) : 0 }
     var account: String? { asset?.account }
     // IPA metadata usually contains no artwork; keep the App Store icon
