@@ -87,7 +87,7 @@ struct WiFiTransferView: View {
                             Button("拷贝地址", systemImage: "doc.on.doc") {
                                 UIPasteboard.general.string = address.absoluteString; UX.feedback()
                             }
-                            ShareLink(item: address) { Label("分享", systemImage: "square.and.arrow.up") }
+                            CompatShareLink(item: address) { Label("分享", systemImage: "square.and.arrow.up") }
                         }
                         .buttonStyle(.bordered)
                     }

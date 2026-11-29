@@ -126,7 +126,7 @@ struct DecryptHistoryView: View {
                         .disabled(records.records.allSatisfy { service.isRunning && service.activeRecordID == $0.id })
 
                     Button("移除所选", role: .destructive) { confirmingSelected = true }
-                        .fontWeight(.semibold)
+                        .font(.system(.body).weight(.semibold))
                         .disabled(selected.isEmpty)
                 }
                 .padding(.horizontal, 20)

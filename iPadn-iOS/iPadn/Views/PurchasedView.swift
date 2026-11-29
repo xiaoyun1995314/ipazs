@@ -174,7 +174,7 @@ struct PurchasedView: View {
                                 Label(batchProgress.map { AppText.text("正在添加 \($0.done)/\($0.total)") }
                                         ?? AppText.text("全部备份（\(visible.count) 个）"),
                                       systemImage: "square.and.arrow.down.on.square")
-                                    .fontWeight(.semibold)
+                                    .font(.system(.body).weight(.semibold))
                             }
                             .disabled(batchProgress != nil)
                             .accessibilityIdentifier("purchased.backup-all")
@@ -263,7 +263,7 @@ struct PurchasedView: View {
                 Section { EmptyState(title: "尚未登录", message: "登录后即可查看你获取过的应用。", symbol: "person.crop.circle.badge.checkmark", actionTitle: "登录账号", action: { showLogin = true }) }
             }
         }
-        .navigationDestination(isPresented: $showLogin) { LoginView() }
+        .compatibleNavDestination(isPresented: $showLogin) { LoginView() }
         .sheet(item: $share) { file in ShareSheet(items: [file.url]) }
         .task { await store.ensureOwnedLoaded() }
         .toolPage()

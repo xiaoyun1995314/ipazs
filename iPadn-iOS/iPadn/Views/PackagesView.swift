@@ -306,7 +306,7 @@ struct PackagesView: View {
                         Button("删除所选", systemImage: "trash", role: .destructive) {
                             confirmingBatchDelete = true
                         }
-                        .fontWeight(.semibold)
+                        .font(.system(.body).weight(.semibold))
                         .disabled(selection.isEmpty)
                     }
                     .padding(.horizontal, 20)

@@ -273,6 +273,24 @@ struct ShareSheet: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) { }
 }
 
+/// iOS16 `ShareLink` 的兼容替代：16 用原生 ShareLink，15 用按钮弹出 ShareSheet。
+struct CompatShareLink<Label: View>: View {
+    let item: URL
+    @ViewBuilder let label: () -> Label
+    @State private var present = false
+
+    var body: some View {
+        Group {
+            if #available(iOS 16, *) {
+                CompatShareLink(item: item) { label() }
+            } else {
+                Button { present = true } label: { label() }
+                    .sheet(isPresented: $present) { ShareSheet(items: [item]) }
+            }
+        }
+    }
+}
+
 struct SharedFile: Identifiable { let id = UUID(); let url: URL }
 
 struct SignerWebView: UIViewRepresentable {
@@ -581,7 +599,7 @@ struct RootView: View {
         switch id {
         case .packages:
             compatibleNavigationStack(path: $packages.path) {
-                PackagesView().navigationDestination(for: PackageRoute.self) { route in
+                PackagesView().compatibleRouteDestination(for: PackageRoute.self) { route in
                     Group {
                         switch route {
                         case .source(let id): PackageSourceDetailView(jobID: id)
@@ -631,7 +649,7 @@ private struct AccountsTabStack: View {
 private struct AccountNavigationDestinationsModifier: ViewModifier {
     @EnvironmentObject private var store: ToolStore
     func body(content: Content) -> some View {
-        content.navigationDestination(for: AccountRoute.self) { route in
+        content.compatibleRouteDestination(for: AccountRoute.self) { route in
             Group {
                 switch route {
                 case .login:
@@ -812,7 +830,7 @@ private struct RootNoticeOverlay: View {
                                 Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                                 Text(message).font(.subheadline.weight(.medium)).foregroundStyle(.primary)
                                     .fixedSize(horizontal: false, vertical: true)
-                                    .compatibleContentTransition(.opacity)
+                                    .compatibleContentTransition()
                             }
                             .padding(.horizontal, 18).padding(.vertical, 11).frame(minHeight: 44)
                         }
@@ -1022,7 +1040,7 @@ struct TabReselectScroll: UIViewRepresentable {
             }
             installTask = Task { @MainActor [weak self] in
                 for delayMs in [16, 40, 100, 220, 450] {
-                    try? await compatSleep(ms: delayMs)
+                    try? await compatSleep(ms: Double(delayMs))
                     guard !Task.isCancelled, let self else { return }
                     let result = self.attachCurrent()
                     if result == .attached {
@@ -1456,7 +1474,7 @@ private struct SheetNoticeOverlay: View {
                         Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                         Text(message).font(.subheadline.weight(.medium)).foregroundStyle(.primary)
                             .fixedSize(horizontal: false, vertical: true)
-                            .compatibleContentTransition(.opacity)
+                            .compatibleContentTransition()
                     }
                     .padding(.horizontal, 18).padding(.vertical, 11).frame(minHeight: 44)
                 }

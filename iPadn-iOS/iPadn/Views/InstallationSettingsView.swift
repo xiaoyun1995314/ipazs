@@ -159,7 +159,7 @@ struct InstallationSettingsView: View {
             .sheet(isPresented: $showingPairingGuide) {
                 PairingGuideView(pairing: pairing)
                     .compatibleSheetDetents([.medium, .large])
-                    .interactiveDismissDisabled(pairing.phase.isActive)
+                    .compatibleInteractiveDismissDisabled(pairing.phase.isActive)
             }
             .compatibleOnChange(of: pairing.phase) { phase in
                 if phase == .finished {

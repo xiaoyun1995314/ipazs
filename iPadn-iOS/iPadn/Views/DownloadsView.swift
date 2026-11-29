@@ -369,7 +369,7 @@ struct DownloadsView: View {
                                         }
                                     }
                                 }
-                                Section { ShareLink(item: file) { Label("导出文件", systemImage: "square.and.arrow.up") } }
+                                Section { CompatShareLink(item: file) { Label("导出文件", systemImage: "square.and.arrow.up") } }
                                 if store.settings.proMode {
                                     decryptSection(job: job, file: file)
                                 }
@@ -1368,7 +1368,7 @@ struct DownloadsView: View {
                 }
 
                 Section {
-                    ShareLink(item: item.fileURL) {
+                    CompatShareLink(item: item.fileURL) {
                         Label("导出文件", systemImage: "square.and.arrow.up")
                     }
                 }

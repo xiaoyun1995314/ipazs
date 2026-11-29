@@ -110,15 +110,15 @@ struct PackageInfoView: View {
                             NavigationLink { compare(job, other) } label: {
                                 // Several downloads can share a version number; the
                                 // version ID and date tell them apart.
-                                LabeledContent {
-                                    Text(verbatim: other.createdAt.formatted(date: .abbreviated, time: .omitted))
-                                } label: {
+                                HStack(alignment: .top) {
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(verbatim: AppText.text("与版本 \(other.app.version.isEmpty ? "–" : other.app.version) 对比"))
                                         if let id = other.app.externalVersionID, !id.isEmpty {
                                             Text(verbatim: AppText.text("版本 ID \(id)")).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                                         }
                                     }
+                                    Spacer(minLength: 12)
+                                    Text(verbatim: other.createdAt.formatted(date: .abbreviated, time: .omitted))
                                 }
                             }
                             .accessibilityIdentifier("package-info.compare." + other.id.uuidString)

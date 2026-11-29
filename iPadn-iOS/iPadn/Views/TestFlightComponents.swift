@@ -305,7 +305,7 @@ struct TFVerificationSheet: View {
                 }
             }
         }
-        .interactiveDismissDisabled()
+        .compatibleInteractiveDismissDisabled()
         .compatibleSheetDetents([.medium, .large])
     }
 }
@@ -358,7 +358,7 @@ struct TFPhoneSelectionSheet: View {
                 }
             }
         }
-        .interactiveDismissDisabled()
+        .compatibleInteractiveDismissDisabled()
         .compatibleSheetDetents([.medium, .large])
     }
 }
@@ -456,7 +456,7 @@ struct TFDecryptModalSheet: View {
                         Button("完成") { dismiss() }
                     }
                 }
-                .navigationDestination(for: PackageRoute.self) { route in
+                .compatibleRouteDestination(for: PackageRoute.self) { route in
                     switch route {
                     case let .log(id):
                         DecryptLogView(recordID: id)
@@ -661,7 +661,7 @@ struct TFInstallSheet: View {
                         .disabled(isInstalling)
                 }
             }
-            .interactiveDismissDisabled(isInstalling)
+            .compatibleInteractiveDismissDisabled(isInstalling)
             .onAppear { syncDefaultSelection() }
             .sheet(item: $sharedFile) { item in
                 ShareSheet(items: [item.url])

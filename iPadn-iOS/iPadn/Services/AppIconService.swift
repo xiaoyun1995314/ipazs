@@ -184,7 +184,7 @@ final class AppIconService: ObservableObject {
             }
             lastError = result
             guard let error = result, Self.isTransientIconError(error), attempt < delays.count else { break }
-            try await compatSleep(ms: delays[attempt])
+            try await compatSleep(ms: Double(delays[attempt]))
             if Self.systemSelection(for: UIApplication.shared.alternateIconName) == choice {
                 confirm(choice); return
             }

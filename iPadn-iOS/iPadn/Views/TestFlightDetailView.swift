@@ -193,7 +193,7 @@ struct TestFlightDetailView: View {
         .ignoresSafeArea(edges: .top)
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
-        .compatibleNavBarBackground(heroCollapsed ? .automatic : .hidden)
+        .compatibleNavBarBackground()
         .toolbarColorScheme(heroCollapsed ? nil : .dark, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .principal) {
@@ -206,7 +206,7 @@ struct TestFlightDetailView: View {
             }
             if let inviteLinkURL {
                 ToolbarItem(placement: .compatibleTopBarTrailing) {
-                    ShareLink(item: inviteLinkURL) {
+                    CompatShareLink(item: inviteLinkURL) {
                         Image(systemName: "square.and.arrow.up")
                     }
                     .accessibilityLabel(Text("分享测试链接"))
@@ -473,7 +473,7 @@ struct TestFlightDetailView: View {
                 Text(verbatim: title)
                     .font(.body.weight(.semibold))
                     .foregroundStyle(prominent ? Color.black : Color.white)
-                    .compatibleContentTransition(.opacity)
+                    .compatibleContentTransition()
             }
             .frame(maxWidth: .infinity)
             .frame(minHeight: 46)
@@ -738,7 +738,7 @@ struct TestFlightDetailView: View {
                 }
                 if let inviteLinkURL {
                     Divider().padding(.leading, 16)
-                    ShareLink(item: inviteLinkURL) {
+                    CompatShareLink(item: inviteLinkURL) {
                         HStack {
                             Text("公开测试链接")
                                 .font(.subheadline)

@@ -1641,22 +1641,61 @@ extension View {
     }
 
     /// iOS 16 navigation-bar `toolbarBackground`; omitted on iOS 15.
-    @ViewBuilder func compatibleNavBarBackground(_ style: Any) -> some View {
+    @ViewBuilder func compatibleNavBarBackground() -> some View {
         if #available(iOS 16, *) {
-            toolbarBackground(style as! ToolbarBackgroundStyle, for: .navigationBar)
+            toolbarBackground(.ultraThinMaterial, for: .navigationBar)
         } else { self }
     }
 
     /// iOS 16 `contentTransition`; omitted on iOS 15 (no transition).
-    @ViewBuilder func compatibleContentTransition(_ transition: Any) -> some View {
-        if #available(iOS 16, *) { contentTransition(transition as! ContentTransition) }
+    @ViewBuilder func compatibleContentTransition() -> some View {
+        if #available(iOS 16, *) { contentTransition(.opacity) }
         else { self }
     }
 
     /// iOS 16 sheet detents; omitted on iOS 15 (sheet stays full-screen).
-    @ViewBuilder func compatibleSheetDetents(_ detents: [PresentationDetent]) -> some View {
-        if #available(iOS 16, *) { presentationDetents(Set(detents)) }
+    @ViewBuilder func compatibleSheetDetents<D>(_ detents: [D]) -> some View {
+        if #available(iOS 16, *) { presentationDetents(Set(detents as! [PresentationDetent])) }
         else { self }
+    }
+
+    /// iOS 16 `navigationDestination(isPresented:)`; iOS 15 用隐藏 `NavigationLink(isActive:)` 推送。
+    @ViewBuilder func compatibleNavDestination<Destination: View>(
+        isPresented: Binding<Bool>,
+        @ViewBuilder destination: () -> Destination
+    ) -> some View {
+        if #available(iOS 16, *) {
+            navigationDestination(isPresented: isPresented) { destination() }
+        } else {
+            NavigationLink(isActive: isPresented, destination: destination, label: { EmptyView() })
+        }
+    }
+
+    /// iOS 16 `scrollDisabled`; iOS 15 忽略（保持可滚动）。
+    @ViewBuilder func compatibleScrollDisabled(_ disabled: Bool) -> some View {
+        if #available(iOS 16, *) { scrollDisabled(disabled) } else { self }
+    }
+
+    /// iOS 16 `navigationDestination(for:)` 路由注册；iOS 15 无此 API，跳过。
+    @ViewBuilder func compatibleRouteDestination<R: Hashable, D: View>(
+        for type: R.Type,
+        @ViewBuilder content: @escaping (R) -> D
+    ) -> some View {
+        if #available(iOS 16, *) {
+            navigationDestination(for: type) { route in content(route) }
+        } else { self }
+    }
+
+    /// iOS 16 `accessibilityActions`；iOS 15 忽略（辅助功能操作非必需）。
+    @ViewBuilder func compatibleAccessibilityActions<Content: View>(
+        @ViewBuilder _ content: () -> Content
+    ) -> some View {
+        if #available(iOS 16, *) { accessibilityActions { content() } } else { self }
+    }
+
+    /// iOS 16 `interactiveDismissDisabled`；iOS 15 忽略（下拉关闭仍可用）。
+    @ViewBuilder func compatibleInteractiveDismissDisabled(_ disabled: Bool = true) -> some View {
+        if #available(iOS 16, *) { interactiveDismissDisabled(disabled) } else { self }
     }
 
     /// iOS 16 route-based `NavigationLink(value:)`; on iOS 15 falls back to a
@@ -1830,11 +1869,6 @@ struct MenuChip: UIViewRepresentable {
         view.accessibilityCustomActions = [UIAccessibilityCustomAction(name: deleteTitle) { _ in
             coordinator.chip.onDelete(); return true
         }]
-    }
-
-    func sizeThatFits(_ proposal: ProposedViewSize, uiView: TactileContainerView, context: Context) -> CGSize? {
-        context.coordinator.host?.sizeThatFits(in: CGSize(width: proposal.width ?? .greatestFiniteMagnitude,
-                                                          height: .greatestFiniteMagnitude))
     }
 
     final class Coordinator: NSObject, UIContextMenuInteractionDelegate {

@@ -398,7 +398,6 @@ struct SigningSignView: View {
     @State private var customDisplayName = ""
     /// 自定义图标选中的 PNG 文件 URL（临时拷贝）；nil = 不改图标。
     @State private var customAppIconURL: URL?
-    @State private var photoItem: PhotosPickerItem?
     @State private var busy = false
     @State private var progress: Double = 0
     @State private var phase = ""
@@ -441,9 +440,6 @@ struct SigningSignView: View {
             }
             .packageFilePresenter($presentation)
             .sheetNotice()
-            .onChange(of: photoItem) { newItem in
-                Task { await loadPhotoIcon(newItem) }
-            }
         }
     }
 
@@ -595,35 +591,20 @@ struct SigningSignView: View {
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
             TextField("自定义显示名（留空不改）", text: $customDisplayName)
-            PhotosPicker(selection: $photoItem, matching: .images, photoLibrary: .shared()) {
+            if #available(iOS 16, *) {
+                IconPhotoPicker(customAppIconURL: $customAppIconURL, onError: { msg in store.errorMessage = msg })
+            } else {
                 HStack(spacing: 12) {
-                    if let icon = customAppIconURL {
-                        Image(uiImage: UIImage(contentsOfFile: icon.path) ?? UIImage())
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 40, height: 40)
-                            .clipShape(RoundedRectangle(cornerRadius: 8))
-                    } else {
-                        Image(systemName: "photo.badge.plus")
-                            .font(.title2)
-                            .foregroundStyle(.tint)
-                            .frame(width: 40, height: 40)
-                    }
+                    Image(systemName: "photo.badge.plus")
+                        .font(.title2).foregroundStyle(.tertiary)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(customAppIconURL == nil ? "自定义 App 图标（可选）" : "已选图标，点按更换")
-                            .font(.body)
-                        Text("从相册选一张图，签名时替换应用图标")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        Text("自定义 App 图标（可选）").font(.body)
+                        Text("相册选图功能需 iOS 16 或更高版本")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    if customAppIconURL != nil {
-                        Button(role: .destructive) { customAppIconURL = nil } label: {
-                            Image(systemName: "xmark.circle.fill")
-                        }
-                        .buttonStyle(.plain)
-                    }
                 }
+                .opacity(0.7)
             }
         } header: {
             Text("自定义（可选）")
@@ -726,31 +707,6 @@ struct SigningSignView: View {
     }
 
     // MARK: 签名执行
-
-    /// 从相册 PhotosPickerItem 加载图片，转成 PNG 落盘，供签名时替换图标。
-    private func loadPhotoIcon(_ item: PhotosPickerItem?) async {
-        guard let item else { return }
-        do {
-            guard let data = try await item.loadTransferable(type: Data.self),
-                  let uiImage = UIImage(data: data) else { return }
-            let png: Data
-            if let cg = uiImage.cgImage {
-                let rendered = UIImage(cgImage: cg, scale: uiImage.scale, orientation: .up)
-                png = rendered.pngData() ?? data
-            } else {
-                png = uiImage.pngData() ?? data
-            }
-            let fm = FileManager.default
-            let dir = fm.temporaryDirectory.appendingPathComponent("ipazs-icons", isDirectory: true)
-            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
-            let dest = dir.appendingPathComponent("icon-\(UUID().uuidString).png")
-            try? fm.removeItem(at: dest)
-            try png.write(to: dest)
-            customAppIconURL = dest
-        } catch {
-            await MainActor.run { store.errorMessage = error.localizedDescription }
-        }
-    }
 
     private func startSigning() {
         guard let ipaURL = manager.fileURL(job),
@@ -883,6 +839,74 @@ private func selectableRow(
                 Image(systemName: "checkmark.circle.fill")
                     .foregroundStyle(UX.tint)
             }
+        }
+    }
+}
+
+/// iOS16 相册选图图标选择器；仅在 iOS16+ 编译与实例化，iOS15 由父视图占位替代。
+@available(iOS 16, *)
+private struct IconPhotoPicker: View {
+    @Binding var customAppIconURL: URL?
+    let onError: (String) -> Void
+    @State private var photoItem: PhotosPickerItem?
+
+    var body: some View {
+        PhotosPicker(selection: $photoItem, matching: .images, photoLibrary: .shared()) {
+            HStack(spacing: 12) {
+                if let icon = customAppIconURL {
+                    Image(uiImage: UIImage(contentsOfFile: icon.path) ?? UIImage())
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 40, height: 40)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                } else {
+                    Image(systemName: "photo.badge.plus")
+                        .font(.title2)
+                        .foregroundStyle(.tint)
+                        .frame(width: 40, height: 40)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(customAppIconURL == nil ? "自定义 App 图标（可选）" : "已选图标，点按更换")
+                        .font(.body)
+                    Text("从相册选一张图，签名时替换应用图标")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                if customAppIconURL != nil {
+                    Button(role: .destructive) { customAppIconURL = nil } label: {
+                        Image(systemName: "xmark.circle.fill")
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .onChange(of: photoItem) { newItem in
+            Task { await loadPhotoIcon(newItem) }
+        }
+    }
+
+    private func loadPhotoIcon(_ item: PhotosPickerItem?) async {
+        guard let item else { return }
+        do {
+            guard let data = try await item.loadTransferable(type: Data.self),
+                  let uiImage = UIImage(data: data) else { return }
+            let png: Data
+            if let cg = uiImage.cgImage {
+                let rendered = UIImage(cgImage: cg, scale: uiImage.scale, orientation: .up)
+                png = rendered.pngData() ?? data
+            } else {
+                png = uiImage.pngData() ?? data
+            }
+            let fm = FileManager.default
+            let dir = fm.temporaryDirectory.appendingPathComponent("ipazs-icons", isDirectory: true)
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            let dest = dir.appendingPathComponent("icon-\(UUID().uuidString).png")
+            try? fm.removeItem(at: dest)
+            try png.write(to: dest)
+            customAppIconURL = dest
+        } catch {
+            await MainActor.run { onError(error.localizedDescription) }
         }
     }
 }

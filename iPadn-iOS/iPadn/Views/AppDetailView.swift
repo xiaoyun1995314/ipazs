@@ -439,7 +439,7 @@ struct AppDetailView: View {
         } message: {
             Text("输入 DMG、PKG 或 ZIP 安装包的下载链接。")
         }
-        .navigationDestination(isPresented: $showLogin) {
+        .compatibleNavDestination(isPresented: $showLogin) {
             LoginView(initialAccountID: reauthenticationID, onSignedIn: {
                 reauthenticationID = nil
             })
@@ -576,7 +576,7 @@ struct AppDetailView: View {
                     primaryButton
                     Spacer(minLength: 0)
                     if let storeURL {
-                        ShareLink(item: storeURL) { Image(systemName: "square.and.arrow.up").font(.title3) }
+                        CompatShareLink(item: storeURL) { Image(systemName: "square.and.arrow.up").font(.title3) }
                             .buttonStyle(.borderless).accessibilityLabel("分享商店链接")
                     }
                 }
@@ -1205,7 +1205,7 @@ private struct ScreenshotStrip: View {
             }
             .compatibleHorizontalScrollMargins(margin)
             .compatibleViewAlignedScrolling()
-            .scrollDisabled(placeholders)
+            .compatibleScrollDisabled(placeholders)
             HStack(spacing: 8) {
                 DeviceGlyph(platform: platform)
                 Text(platform == .iOS ? "iPhone" : platform == .tvOS ? "Apple TV" : platform.title)

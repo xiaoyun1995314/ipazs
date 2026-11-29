@@ -932,7 +932,7 @@ private struct RevealDeleteModifier: ViewModifier {
                 RevealCoordinator.shared.clear(id, immediately: true)
                 driver.close(immediately: true)
             }
-            .accessibilityActions {
+            .compatibleAccessibilityActions {
                 ForEach(Array(actions.enumerated()), id: \.offset) { _, item in
                     Button(item.title) { if enabled { commit(item) } }
                 }

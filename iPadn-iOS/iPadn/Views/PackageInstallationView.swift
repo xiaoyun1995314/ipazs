@@ -78,7 +78,7 @@ struct PackageInstallationView: View {
                                      : nativePhase != nil ? "正在安装…"
                                      : busy ? "正在准备…"
                                      : openingSystem ? "正在打开安装…" : "安装")
-                                    .compatibleContentTransition(.opacity)
+                                    .compatibleContentTransition()
                             }
                             .frame(maxWidth: .infinity)
                             .animation(.easeOut(duration: 0.15), value: busy || openingSystem || cancelling || nativePhase != nil)
@@ -150,7 +150,7 @@ struct PackageInstallationView: View {
                     cancelInstallation(silent: true)
                     dismiss()
                 }.disabled(isLockedInSystemInstall || cancelling) } }
-                .interactiveDismissDisabled(isLockedInSystemInstall || cancelling)
+                .compatibleInteractiveDismissDisabled(isLockedInSystemInstall || cancelling)
                 .sheet(item: $sharedFile) { ShareSheet(items: [$0.url]) }
                 .compatibleOnChange(of: scenePhase) { phase in if phase != .active { openingSystem = false } }
                 .onAppear {

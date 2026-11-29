@@ -147,17 +147,30 @@ struct PriceHistoryChart: View {
         // Prices hold until the next change: draw steps, extended to today.
         let points = record.history + (record.history.last.map { [PricePoint(date: max(Date(), $0.date), price: $0.price)] } ?? [])
         let peak = points.map(\.price).max() ?? 0
-        Chart(Array(points.enumerated()), id: \.offset) { item in
-            LineMark(x: .value(AppText.text("日期"), item.element.date), y: .value(AppText.text("价格"), item.element.price))
-                .interpolationMethod(.stepEnd)
-                .foregroundStyle(Color.accentColor)
-        }
-        .chartYScale(domain: 0...(peak > 0 ? peak * 1.12 : 10))
-        .chartYAxis {
-            AxisMarks { value in
-                AxisGridLine()
-                AxisValueLabel {
-                    if let price = value.as(Double.self) { Text(WatchService.format(price, currency: record.currency)) }
+        Group {
+            if #available(iOS 16, *) {
+                Chart(Array(points.enumerated()), id: \.offset) { item in
+                    LineMark(x: .value(AppText.text("日期"), item.element.date), y: .value(AppText.text("价格"), item.element.price))
+                        .interpolationMethod(.stepEnd)
+                        .foregroundStyle(Color.accentColor)
+                }
+                .chartYScale(domain: 0...(peak > 0 ? peak * 1.12 : 10))
+                .chartYAxis {
+                    AxisMarks { value in
+                        AxisGridLine()
+                        AxisValueLabel {
+                            if let price = value.as(Double.self) { Text(WatchService.format(price, currency: record.currency)) }
+                        }
+                    }
+                }
+            } else {
+                // iOS15 无 Swift Charts：以最近价格列表作回退。
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(points.suffix(5), id: \.date) { p in
+                        Text("\(p.date.formatted(date: .abbreviated, time: .omitted))  \(WatchService.format(p.price, currency: record.currency))")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
         }
