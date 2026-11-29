@@ -871,20 +871,36 @@ struct PackagesView: View {
                 color: status.color,
                 platform: jobPlatform
             )
+            let jobActions: [RevealAction] = {
+                var actions: [RevealAction] = [
+                    .delete(fills: true) { swipeDeleteOriginalJob(job) },
+                    RevealAction(title: "分享", systemImage: "square.and.arrow.up", tint: .blue, role: nil) {
+                        exportFile(url, suggestedName: rowName + ".ipa", kind: .share)
+                    }
+                ]
+                if ui.detections[url]?.state != .encrypted {
+                    actions.append(RevealAction(title: "安装", systemImage: "square.and.arrow.down", tint: .green, role: nil) {
+                        installStandaloneIPA(url)
+                    })
+                }
+                return actions
+            }()
             selectableRow(.job(job.id), disabled: ui.protects(job.id), content: { row }) {
                 packageNavRow(route: .source(job.id)) { row }
                     .revealActions(
                         id: "pkg.job." + job.id.uuidString,
                         enabled: !ui.protects(job.id) && !swipingDeleteJobs.contains(job.id),
                         restored: manager.recentlyRestoredIDs.contains(job.id),
-                        [
-                            .delete(fills: true) { swipeDeleteOriginalJob(job) },
-                            RevealAction(title: "分享", systemImage: "square.and.arrow.up", tint: .blue, role: nil) {
-                                exportFile(url, suggestedName: rowName + ".ipa", kind: .share)
-                            }
-                        ]
+                        jobActions
                     )
                     .contextMenu {
+                        if ui.detections[url]?.state != .encrypted {
+                            if installingStandalone == url {
+                                ProgressView()
+                            } else {
+                                Button("安装", systemImage: "square.and.arrow.down") { installStandaloneIPA(url) }
+                            }
+                        }
                         if let active = result, active.id == service.activeRecordID, service.isRunning {
                             Button("查看解密进度", systemImage: "circle.dotted") { ui.navigate(.record(active.id)) }
                         } else if let output = result, DecryptOutcomeStyle(output) == .success, ui.currentOutput(output) != nil {
