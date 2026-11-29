@@ -13,6 +13,7 @@
 import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
+import PhotosUI
 
 // MARK: - 证书管理页
 
@@ -393,7 +394,7 @@ struct SigningSignView: View {
     @State private var customDisplayName = ""
     /// 自定义图标选中的 PNG 文件 URL（临时拷贝）；nil = 不改图标。
     @State private var customAppIconURL: URL?
-    @State private var pickingIcon = false
+    @State private var photoItem: PhotosPickerItem?
     @State private var busy = false
     @State private var progress: Double = 0
     @State private var phase = ""
@@ -437,8 +438,8 @@ struct SigningSignView: View {
             }
             .packageFilePresenter($presentation)
             .sheetNotice()
-            .fileImporter(isPresented: $pickingIcon, allowedContentTypes: [.png, .image], allowsMultipleSelection: false) { result in
-                handleIconImport(result)
+            .onChange(of: photoItem) { _, newItem in
+                Task { await loadPhotoIcon(newItem) }
             }
         }
     }
@@ -575,9 +576,7 @@ struct SigningSignView: View {
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
             TextField("自定义显示名（留空不改）", text: $customDisplayName)
-            Button {
-                pickingIcon = true
-            } label: {
+            PhotosPicker(selection: $photoItem, matching: .images, photoLibrary: .shared()) {
                 HStack(spacing: 12) {
                     if let icon = customAppIconURL {
                         Image(uiImage: UIImage(contentsOfFile: icon.path) ?? UIImage())
@@ -594,7 +593,7 @@ struct SigningSignView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(customAppIconURL == nil ? "自定义 App 图标（可选）" : "已选图标，点按更换")
                             .font(.body)
-                        Text("选一张 PNG，签名时替换应用图标")
+                        Text("从相册选一张图，签名时替换应用图标")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -709,22 +708,28 @@ struct SigningSignView: View {
 
     // MARK: 签名执行
 
-    /// fileImporter 选中 PNG：拷到临时目录，供签名时替换图标。
-    private func handleIconImport(_ result: Result<[URL], Error>) {
+    /// 从相册 PhotosPickerItem 加载图片，转成 PNG 落盘，供签名时替换图标。
+    private func loadPhotoIcon(_ item: PhotosPickerItem?) async {
+        guard let item else { return }
         do {
-            let urls = try result.get()
-            guard let source = urls.first else { return }
-            let scoped = source.startAccessingSecurityScopedResource()
-            defer { if scoped { source.stopAccessingSecurityScopedResource() } }
+            guard let data = try await item.loadTransferable(type: Data.self),
+                  let uiImage = UIImage(data: data) else { return }
+            let png: Data
+            if let cg = uiImage.cgImage {
+                let rendered = UIImage(cgImage: cg, scale: uiImage.scale, orientation: .up)
+                png = rendered.pngData() ?? data
+            } else {
+                png = uiImage.pngData() ?? data
+            }
             let fm = FileManager.default
             let dir = fm.temporaryDirectory.appendingPathComponent("ipazs-icons", isDirectory: true)
             try fm.createDirectory(at: dir, withIntermediateDirectories: true)
             let dest = dir.appendingPathComponent("icon-\(UUID().uuidString).png")
             try? fm.removeItem(at: dest)
-            try fm.copyItem(at: source, to: dest)
+            try png.write(to: dest)
             customAppIconURL = dest
         } catch {
-            store.errorMessage = error.localizedDescription
+            await MainActor.run { store.errorMessage = error.localizedDescription }
         }
     }
 
