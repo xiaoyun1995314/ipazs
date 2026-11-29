@@ -1,0 +1,8 @@
+=== ci_loop round=6 max=6 ===
+时间: 2026-11-29T22:01:28Z
+commit: 7440dff
+build_rc=127
+log_lines=1
+swift_errors=0 other_errors=0
+RESULT=FAIL
+已达最大轮次 6，停止自循环
