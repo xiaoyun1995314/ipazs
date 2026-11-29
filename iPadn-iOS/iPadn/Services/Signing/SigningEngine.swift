@@ -9,6 +9,8 @@
 
 import Foundation
 import ZIPFoundation
+import ImageIO
+import CoreGraphics
 
 /// 一条待注入插件：文件 URL + 是否 framework 包 + 是否 weak 链接。
 struct SigningInjection: Identifiable, Hashable, Sendable {
@@ -37,6 +39,8 @@ struct SigningRequest: Sendable {
     var displayName: String = ""
     /// 自定义版本号；空串表示不改。
     var version: String = ""
+    /// 自定义 App 图标（选中的 PNG）；nil 表示不改图标。
+    var appIconURL: URL?
     /// 是否移除描述文件（false = zsign 内嵌描述文件，设备可直接装）。
     var embedProvision: Bool = true
     var injections: [SigningInjection] = []
@@ -109,6 +113,12 @@ enum SigningEngine {
         // 注入插件（主 bundle）。
         if !request.injections.isEmpty {
             try applyInjections(request.injections, to: appURL, onUpdate: onUpdate)
+        }
+
+        // 自定义图标：把选中 PNG 缩放覆盖 AppIcon.appiconset 内所有尺寸。
+        if let iconURL = request.appIconURL {
+            onUpdate(SigningProgress(phase: "替换图标", progress: 0.40, detail: iconURL.lastPathComponent))
+            try replaceAppIcon(iconURL, in: appURL)
         }
 
         onUpdate(SigningProgress(phase: "签名", progress: 0.45, detail: request.certificateURL.lastPathComponent))
@@ -202,6 +212,95 @@ enum SigningEngine {
             customVersion: request.version,
             removeProvision: !request.embedProvision
         )
+    }
+
+    // MARK: - 自定义图标
+
+    /// 把选中的 PNG 缩放覆盖到 .app 内 AppIcon.appiconset 的所有 png 文件。
+    private static func replaceAppIcon(_ iconURL: URL, in appURL: URL) throws {
+        let fm = FileManager.default
+        let iconData = try Data(contentsOf: iconURL)
+        guard let source = CGImageSourceCreateWithData(iconData as CFData, nil),
+              let cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+            throw SigningEngineError.missingInput("无法读取选中的图标图片")
+        }
+        // 递归定位 AppIcon.appiconset（xcassets 解包后的目录）。
+        guard let enumerator = fm.enumerator(at: appURL, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]) else { return }
+        var iconSet: URL?
+        for case let dir as URL in enumerator {
+            let values = try? dir.resourceValues(forKeys: [.isDirectoryKey])
+            guard values?.isDirectory == true, dir.lastPathComponent == "AppIcon.appiconset" else { continue }
+            iconSet = dir
+            break
+        }
+        guard let setDir = iconSet else {
+            // 没有 xcassets 图集：退而覆盖 .app 根下 CFBundleIconFiles 声明的 png。
+            try replaceDeclaredIcons(cgImage, in: appURL)
+            return
+        }
+        let pngs = (try? fm.contentsOfDirectory(at: setDir, includingPropertiesForKeys: nil)) ?? []
+            .filter { $0.pathExtension.lowercased() == "png" }
+        for png in pngs {
+            if let resized = scaledPNG(cgImage, targetURL: png) {
+                try resized.write(to: png, options: .atomic)
+            }
+        }
+    }
+
+    /// 读取目标 png 的原始尺寸，把源图等比缩放居中绘制后返回 PNG 数据。
+    private static func scaledPNG(_ cgImage: CGImage, targetURL: URL) -> Data? {
+        let opts = [kCGImageSourceShouldCache: false] as CFDictionary
+        guard let source = CGImageSourceCreateWithURL(targetURL, opts),
+              let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let w = props[kCGImagePropertyPixelWidth] as? Int, w > 0,
+              let h = props[kCGImagePropertyPixelHeight] as? Int, h > 0 else { return nil }
+        let bytes = w * 4 * h
+        guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8,
+                                  bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        ctx.setFillColor(CGColor.white)
+        ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+        // CGContext 原点在左下，翻转 Y 轴避免图标上下颠倒。
+        ctx.translateBy(x: 0, y: CGFloat(h))
+        ctx.scaleBy(x: 1, y: -1)
+        let sx = CGFloat(w) / CGFloat(cgImage.width)
+        let sy = CGFloat(h) / CGFloat(cgImage.height)
+        let scale = min(sx, sy)
+        let drawW = CGFloat(cgImage.width) * scale
+        let drawH = CGFloat(cgImage.height) * scale
+        ctx.interpolationQuality = .high
+        ctx.draw(cgImage, in: CGRect(x: (CGFloat(w) - drawW) / 2, y: (CGFloat(h) - drawH) / 2, width: drawW, height: drawH))
+        guard let result = ctx.makeImage() else { return nil }
+        let data = NSMutableData()
+        guard let dest = CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(dest, result, nil)
+        guard CGImageDestinationFinalize(dest) else { return nil }
+        return data as Data
+    }
+
+    /// 无 xcassets 时，按 Info.plist 的 CFBundleIconFiles 覆盖根目录图标 png。
+    private static func replaceDeclaredIcons(_ cgImage: CGImage, in appURL: URL) throws {
+        let infoURL = appURL.appendingPathComponent("Info.plist")
+        guard let infoData = try? Data(contentsOf: infoURL),
+              let info = try? PropertyListSerialization.propertyList(from: infoData, format: nil) as? [String: Any] else { return }
+        func names(from dict: [String: Any]?) -> [String] {
+            guard let dict else { return [] }
+            let primary = (dict["CFBundlePrimaryIcon"] as? [String: Any])?["CFBundleIconFiles"] as? [String] ?? []
+            return primary
+        }
+        var files = names(from: info["CFBundleIcons"] as? [String: Any])
+        files += names(from: info["CFBundleIcons~ipad"] as? [String: Any])
+        files += (info["CFBundleIconFiles"] as? [String] ?? [])
+        for base in files where !base.isEmpty {
+            let match = (try? FileManager.default.contentsOfDirectory(at: appURL, includingPropertiesForKeys: nil)) ?? []
+            for png in match where png.pathExtension.lowercased() == "png" {
+                let name = png.deletingPathExtension().lastPathComponent.lowercased()
+                let b = base.lowercased()
+                if name == b || name.hasPrefix(b + "@") || name.hasPrefix(b + "~") {
+                    if let data = scaledPNG(cgImage, targetURL: png) { try data.write(to: png, options: .atomic) }
+                }
+            }
+        }
     }
 
     // MARK: - 打包（ZIPFoundation，递归加文件条目；目录由文件条目隐含）

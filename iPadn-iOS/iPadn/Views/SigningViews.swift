@@ -11,6 +11,7 @@
 // 不引入灵动岛、OTA 自动安装、本地 HTTP 服务器、复杂历史时间线。多语言先硬编码中文。
 
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 
 // MARK: - 证书管理页
@@ -390,6 +391,9 @@ struct SigningSignView: View {
     @State private var selectedPluginIDs = Set<UUID>()
     @State private var customBundleID = ""
     @State private var customDisplayName = ""
+    /// 自定义图标选中的 PNG 文件 URL（临时拷贝）；nil = 不改图标。
+    @State private var customAppIconURL: URL?
+    @State private var pickingIcon = false
     @State private var busy = false
     @State private var progress: Double = 0
     @State private var phase = ""
@@ -433,6 +437,9 @@ struct SigningSignView: View {
             }
             .packageFilePresenter($presentation)
             .sheetNotice()
+            .fileImporter(isPresented: $pickingIcon, allowedContentTypes: [.png, .image], allowsMultipleSelection: false) { result in
+                handleIconImport(result)
+            }
         }
     }
 
@@ -568,10 +575,42 @@ struct SigningSignView: View {
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
             TextField("自定义显示名（留空不改）", text: $customDisplayName)
+            Button {
+                pickingIcon = true
+            } label: {
+                HStack(spacing: 12) {
+                    if let icon = customAppIconURL {
+                        Image(uiImage: UIImage(contentsOfFile: icon.path) ?? UIImage())
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 40, height: 40)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                    } else {
+                        Image(systemName: "photo.badge.plus")
+                            .font(.title2)
+                            .foregroundStyle(.tint)
+                            .frame(width: 40, height: 40)
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(customAppIconURL == nil ? "自定义 App 图标（可选）" : "已选图标，点按更换")
+                            .font(.body)
+                        Text("选一张 PNG，签名时替换应用图标")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    if customAppIconURL != nil {
+                        Button(role: .destructive) { customAppIconURL = nil } label: {
+                            Image(systemName: "xmark.circle.fill")
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
         } header: {
             Text("自定义（可选）")
         } footer: {
-            Text("留空则保留原应用的 bundleID 与显示名。")
+            Text("留空则保留原应用的 bundleID、显示名与图标。")
         }
     }
 
@@ -670,6 +709,25 @@ struct SigningSignView: View {
 
     // MARK: 签名执行
 
+    /// fileImporter 选中 PNG：拷到临时目录，供签名时替换图标。
+    private func handleIconImport(_ result: Result<[URL], Error>) {
+        do {
+            let urls = try result.get()
+            guard let source = urls.first else { return }
+            let scoped = source.startAccessingSecurityScopedResource()
+            defer { if scoped { source.stopAccessingSecurityScopedResource() } }
+            let fm = FileManager.default
+            let dir = fm.temporaryDirectory.appendingPathComponent("ipazs-icons", isDirectory: true)
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            let dest = dir.appendingPathComponent("icon-\(UUID().uuidString).png")
+            try? fm.removeItem(at: dest)
+            try fm.copyItem(at: source, to: dest)
+            customAppIconURL = dest
+        } catch {
+            store.errorMessage = error.localizedDescription
+        }
+    }
+
     private func startSigning() {
         guard let ipaURL = manager.fileURL(job),
               let certificate = signing.selectedCertificate,
@@ -708,6 +766,7 @@ struct SigningSignView: View {
             displayName: displayName,
             embedProvision: true,
             injections: injections,
+            appIconURL: customAppIconURL,
             outputDirectory: signing.signedOutputDirectory
         )
 

@@ -781,6 +781,8 @@ struct DownloadsView: View {
                     } header: {
                         HStack(spacing: 6) {
                             Text("已签名")
+                                .font(.title3.bold())
+                                .foregroundStyle(.primary)
                             Spacer()
                         }
                     } footer: {
