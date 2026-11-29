@@ -31,14 +31,14 @@ private struct AccountsListContent: View {
             if let error = apple.accountStorageError { Section { InlineIssue(message: error) } }
             Section {
                 if let account = apple.active {
-                    ActiveAccountHeaderRow(account: account)
-                        .padding(.vertical, 6)
+                    // 登录成功后隐藏顶部账号大卡，列表整体上移；商店地区单独保留在上方。
+                    StorefrontRegionRow(account: account)
                 } else {
                     NavigationLink(value: AccountRoute.login) {
                         HStack(spacing: 14) {
                             AccountAvatar(account: nil, size: 60)
                             VStack(alignment: .leading, spacing: 3) {
-                                Text("登录 Apple 账户").font(.title3.weight(.semibold))
+                                Text("登录 Apple 账户").font(.title2.weight(.bold))
                                 Text("同步已购项目并下载你拥有许可的应用").font(.subheadline).foregroundStyle(.secondary)
                             }
                         }.padding(.vertical, 6)
@@ -63,9 +63,10 @@ private struct AccountsListContent: View {
                                 AccountAvatar(account: account, size: 36)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(account.name.isEmpty ? account.id : account.name)
+                                        .font(.body.weight(.bold))
                                         .foregroundStyle(.primary)
                                         .lineLimit(1)
-                                    if !account.name.isEmpty { Text(account.id).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                                    if !account.name.isEmpty { Text(account.id).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
                                     if account.needsReauthentication {
                                         Text("需重新登录以恢复下载凭据").font(.caption2).foregroundStyle(.orange).lineLimit(1)
                                     }
@@ -92,8 +93,10 @@ private struct AccountsListContent: View {
                                       // Text starts after the 20pt margin, 36pt avatar and 12pt gap.
                                       separatorInset: 68, title: "移除") { deleting = account }
                     }
-                    NavigationLink(value: AccountRoute.login) { Label("添加账号", systemImage: "plus") }
-                } header: { Text("账号") } footer: {
+                    NavigationLink(value: AccountRoute.login) {
+                        Label("添加账号", systemImage: "plus").font(.body.weight(.bold))
+                    }
+                } footer: {
                     Text(apple.accounts.contains(where: \.needsReauthentication)
                          ? "点按切换下载账号，点按带「重新登录」标记的账号可补全登录凭据，侧滑可移除。"
                          : "点按切换下载账号，侧滑移除。")
@@ -103,17 +106,18 @@ private struct AccountsListContent: View {
                 // 内置软件源开关：开=显示，关=隐藏，默认开启
                 BuiltinSourceToggleRow()
                 if InstalledAppsView.isSupported {
-                    NavigationLink(value: AccountRoute.installedApps) { Label("本机应用", systemImage: "iphone") }
+                    NavigationLink(value: AccountRoute.installedApps) { Label("本机应用", systemImage: "iphone").font(.body.weight(.bold)) }
                         .accessibilityIdentifier("accounts.installed-apps")
-                    NavigationLink(value: AccountRoute.wifiTransfer) { Label("Wi‑Fi 传输", systemImage: "laptopcomputer.and.arrow.down") }
+                    NavigationLink(value: AccountRoute.wifiTransfer) { Label("Wi‑Fi 传输", systemImage: "laptopcomputer.and.arrow.down").font(.body.weight(.bold)) }
                         .accessibilityIdentifier("account.wifi-transfer")
                 }
 #if canImport(TestFlightKit)
-                NavigationLink(value: AccountRoute.testFlight) { Label("TestFlight", systemImage: "airplane") }
+                NavigationLink(value: AccountRoute.testFlight) { Label("TestFlight", systemImage: "airplane").font(.body.weight(.bold)) }
                     .accessibilityIdentifier("account.testflight")
 #endif
                 NavigationLink(value: AccountRoute.settings(.root)) {
                     AccountSettingsRow(store: store)
+                        .font(.body.weight(.bold))
                 }
                 .accessibilityIdentifier("accounts.settings")
             }
@@ -144,6 +148,31 @@ private struct AccountsListContent: View {
         return deleting?.id == apple.activeID
             ? "\(id)\n这是当前下载账号，移除后将退出登录。\n已下载的安装包会保留。"
             : "\(id)\n已下载的安装包会保留。"
+    }
+}
+
+/// 登录后顶部大卡隐藏，商店地区单独作为一行显示在列表上方。
+private struct StorefrontRegionRow: View {
+    let account: AppleAccount
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "globe.asia")
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(.tint)
+                .frame(width: 30)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("商店地区")
+                    .font(.body.weight(.bold))
+                    .foregroundStyle(.primary)
+                if let country = StoreService.country(forStorefront: account.storeFront) {
+                    Text(country)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Spacer()
+        }
+        .padding(.vertical, 6)
     }
 }
 
@@ -194,6 +223,7 @@ private struct AccountSettingsRow: View {
     var body: some View {
         HStack {
             Label("设置", systemImage: "gearshape")
+                .font(.body.weight(.bold))
             if let update = store.appUpdate {
                 Spacer()
                 Text("可更新 v\(update.version)")
@@ -500,6 +530,7 @@ private struct BuiltinSourceToggleRow: View {
         HStack {
             Button { showingSettings = true } label: {
                 Label("内置软件源", systemImage: "globe")
+                    .font(.body.weight(.bold))
                 Spacer()
                 Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
             }
