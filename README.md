@@ -7,7 +7,7 @@
 **在 iPhone 和 iPad 上搜索、下载、安装你拥有的 App。**
 支持 iPhone、iPad、Apple TV 与 Mac 应用，包括历史版本与已下架应用。
 
-✨ **v2.4.3 签名页自定义图标改相册直选 · 签名证书入口上移到设置上方** · 📢 **反馈与问题请在 GitHub Issues 提交**
+✨ **v2.4.3 签名页相册选图与分组折叠 · 应用包页原始 IPA 一键安装 · 已签名完整显示名字图标** · 📢 **反馈与问题请在 GitHub Issues 提交**
 
 [![最新版本](https://img.shields.io/github/v/release/xiaoyun1995314/ipazs?label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC&logo=github&logoColor=white&labelColor=2E3136&color=3A6EA5)](https://github.com/xiaoyun1995314/ipazs/releases/latest)
 [![下载量](https://img.shields.io/github/downloads/xiaoyun1995314/ipazs/total?label=%E4%B8%8B%E8%BD%BD%E9%87%8F&logo=icloud&logoColor=white&labelColor=2E3136&color=2D8A68)](https://github.com/xiaoyun1995314/ipazs/releases)
@@ -47,6 +47,9 @@
 - **修复插件注入安装失败**：单文件 dylib 改为对齐系统签名方式，放入主程序根目录、普通动态加载并使用固定短名，修复此前注入后报「无法验证完整性」装不上的问题。
 - **已签名列表显示改名**：已签名分类优先读取 Info.plist 中自定义显示名，不再被商店旧名覆盖。
 - **签名包文件名规范化**：签名输出文件名优先使用自定义显示名 / 原始应用名，不再出现 UUID 乱码名，导出无需手动改名。
+- **应用包页原始 IPA 可一键安装**：「应用包」页原始 IPA 行左滑或长按菜单新增「安装」入口（明确加密包除外），复用本地安装服务一键装上，与下载页体验对齐；独立文件行同样可直接安装。
+- **签名页分组折叠**：签名操作页「证书与描述文件」合并为一个折叠组、「插件注入」单独折叠，均默认收起，标题行带图标与橙色醒目说明文字。
+- **已签名列表完整显示名字与图标**：已签名分类读取 Info.plist 自定义名并抽取 App 图标，名称与图标不再是拼接占位。
 
 ---
 
