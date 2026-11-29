@@ -1672,7 +1672,9 @@ extension View {
     }
 
     /// iOS 17 `scrollPosition(id:)`；iOS 15/16 忽略（无对应 API，列表仍可正常滚动）。
-    @ViewBuilder func compatibleScrollPosition(id: Binding<AnyHashable?>) -> some View {
+    /// 泛型而非 AnyHashable：调用点的 `current` 是 Screenshot.ID?，
+    /// 同一绑定还要喂给 `TabView(selection:)`（要求 Hashable 且可双向绑定）。
+    @ViewBuilder func compatibleScrollPosition<ID: Hashable>(id: Binding<ID?>) -> some View {
         if #available(iOS 17, *) { scrollPosition(id: id) }
         else { self }
     }
