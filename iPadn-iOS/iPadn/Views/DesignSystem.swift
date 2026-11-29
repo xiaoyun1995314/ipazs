@@ -1671,6 +1671,12 @@ extension View {
         }
     }
 
+    /// iOS 17 `scrollPosition(id:)`；iOS 15/16 忽略（无对应 API，列表仍可正常滚动）。
+    @ViewBuilder func compatibleScrollPosition(id: Binding<AnyHashable?>) -> some View {
+        if #available(iOS 17, *) { scrollPosition(id: id) }
+        else { self }
+    }
+
     /// iOS 16 `scrollDisabled`; iOS 15 忽略（保持可滚动）。
     @ViewBuilder func compatibleScrollDisabled(_ disabled: Bool) -> some View {
         if #available(iOS 16, *) { scrollDisabled(disabled) } else { self }

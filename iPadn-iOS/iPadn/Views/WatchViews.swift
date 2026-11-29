@@ -1,5 +1,8 @@
 import SwiftUI
+// Swift Charts 是 iOS 16+ 框架；部署目标 15.0 下必须守卫，iOS15 走价格列表回退
+#if canImport(Charts)
 import Charts
+#endif
 
 extension WatchChange {
     /// A short tag for lists.

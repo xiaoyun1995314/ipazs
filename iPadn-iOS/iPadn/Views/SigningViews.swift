@@ -13,7 +13,10 @@
 import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
+// PhotosPicker 是 iOS 16+；部署目标 15.0 下必须守卫，iOS15 由父视图占位替代
+#if canImport(PhotosUI)
 import PhotosUI
+#endif
 
 // MARK: - 证书管理页
 

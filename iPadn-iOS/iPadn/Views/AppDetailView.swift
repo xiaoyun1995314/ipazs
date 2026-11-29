@@ -1458,11 +1458,11 @@ private struct ScreenshotViewer: View {
                                     .id(shot.id)
                             }
                         }
-                        .scrollTargetLayout()
+                        .compatibleScrollTargetLayout()
                     }
-                    .contentMargins(.horizontal, margin, for: .scrollContent)
-                    .scrollTargetBehavior(.viewAligned(limitBehavior: .always))
-                    .scrollPosition(id: $current)
+                    .compatibleHorizontalScrollMargins(margin)
+                    .compatibleViewAlignedScrolling()
+                    .compatibleScrollPosition(id: $current)
                     .padding(.top, 72).padding(.bottom, 24)
                     .onAppear { reader.scrollTo(selection.id, anchor: .center) }
                 }
