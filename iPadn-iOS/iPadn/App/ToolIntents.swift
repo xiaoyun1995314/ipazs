@@ -1,4 +1,7 @@
+// AppIntents 是 iOS 16+ 框架；部署目标 15.0 下必须守卫，否则链接失败
+#if canImport(AppIntents)
 import AppIntents
+#endif
 import Foundation
 
 #if canImport(AppIntents)
