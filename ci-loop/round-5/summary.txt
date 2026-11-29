@@ -1,0 +1,8 @@
+=== ci_loop round=5 max=6 ===
+时间: 2026-11-29T22:01:13Z
+commit: 6d6061c
+build_rc=127
+log_lines=1
+swift_errors=0 other_errors=0
+RESULT=FAIL
+NEXT_ROUND=6
