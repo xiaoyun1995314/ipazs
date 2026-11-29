@@ -33,9 +33,9 @@
           "version": "2.4.3",
           "buildVersion": "44",
           "date": "2026-11-29T14:30:00Z",
-          "localizedDescription": "## ipazs 2.4.3\n\n安装包为未签名 IPA，请使用自用签名工具签名后安装。\n\n### ✨ 本次改动\n\n- **自定义图标改相册直选**：签名页「自定义图标」由系统文件选择器改为直接调用系统相册（PhotosPicker），点选相册照片即可作为自定义 App 图标，无需在文件 App 里翻找；选图后自动写入临时目录并应用到签名包。\n- **签名证书入口上移**：「签名证书」从应用包页菜单移出，迁到账号页功能列表「设置」上方（钥匙图标），入口更直接；应用包页右上角菜单不再重复该项。\n\n\n- **解密入口提示**：未开启专业模式时点「解密 IPA」不再静默无反应，会提示先在设置中开启「专业模式」。\n\n### 📦 签名源\n\n`https://raw.githubusercontent.com/xiaoyun1995314/ipazs/main/altstore-source.json`\n\n更早版本的更新内容见 [Releases](https://github.com/xiaoyun1995314/ipazs/releases)。",
+          "localizedDescription": "## ipazs 2.4.3\n\n安装包为未签名 IPA，请使用自用签名工具签名后安装。\n\n### ✨ 本次改动\n\n- **自定义图标改相册直选**：签名页「自定义图标」由系统文件选择器改为直接调用系统相册（PhotosPicker），点选相册照片即可作为自定义 App 图标，无需在文件 App 里翻找；选图后自动写入临时目录并应用到签名包。\n- **签名证书入口上移**：「签名证书」从应用包页菜单移出，迁到账号页功能列表「设置」上方（钥匙图标），入口更直接；应用包页右上角菜单不再重复该项。\n- **解密入口提示**：未开启专业模式时点「解密 IPA」不再静默无反应，会提示先在设置中开启「专业模式」。\n- **修复插件注入安装失败**：单文件 dylib 改为对齐系统签名方式，放入主程序根目录、普通动态加载并使用固定短名，修复此前注入后报「无法验证完整性」装不上的问题。\n- **已签名列表显示改名**：已签名分类优先读取 Info.plist 中自定义显示名，不再被商店旧名覆盖。\n- **签名包文件名规范化**：签名输出文件名优先使用自定义显示名 / 原始应用名，不再出现 UUID 乱码名，导出无需手动改名。\n\n### 📦 签名源\n\n`https://raw.githubusercontent.com/xiaoyun1995314/ipazs/main/altstore-source.json`\n\n更早版本的更新内容见 [Releases](https://github.com/xiaoyun1995314/ipazs/releases)。",
           "downloadURL": "https://github.com/xiaoyun1995314/ipazs/releases/download/v2.4.3/ipazs-2.4.3.ipa",
-          "size": 53705423,
+          "size": 53706441,
           "minOSVersion": "16.0"
         },
         {
@@ -146,15 +146,15 @@
       },
       "version": "2.4.3",
       "versionDate": "2026-11-29T14:30:00Z",
-      "versionDescription": "## ipazs 2.4.3\n\n安装包为未签名 IPA，请使用自用签名工具签名后安装。\n\n### ✨ 本次改动\n\n- **自定义图标改相册直选**：签名页「自定义图标」由系统文件选择器改为直接调用系统相册（PhotosPicker），点选相册照片即可作为自定义 App 图标，无需在文件 App 里翻找；选图后自动写入临时目录并应用到签名包。\n- **签名证书入口上移**：「签名证书」从应用包页菜单移出，迁到账号页功能列表「设置」上方（钥匙图标），入口更直接；应用包页右上角菜单不再重复该项。\n\n\n- **解密入口提示**：未开启专业模式时点「解密 IPA」不再静默无反应，会提示先在设置中开启「专业模式」。\n\n### 📦 签名源\n\n`https://raw.githubusercontent.com/xiaoyun1995314/ipazs/main/altstore-source.json`\n\n更早版本的更新内容见 [Releases](https://github.com/xiaoyun1995314/ipazs/releases)。",
+      "versionDescription": "## ipazs 2.4.3\n\n安装包为未签名 IPA，请使用自用签名工具签名后安装。\n\n### ✨ 本次改动\n\n- **自定义图标改相册直选**：签名页「自定义图标」由系统文件选择器改为直接调用系统相册（PhotosPicker），点选相册照片即可作为自定义 App 图标，无需在文件 App 里翻找；选图后自动写入临时目录并应用到签名包。\n- **签名证书入口上移**：「签名证书」从应用包页菜单移出，迁到账号页功能列表「设置」上方（钥匙图标），入口更直接；应用包页右上角菜单不再重复该项。\n- **解密入口提示**：未开启专业模式时点「解密 IPA」不再静默无反应，会提示先在设置中开启「专业模式」。\n- **修复插件注入安装失败**：单文件 dylib 改为对齐系统签名方式，放入主程序根目录、普通动态加载并使用固定短名，修复此前注入后报「无法验证完整性」装不上的问题。\n- **已签名列表显示改名**：已签名分类优先读取 Info.plist 中自定义显示名，不再被商店旧名覆盖。\n- **签名包文件名规范化**：签名输出文件名优先使用自定义显示名 / 原始应用名，不再出现 UUID 乱码名，导出无需手动改名。\n\n### 📦 签名源\n\n`https://raw.githubusercontent.com/xiaoyun1995314/ipazs/main/altstore-source.json`\n\n更早版本的更新内容见 [Releases](https://github.com/xiaoyun1995314/ipazs/releases)。",
       "downloadURL": "https://github.com/xiaoyun1995314/ipazs/releases/download/v2.4.3/ipazs-2.4.3.ipa",
-      "size": 53705423
+      "size": 53706441
     }
   ],
   "news": [],
   "version": "2.4.3",
   "versionDate": "2026-11-29T14:30:00Z",
-  "versionDescription": "## ipazs 2.4.3\n\n安装包为未签名 IPA，请使用自用签名工具签名后安装。\n\n### ✨ 本次改动\n\n- **自定义图标改相册直选**：签名页「自定义图标」由系统文件选择器改为直接调用系统相册（PhotosPicker），点选相册照片即可作为自定义 App 图标，无需在文件 App 里翻找；选图后自动写入临时目录并应用到签名包。\n- **签名证书入口上移**：「签名证书」从应用包页菜单移出，迁到账号页功能列表「设置」上方（钥匙图标），入口更直接；应用包页右上角菜单不再重复该项。\n\n\n- **解密入口提示**：未开启专业模式时点「解密 IPA」不再静默无反应，会提示先在设置中开启「专业模式」。\n\n### 📦 签名源\n\n`https://raw.githubusercontent.com/xiaoyun1995314/ipazs/main/altstore-source.json`\n\n更早版本的更新内容见 [Releases](https://github.com/xiaoyun1995314/ipazs/releases)。",
+  "versionDescription": "## ipazs 2.4.3\n\n安装包为未签名 IPA，请使用自用签名工具签名后安装。\n\n### ✨ 本次改动\n\n- **自定义图标改相册直选**：签名页「自定义图标」由系统文件选择器改为直接调用系统相册（PhotosPicker），点选相册照片即可作为自定义 App 图标，无需在文件 App 里翻找；选图后自动写入临时目录并应用到签名包。\n- **签名证书入口上移**：「签名证书」从应用包页菜单移出，迁到账号页功能列表「设置」上方（钥匙图标），入口更直接；应用包页右上角菜单不再重复该项。\n- **解密入口提示**：未开启专业模式时点「解密 IPA」不再静默无反应，会提示先在设置中开启「专业模式」。\n- **修复插件注入安装失败**：单文件 dylib 改为对齐系统签名方式，放入主程序根目录、普通动态加载并使用固定短名，修复此前注入后报「无法验证完整性」装不上的问题。\n- **已签名列表显示改名**：已签名分类优先读取 Info.plist 中自定义显示名，不再被商店旧名覆盖。\n- **签名包文件名规范化**：签名输出文件名优先使用自定义显示名 / 原始应用名，不再出现 UUID 乱码名，导出无需手动改名。\n\n### 📦 签名源\n\n`https://raw.githubusercontent.com/xiaoyun1995314/ipazs/main/altstore-source.json`\n\n更早版本的更新内容见 [Releases](https://github.com/xiaoyun1995314/ipazs/releases)。",
   "downloadURL": "https://github.com/xiaoyun1995314/ipazs/releases/download/v2.4.3/ipazs-2.4.3.ipa",
-  "size": 53705423
+  "size": 53706441
 }
