@@ -30,10 +30,7 @@ private struct AccountsListContent: View {
             .listRowBackground(Color.clear).listRowSeparator(.hidden)
             if let error = apple.accountStorageError { Section { InlineIssue(message: error) } }
             Section {
-                if let account = apple.active {
-                    // 登录成功后隐藏顶部账号大卡，列表整体上移；商店地区单独保留在上方。
-                    StorefrontRegionRow(account: account)
-                } else {
+                if apple.active == nil {
                     NavigationLink(value: AccountRoute.login) {
                         HStack(spacing: 14) {
                             AccountAvatar(account: nil, size: 60)
@@ -120,6 +117,11 @@ private struct AccountsListContent: View {
                         .font(.body.weight(.bold))
                 }
                 .accessibilityIdentifier("accounts.settings")
+            }
+            if let account = apple.active {
+                Section {
+                    StorefrontRegionRow(account: account)
+                }
             }
             if apple.active != nil {
                 Section {

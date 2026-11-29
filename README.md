@@ -7,7 +7,7 @@
 **在 iPhone 和 iPad 上搜索、下载、安装你拥有的 App。**
 支持 iPhone、iPad、Apple TV 与 Mac 应用，包括历史版本与已下架应用。
 
-✨ **v2.4.0 新增「发现软件」第三方软件源 · 内置源置顶带开关与可改地址 · 源链接分下载/访问（含 nsk-sign）· 底部五标签图标与标签错位修复** · 📢 **反馈与问题请在 GitHub Issues 提交**
+✨ **v2.4.2 下载页按类型归类隐藏 · 导入文件头识别更稳 · 应用包页操作提示与类型图标 · 账号页布局上移字体加大加粗** · 📢 **反馈与问题请在 GitHub Issues 提交**
 
 [![最新版本](https://img.shields.io/github/v/release/xiaoyun1995314/ipazs?label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC&logo=github&logoColor=white&labelColor=2E3136&color=3A6EA5)](https://github.com/xiaoyun1995314/ipazs/releases/latest)
 [![下载量](https://img.shields.io/github/downloads/xiaoyun1995314/ipazs/total?label=%E4%B8%8B%E8%BD%BD%E9%87%8F&logo=icloud&logoColor=white&labelColor=2E3136&color=2D8A68)](https://github.com/xiaoyun1995314/ipazs/releases)
@@ -52,6 +52,15 @@
 - 已云编译成功，设备 IPA 二进制确认编入 TFLogin / TFAPI / TFDownload / TFSINF / TFProducts 及 GSA 登录、store-cookies、PET 登录全套符号。
 
 > ⚠️ 真机待验收：Linux 无 Xcode，GSA 登录与 TF 拉包只能在真机签名后实测，请先用备用 Apple 账号体验，勿分享配对文件与令牌。模拟器测试为已知无关失败项，不影响设备 IPA。
+
+---
+## 2.4.2 应用包页与账号页体验优化
+
+- **下载页归类整理**：下载页只显示网络下载任务；本地导入的文件、插件（dylib/deb）、zip 压缩包不再出现在下载页，统一归入应用包页对应分组；导入的 IPA 也不进下载页，仅签名完成的包在「已签名」分区显示。
+- **乱码名兜底**：直链 URL 末段为无意义哈希时，插件 / zip 的显示名与落包名改用「插件」「压缩包」，不再显示乱码串；zip 保持手动「解压」，不自动归类。
+- **导入更稳**：本地导入分流改用文件头魔数识别（deb 归档 / Mach-O / PK zip），文件选择器丢失扩展名时也能正确归类插件、zip，减少偶发导入失败；插件 / zip 导入后不再跳到 IPA 详情页，行不可点进。
+- **应用包页说明与图标**：搜索框上方新增「需长按可签名 · 点击可解密」操作提示；插件 / zip 无真实图标时显示类型彩色占位（插件紫色积木、压缩包青色拉链包）；右上角「导入」统一选择 IPA / 插件 / zip。
+- **账号页布局**：登录后隐藏顶部账号大卡，商店地区单列于列表下方；账号名、添加账号及功能列表文字统一加大加粗，左上角导航大标题「账号」保留。
 
 ---
 
