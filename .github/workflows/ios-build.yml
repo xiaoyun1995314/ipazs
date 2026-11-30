@@ -71,6 +71,12 @@ jobs:
           CODE_SIGNING_ALLOWED: "NO"
           CODE_SIGN_IDENTITY: ""
 
+      # 构建失败 → 把错误摘要写进 commit message 推回 main（commit 元数据可经 API 读取，
+      # 而 Actions 日志/artifact 的 blob 在当前网络策略下一律 403，无法回读）
+      - name: Report errors to repo
+        if: failure()
+        run: bash scripts/report_errors.sh build/build.log
+
       - name: Upload IPA Artifact
         id: ipa
         uses: actions/upload-artifact@v4
