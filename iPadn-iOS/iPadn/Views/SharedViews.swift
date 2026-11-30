@@ -273,24 +273,6 @@ struct ShareSheet: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) { }
 }
 
-/// iOS16 `ShareLink` 的兼容替代：16 用原生 ShareLink，15 用按钮弹出 ShareSheet。
-struct CompatShareLink<Label: View>: View {
-    let item: URL
-    @ViewBuilder let label: () -> Label
-    @State private var present = false
-
-    var body: some View {
-        Group {
-            if #available(iOS 16, *) {
-                CompatShareLink(item: item) { label() }
-            } else {
-                Button { present = true } label: { label() }
-                    .sheet(isPresented: $present) { ShareSheet(items: [item]) }
-            }
-        }
-    }
-}
-
 struct SharedFile: Identifiable { let id = UUID(); let url: URL }
 
 struct SignerWebView: UIViewRepresentable {
@@ -365,45 +347,36 @@ struct RootView: View {
     var body: some View {
         Group {
             if sizeClass == .regular {
-                if #available(iOS 16, *) {
-                    NavigationSplitView {
-                        List(selection: sidebarSelectionBinding) {
-                            Section {
-                                ForEach(destinations, id: \.id) { item in
-                                    Label(item.title, systemImage: item.symbol)
-                                        .badge(item.id == .downloads ? downloadsBadge : (item.id == .accounts && store.appUpdate != nil ? 1 : 0))
-                                        .tag(item.id)
-                                }
-                            }
-
-                        }.navigationTitle("iPadn").navigationSplitViewColumnWidth(min: 220, ideal: 250, max: 300)
-                    } detail: {
-                        // Mount only the active section's NavigationStack inside NavigationSplitView's
-                        // detail column. Stacking sibling NavigationStacks in a ZStack causes SwiftUI
-                        // to coalesce their navigation bars and path bindings—leaking hidden-tab toolbar
-                        // buttons and blocking Account sub-page pushes when Pro Mode adds PackagesView.
-                        let activeTab: TabID = (tabs.id == .packages && !store.settings.proMode) ? .search : tabs.id
-                        Group {
-                            switch activeTab {
-                            case .search: pageStack(.search)
-                            case .sources: pageStack(.sources)
-                            case .downloads: pageStack(.downloads)
-                            case .packages: pageStack(.packages)
-                            case .purchased: pageStack(.purchased)
-                            case .accounts: pageStack(.accounts)
+                NavigationSplitView {
+                    List(selection: sidebarSelectionBinding) {
+                        Section {
+                            ForEach(destinations, id: \.id) { item in
+                                Label(item.title, systemImage: item.symbol)
+                                    .badge(item.id == .downloads ? downloadsBadge : (item.id == .accounts && store.appUpdate != nil ? 1 : 0))
+                                    .tag(item.id)
                             }
                         }
-                        .id(activeTab)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(Color(.systemGroupedBackground))
+
+                    }.navigationTitle("iPadn").navigationSplitViewColumnWidth(min: 220, ideal: 250, max: 300)
+                } detail: {
+                    // Mount only the active section's NavigationStack inside NavigationSplitView's
+                    // detail column. Stacking sibling NavigationStacks in a ZStack causes SwiftUI
+                    // to coalesce their navigation bars and path bindings—leaking hidden-tab toolbar
+                    // buttons and blocking Account sub-page pushes when Pro Mode adds PackagesView.
+                    let activeTab: TabID = (tabs.id == .packages && !store.settings.proMode) ? .search : tabs.id
+                    Group {
+                        switch activeTab {
+                        case .search: pageStack(.search)
+                        case .sources: pageStack(.sources)
+                        case .downloads: pageStack(.downloads)
+                        case .packages: pageStack(.packages)
+                        case .purchased: pageStack(.purchased)
+                        case .accounts: pageStack(.accounts)
+                        }
                     }
-                } else {
-                    // iOS 15 has no NavigationSplitView; show the active page inside a stack-style
-                    // NavigationView instead of crashing.
-                    NavigationView {
-                        pageStack((tabs.id == .packages && !store.settings.proMode) ? .search : tabs.id)
-                    }
-                    .navigationViewStyle(.stack)
+                    .id(activeTab)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color(.systemGroupedBackground))
                 }
             } else {
                 TabView(selection: tabSelectionBinding) {
@@ -425,7 +398,8 @@ struct RootView: View {
                         .badge(store.appUpdate != nil ? 1 : 0)
                         .tag(TabID.accounts)
                 }
-                .compatibleTabBarBackground()
+                .toolbarBackground(.visible, for: .tabBar)
+                .toolbarBackground(.ultraThinMaterial, for: .tabBar)
                 .background {
                     TabReselectScroll(
                         selected: tabs.selection,
@@ -546,7 +520,7 @@ struct RootView: View {
             ExistingAccountVerificationView(accountID: request.accountID) {
                 // Runs after the sheet has closed, so a retry can present again.
                 let retry = request.retry
-                Task { @MainActor in try? await compatSleep(ms: 400); retry?() }
+                Task { @MainActor in try? await Task.sleep(for: .milliseconds(400)); retry?() }
             }
         }
         .sheet(item: $store.installingJob) { job in
@@ -555,11 +529,11 @@ struct RootView: View {
                 .environmentObject(downloads)
         }
         .sheet(item: $store.loginPrompt) { prompt in
-            compatibleNavigationStack {
+            NavigationStack {
                 LoginView(initialAccountID: prompt.accountID) {
                     let retry = prompt.retry
                     store.loginPrompt = nil
-                    Task { @MainActor in try? await compatSleep(ms: 350); retry?() }
+                    Task { @MainActor in try? await Task.sleep(for: .milliseconds(350)); retry?() }
                 }
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
@@ -598,8 +572,8 @@ struct RootView: View {
     @ViewBuilder private func pageStack(_ id: TabID) -> some View {
         switch id {
         case .packages:
-            compatibleNavigationStack(path: $packages.path) {
-                PackagesView().compatibleRouteDestination(for: PackageRoute.self) { route in
+            NavigationStack(path: $packages.path) {
+                PackagesView().navigationDestination(for: PackageRoute.self) { route in
                     Group {
                         switch route {
                         case .source(let id): PackageSourceDetailView(jobID: id)
@@ -618,7 +592,7 @@ struct RootView: View {
         case .accounts:
             AccountsTabStack(nav: store.accountNav)
         default:
-            compatibleNavigationStack { page(id) }
+            NavigationStack { page(id) }
         }
     }
     @ViewBuilder private func tabLabel(_ item: Destination) -> some View {
@@ -639,7 +613,7 @@ struct RootView: View {
 private struct AccountsTabStack: View {
     @ObservedObject var nav: AccountNavigation
     var body: some View {
-        compatibleNavigationStack(path: $nav.path) {
+        NavigationStack(path: $nav.path) {
             AccountsView()
                 .accountNavigationDestinations()
         }
@@ -649,7 +623,7 @@ private struct AccountsTabStack: View {
 private struct AccountNavigationDestinationsModifier: ViewModifier {
     @EnvironmentObject private var store: ToolStore
     func body(content: Content) -> some View {
-        content.compatibleRouteDestination(for: AccountRoute.self) { route in
+        content.navigationDestination(for: AccountRoute.self) { route in
             Group {
                 switch route {
                 case .login:
@@ -830,7 +804,7 @@ private struct RootNoticeOverlay: View {
                                 Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                                 Text(message).font(.subheadline.weight(.medium)).foregroundStyle(.primary)
                                     .fixedSize(horizontal: false, vertical: true)
-                                    .compatibleContentTransition()
+                                    .contentTransition(.opacity)
                             }
                             .padding(.horizontal, 18).padding(.vertical, 11).frame(minHeight: 44)
                         }
@@ -871,7 +845,7 @@ private struct RootNoticeOverlay: View {
             }
             let remaining = notice.created.addingTimeInterval(UndoNotice.duration).timeIntervalSinceNow
             if remaining > 0 {
-                do { try await compatSleep(seconds: remaining) } catch { return }
+                do { try await Task.sleep(for: .seconds(remaining)) } catch { return }
             }
             if notices.undoNotice?.id == notice.id && notices.undoNotice?.revision == notice.revision {
                 notices.undoNotice = nil
@@ -888,7 +862,7 @@ private struct RootNoticeOverlay: View {
             #endif
             // Longer notices (setup steps, other languages) stay up longer.
             let seconds = min(8, max(3.5, Double(message.count) / 14))
-            do { try await compatSleep(seconds: seconds) } catch { return }
+            do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
             if notices.infoMessage == message { notices.infoMessage = nil }
         }
     }
@@ -1040,7 +1014,7 @@ struct TabReselectScroll: UIViewRepresentable {
             }
             installTask = Task { @MainActor [weak self] in
                 for delayMs in [16, 40, 100, 220, 450] {
-                    try? await compatSleep(ms: Double(delayMs))
+                    try? await Task.sleep(for: .milliseconds(delayMs))
                     guard !Task.isCancelled, let self else { return }
                     let result = self.attachCurrent()
                     if result == .attached {
@@ -1058,7 +1032,7 @@ struct TabReselectScroll: UIViewRepresentable {
             guard enableVectorIcons else { return }
             followUpTask?.cancel()
             followUpTask = Task { @MainActor [weak self] in
-                try? await compatSleep(ms: 50)
+                try? await Task.sleep(for: .milliseconds(50))
                 guard !Task.isCancelled, let self, self.enableVectorIcons, let bar = self.watched else { return }
                 if TabReselectScroll.attachVectorIcons(in: bar, kinds: self.kinds) == .unsupportedHierarchy {
                     self.isAttached = false
@@ -1474,7 +1448,7 @@ private struct SheetNoticeOverlay: View {
                         Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                         Text(message).font(.subheadline.weight(.medium)).foregroundStyle(.primary)
                             .fixedSize(horizontal: false, vertical: true)
-                            .compatibleContentTransition()
+                            .contentTransition(.opacity)
                     }
                     .padding(.horizontal, 18).padding(.vertical, 11).frame(minHeight: 44)
                 }

@@ -1,7 +1,4 @@
-// ActivityKit 是 iOS 16.1+ 框架；主 target 部署目标 15.0，必须守卫
-#if canImport(ActivityKit)
 import ActivityKit
-#endif
 import Foundation
 
 /// The app's copy of the download Live Activity type. The extension in

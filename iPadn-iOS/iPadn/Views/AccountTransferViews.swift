@@ -27,15 +27,15 @@ struct BackupExportSheet: View {
     }
 
     var body: some View {
-        compatibleNavigationStack {
+        NavigationStack {
             Form {
                 Section {
-                    CompatibleLabeledContent("应用与设置", value: AppText.text("设置、版本来源、关注与搜索"))
-                    CompatibleLabeledContent("Apple 账号") {
+                    LabeledContent("应用与设置", value: AppText.text("设置、版本来源、关注与搜索"))
+                    LabeledContent("Apple 账号") {
                         Text(accountSummary)
                             .foregroundStyle(.secondary)
                     }
-                    CompatibleLabeledContent("设备标识") {
+                    LabeledContent("设备标识") {
                         Text(deviceGUID)
                             .font(.footnote.monospaced())
                             .foregroundStyle(.secondary)
@@ -125,7 +125,7 @@ struct EncryptedBackupPasswordSheet: View {
     @State private var errorMessage: String?
 
     var body: some View {
-        compatibleNavigationStack {
+        NavigationStack {
             Form {
                 Section {
                     SecureField("输入备份密码", text: $password)
@@ -178,26 +178,26 @@ struct UnifiedBackupImportSheet: View {
     let onCancel: () -> Void
 
     var body: some View {
-        compatibleNavigationStack {
+        NavigationStack {
             Form {
                 Section {
-                    CompatibleLabeledContent("备份内容", value: summaryText)
+                    LabeledContent("备份内容", value: summaryText)
                     if !preview.accountEntries.isEmpty {
-                        CompatibleLabeledContent("包含账号数", value: "\(preview.accountEntries.count)")
-                        CompatibleLabeledContent("会话凭据", value: credentialSummaryText)
+                        LabeledContent("包含账号数", value: "\(preview.accountEntries.count)")
+                        LabeledContent("会话凭据", value: credentialSummaryText)
                     }
                     if preview.wasEncrypted {
-                        CompatibleLabeledContent("文件加密", value: AppText.text("AES-256-GCM 已解密"))
+                        LabeledContent("文件加密", value: AppText.text("AES-256-GCM 已解密"))
                     }
                     if let guid = preview.deviceGUID {
-                        CompatibleLabeledContent("备份设备标识") {
+                        LabeledContent("备份设备标识") {
                             Text(guid)
                                 .font(.footnote.monospaced())
                                 .foregroundStyle(.secondary)
                         }
                     }
                     if preview.createdDate != nil {
-                        CompatibleLabeledContent("导出时间") {
+                        LabeledContent("导出时间") {
                             Text(preview.created.formatted(date: .abbreviated, time: .shortened))
                                 .foregroundStyle(.secondary)
                         }

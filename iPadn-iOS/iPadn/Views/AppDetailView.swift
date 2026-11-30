@@ -366,20 +366,20 @@ struct AppDetailView: View {
                     .padding(.bottom, 24)
                 }
                 CardSection {
-                    if app.isDelisted { CompatibleLabeledContent("商店状态", value: AppText.text("已下架")) }
-                    if !app.displayCategory.isEmpty { CompatibleLabeledContent("类别", value: app.displayCategory) }
-                    if app.size > 0 { CompatibleLabeledContent("大小", value: app.size.byteLabel) }
+                    if app.isDelisted { LabeledContent("商店状态", value: AppText.text("已下架")) }
+                    if !app.displayCategory.isEmpty { LabeledContent("类别", value: app.displayCategory) }
+                    if app.size > 0 { LabeledContent("大小", value: app.size.byteLabel) }
                     if !app.minimumOS.isEmpty {
-                        CompatibleLabeledContent("兼容性", value: AppText.text("\(store.settings.store.platform.title) \(app.minimumOS) 或更高版本"))
+                        LabeledContent("兼容性", value: AppText.text("\(store.settings.store.platform.title) \(app.minimumOS) 或更高版本"))
                     }
-                    CompatibleLabeledContent("价格", value: app.priceLabel)
-                    CompatibleLabeledContent("商店地区", value: store.settings.store.country)
+                    LabeledContent("价格", value: app.priceLabel)
+                    LabeledContent("商店地区", value: store.settings.store.country)
                     if !app.bundleID.isEmpty {
-                        CompatibleLabeledContent("Bundle ID") {
+                        LabeledContent("Bundle ID") {
                             Text(app.bundleID).font(.footnote.monospaced()).textSelection(.enabled).multilineTextAlignment(.trailing)
                         }
                     }
-                    if let developer = extras?.developer, !developer.isEmpty { CompatibleLabeledContent("开发者", value: developer) }
+                    if let developer = extras?.developer, !developer.isEmpty { LabeledContent("开发者", value: developer) }
                     if store.settings.store.platform != .macOS {
                         if let storeURL {
                             Link(destination: storeURL) { Label("在 App Store 中查看", systemImage: "arrow.up.forward.square") }
@@ -394,7 +394,7 @@ struct AppDetailView: View {
                     } header: { sectionTitle(extras?.developer.isEmpty == false ? "更多来自 \(extras!.developer)" : "同一开发者的其他应用") }
                 }
             }
-            .compatibleCardLabeledStyle()
+            .labeledContentStyle(CardLabeledContentStyle())
             .padding(.top, 8).padding(.bottom, 24)
         }
         .compatibleScrollPhaseTracking(scrollGate)
@@ -439,7 +439,7 @@ struct AppDetailView: View {
         } message: {
             Text("输入 DMG、PKG 或 ZIP 安装包的下载链接。")
         }
-        .compatibleNavDestination(isPresented: $showLogin) {
+        .navigationDestination(isPresented: $showLogin) {
             LoginView(initialAccountID: reauthenticationID, onSignedIn: {
                 reauthenticationID = nil
             })
@@ -576,7 +576,7 @@ struct AppDetailView: View {
                     primaryButton
                     Spacer(minLength: 0)
                     if let storeURL {
-                        CompatShareLink(item: storeURL) { Image(systemName: "square.and.arrow.up").font(.title3) }
+                        ShareLink(item: storeURL) { Image(systemName: "square.and.arrow.up").font(.title3) }
                             .buttonStyle(.borderless).accessibilityLabel("分享商店链接")
                     }
                 }
@@ -1205,7 +1205,7 @@ private struct ScreenshotStrip: View {
             }
             .compatibleHorizontalScrollMargins(margin)
             .compatibleViewAlignedScrolling()
-            .compatibleScrollDisabled(placeholders)
+            .scrollDisabled(placeholders)
             HStack(spacing: 8) {
                 DeviceGlyph(platform: platform)
                 Text(platform == .iOS ? "iPhone" : platform == .tvOS ? "Apple TV" : platform.title)
@@ -1304,7 +1304,7 @@ struct CardSection<Content: View, Header: View>: View {
             header.padding(.horizontal, Self.pageMargin + 20)
             if plain { content } else {
                 _VariadicView.Tree(CardRows()) { content }
-                    .compatibleCardLabeledStyle()
+                    .labeledContentStyle(CardLabeledContentStyle())
                     .background(Color(.secondarySystemGroupedBackground),
                                 in: RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
                     .padding(.horizontal, Self.pageMargin)
@@ -1342,7 +1342,6 @@ private struct CardRows: _VariadicView_UnaryViewRoot {
 }
 
 /// Label on the left, value on the right, as in a list.
-@available(iOS 16, *)
 private struct CardLabeledContentStyle: LabeledContentStyle {
     func makeBody(configuration: Configuration) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
@@ -1350,14 +1349,6 @@ private struct CardLabeledContentStyle: LabeledContentStyle {
             Spacer(minLength: 12)
             configuration.content.foregroundStyle(.secondary).multilineTextAlignment(.trailing)
         }
-    }
-}
-
-private extension View {
-    @ViewBuilder
-    func compatibleCardLabeledStyle() -> some View {
-        if #available(iOS 16, *) { labeledContentStyle(CardLabeledContentStyle()) }
-        else { self }
     }
 }
 
@@ -1458,11 +1449,11 @@ private struct ScreenshotViewer: View {
                                     .id(shot.id)
                             }
                         }
-                        .compatibleScrollTargetLayout()
+                        .scrollTargetLayout()
                     }
-                    .compatibleHorizontalScrollMargins(margin)
-                    .compatibleViewAlignedScrolling()
-                    .compatibleScrollPosition(id: $current)
+                    .contentMargins(.horizontal, margin, for: .scrollContent)
+                    .scrollTargetBehavior(.viewAligned(limitBehavior: .always))
+                    .scrollPosition(id: $current)
                     .padding(.top, 72).padding(.bottom, 24)
                     .onAppear { reader.scrollTo(selection.id, anchor: .center) }
                 }

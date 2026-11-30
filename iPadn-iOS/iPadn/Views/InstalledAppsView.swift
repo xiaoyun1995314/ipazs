@@ -122,7 +122,7 @@ struct InstalledAppsView: View {
             if phase == .active, issue != nil, apps.isEmpty { Task { await load() } }
         }
         .task(id: term) {
-            if !term.isEmpty { try? await compatSleep(ms: 200) }
+            if !term.isEmpty { try? await Task.sleep(for: .milliseconds(200)) }
             guard !Task.isCancelled else { return }
             query = term
         }
@@ -383,7 +383,7 @@ private struct InstalledAppInfoView: View {
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("installed.lookup.no-id")
                 } else {
-                    CompatibleLabeledContent("商店地区", value: StoreRegions.name(catalog.country))
+                    LabeledContent("商店地区", value: StoreRegions.name(catalog.country))
                     if let listing = catalog.listing(for: app) {
                         NavigationLink { AppDetailView(app: listing) } label: { Text("查看商店详情") }
                             .accessibilityIdentifier("installed.store-details")
@@ -413,7 +413,7 @@ private struct InstalledAppInfoView: View {
 
     @ViewBuilder private func field(_ title: LocalizedStringKey, _ value: String?, id: String) -> some View {
         if let value, !value.isEmpty {
-            CompatibleLabeledContent(title) {
+            LabeledContent(title) {
                 Text(verbatim: value).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
             }

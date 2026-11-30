@@ -194,7 +194,7 @@ enum InAppPriceService {
         var outcome = await page(appID: appID, country: country)
         if case .failure(let reason) = outcome, !reason.isRedirect {
             // One retry: a busy storefront page often answers the second time.
-            try? await compatSleep(seconds: 1)
+            try? await Task.sleep(for: .seconds(1))
             outcome = await page(appID: appID, country: country)
         }
         let redirected: Bool
@@ -294,7 +294,7 @@ enum InAppPriceService {
         // Storefronts that list names in the language first, then the other
         // storefronts that were read.
         var candidates: [String] = []
-        for code in nameRegions(language: language) + [Locale.current.identifier.replacingOccurrences(of: "_", with: "-").components(separatedBy: "-").last?.uppercased()].compactMap({ $0 }) + english.keys.sorted()
+        for code in nameRegions(language: language) + [Locale.current.region?.identifier.uppercased()].compactMap({ $0 }) + english.keys.sorted()
         where !candidates.contains(code) && english[code]?.isEmpty == false {
             candidates.append(code)
         }
@@ -316,7 +316,7 @@ enum InAppPriceService {
     /// the language's main storefront (JP for ja, even on a ja-CN device).
     static func nameRegions(language: String) -> [String] {
         let tag = language.lowercased()
-        let tagRegion = Locale(identifier: language).identifier.replacingOccurrences(of: "_", with: "-").components(separatedBy: "-").last?.uppercased()
+        let tagRegion = Locale(identifier: language).region?.identifier.uppercased()
         let native: [String]
         switch tag {
         case _ where tag.hasPrefix("zh-hans"): native = ["CN"]

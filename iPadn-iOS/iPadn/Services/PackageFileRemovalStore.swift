@@ -170,7 +170,7 @@ final class PackageFileRemovalStore: ObservableObject {
                 }
                 recentlyRestoredRecordIDs.insert(recordID)
                 Task { @MainActor [weak self] in
-                    try? await compatSleep(ms: 1600)
+                    try? await Task.sleep(for: .milliseconds(1600))
                     self?.recentlyRestoredRecordIDs.remove(recordID)
                 }
             }
@@ -178,7 +178,7 @@ final class PackageFileRemovalStore: ObservableObject {
             let path = entry.canonicalPath
             recentlyRestoredPaths.insert(path)
             Task { @MainActor [weak self] in
-                try? await compatSleep(ms: 1600)
+                try? await Task.sleep(for: .milliseconds(1600))
                 self?.recentlyRestoredPaths.remove(path)
             }
             restoredAny = true

@@ -1,8 +1,5 @@
 import SwiftUI
-// Swift Charts 是 iOS 16+ 框架；部署目标 15.0 下必须守卫，iOS15 走价格列表回退
-#if canImport(Charts)
 import Charts
-#endif
 
 extension WatchChange {
     /// A short tag for lists.
@@ -61,7 +58,7 @@ struct PriceHistorySection: View {
     var body: some View {
         let shown = country.flatMap { countries.contains($0) ? $0 : nil } ?? store.watchCountry
         if countries.count > 1 {
-            CompatibleLabeledContent("地区") {
+            LabeledContent("地区") {
                 Picker("地区", selection: Binding(get: { shown }, set: { country = $0 })) {
                     ForEach(countries, id: \.self) { Text(StoreRegions.flag($0) + " " + StoreRegions.name($0)).tag($0) }
                 }
@@ -73,14 +70,14 @@ struct PriceHistorySection: View {
                 Text("当前地区已下架，获取过的账号仍可下载。").font(.subheadline).foregroundStyle(.secondary)
             }
             if let price = record.price {
-                CompatibleLabeledContent("当前价格", value: WatchService.format(price, currency: record.currency))
+                LabeledContent("当前价格", value: WatchService.format(price, currency: record.currency))
             }
             if store.settings.targetPrices, let price = record.price, price > 0 {
                 TargetPriceRow(record: record) { store.setWatchTarget($0, id: app.id, country: shown) }
             }
             if record.history.count > 1 {
                 if let low = record.history.map(\.price).min() {
-                    CompatibleLabeledContent("关注以来最低", value: WatchService.format(low, currency: record.currency))
+                    LabeledContent("关注以来最低", value: WatchService.format(low, currency: record.currency))
                 }
                 PriceHistoryChart(record: record)
                     .cardRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 20))
@@ -150,30 +147,17 @@ struct PriceHistoryChart: View {
         // Prices hold until the next change: draw steps, extended to today.
         let points = record.history + (record.history.last.map { [PricePoint(date: max(Date(), $0.date), price: $0.price)] } ?? [])
         let peak = points.map(\.price).max() ?? 0
-        Group {
-            if #available(iOS 16, *) {
-                Chart(Array(points.enumerated()), id: \.offset) { item in
-                    LineMark(x: .value(AppText.text("日期"), item.element.date), y: .value(AppText.text("价格"), item.element.price))
-                        .interpolationMethod(.stepEnd)
-                        .foregroundStyle(Color.accentColor)
-                }
-                .chartYScale(domain: 0...(peak > 0 ? peak * 1.12 : 10))
-                .chartYAxis {
-                    AxisMarks { value in
-                        AxisGridLine()
-                        AxisValueLabel {
-                            if let price = value.as(Double.self) { Text(WatchService.format(price, currency: record.currency)) }
-                        }
-                    }
-                }
-            } else {
-                // iOS15 无 Swift Charts：以最近价格列表作回退。
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(points.suffix(5), id: \.date) { p in
-                        Text("\(p.date.formatted(date: .abbreviated, time: .omitted))  \(WatchService.format(p.price, currency: record.currency))")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
+        Chart(Array(points.enumerated()), id: \.offset) { item in
+            LineMark(x: .value(AppText.text("日期"), item.element.date), y: .value(AppText.text("价格"), item.element.price))
+                .interpolationMethod(.stepEnd)
+                .foregroundStyle(Color.accentColor)
+        }
+        .chartYScale(domain: 0...(peak > 0 ? peak * 1.12 : 10))
+        .chartYAxis {
+            AxisMarks { value in
+                AxisGridLine()
+                AxisValueLabel {
+                    if let price = value.as(Double.self) { Text(WatchService.format(price, currency: record.currency)) }
                 }
             }
         }

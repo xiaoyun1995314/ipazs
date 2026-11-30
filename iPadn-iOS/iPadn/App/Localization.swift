@@ -27,25 +27,18 @@ enum AppText {
         return String(localized: value, bundle: table, locale: locale)
     }
 
-    /// Normalizes a locale identifier (`en_US`, `zh-Hans`, `zh_CN`) to the
-    /// leading language sub-tag, which works on iOS 15 without `Locale.Language`.
-    private static func languageCode(of identifier: String) -> String {
-        let normalized = identifier.replacingOccurrences(of: "_", with: "-")
-        return normalized.components(separatedBy: "-").first?.lowercased() ?? identifier.lowercased()
-    }
-
     /// The `.lproj` bundle for a locale, matched by exact identifier first,
     /// then by language and script, so `zh_CN` finds `zh-Hans` and `zh_TW`
     /// finds `zh-Hant` whatever order the bundle lists them in.
     private static func table(for locale: Locale) -> Bundle? {
         let identifier = locale.identifier.replacingOccurrences(of: "_", with: "-")
-        let language = languageCode(of: locale.identifier)
+        let language = locale.language.languageCode?.identifier
         return tables.withLock { cache in
             if let cached = cache[identifier] { return cached }
             let available = Bundle.main.localizations
             let match = available.first { $0.caseInsensitiveCompare(identifier) == .orderedSame }
                 ?? available.first { sameLanguageAndScript($0, locale) }
-                ?? available.first { languageCode(of: $0) == language }
+                ?? available.first { Locale(identifier: $0).language.languageCode?.identifier == language }
             let bundle = match.flatMap { Bundle.main.path(forResource: $0, ofType: "lproj") }.flatMap(Bundle.init(path:))
             cache[identifier] = bundle
             return bundle
@@ -55,6 +48,8 @@ enum AppText {
     private static let tables = NSLockedValue<[String: Bundle?]>([:])
 
     static func sameLanguageAndScript(_ localization: String, _ locale: Locale) -> Bool {
-        languageCode(of: localization) == languageCode(of: locale.identifier)
+        let a = Locale.Language(identifier: Locale.Language(identifier: localization).maximalIdentifier)
+        let b = Locale.Language(identifier: locale.language.maximalIdentifier)
+        return a.languageCode == b.languageCode && a.script == b.script
     }
 }

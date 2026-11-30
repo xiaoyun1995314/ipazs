@@ -49,8 +49,6 @@ struct DownloadsView: View {
     @State private var signedFiles: [SignedFile] = []
     /// 后台读取的签名包元信息（显示名 / bundleID / 版本），键为文件 URL。
     @State private var signedApps: [URL: StoreApp] = [:]
-    /// 从签名包内抽出并落盘的图标，键为文件 URL。
-    @State private var signedIcons: [URL: URL] = [:]
     @State private var installingSigned: URL?
     @State private var signedInstallMessage: String?
     @State private var pendingDeleteSigned: URL?
@@ -236,7 +234,7 @@ struct DownloadsView: View {
                         .foregroundStyle(.secondary)
                     Spacer()
                     Button("删除所选", systemImage: "trash", role: .destructive) { askDelete(selection) }
-                        .compatibleSemibold()
+                        .fontWeight(.semibold)
                         .disabled(selection.isEmpty)
                         .accessibilityIdentifier("downloads.delete-selected")
                 }
@@ -321,34 +319,34 @@ struct DownloadsView: View {
                 .onAppear { presentedShareURL = file.url }
         }
         .sheet(item: $inspecting, onDismiss: flushPackageNavigation) { item in
-            compatibleNavigationStack {
+            NavigationStack {
                 if let job = manager.jobs.first(where: { $0.id == item.id }) {
                     Form {
                         Section { AppRow(app: packageDisplayApp(job)); TaskStatusPill(status: job.status) }
                         Section("任务信息") {
-                            CompatibleLabeledContent("客户端") {
+                            LabeledContent("客户端") {
                                 HStack(spacing: 6) {
                                     PlatformGlyph(platform: job.platformLabel, size: 14)
                                     Text(verbatim: PlatformGlyph.displayName(for: job.platformLabel))
                                         .foregroundStyle(.secondary)
                                 }
                             }
-                            CompatibleLabeledContent("添加时间", value: job.createdAt.formatted(date: .abbreviated, time: .shortened))
+                            LabeledContent("添加时间", value: job.createdAt.formatted(date: .abbreviated, time: .shortened))
                             TaskSizeRows(job: job, progress: manager.progress(for: job.id))
                             if let marketing = job.resolvedMarketingVersion {
-                                CompatibleLabeledContent("商店版本", value: marketing)
+                                LabeledContent("商店版本", value: marketing)
                             }
                             let packageShort = job.app.version.trimmingCharacters(in: .whitespacesAndNewlines)
                             if !packageShort.isEmpty && packageShort != AppVersion.unknown {
-                                CompatibleLabeledContent("包内版本", value: packageShort)
+                                LabeledContent("包内版本", value: packageShort)
                             }
                             if let build = job.resolvedBundleVersion {
-                                CompatibleLabeledContent("构建号", value: build)
+                                LabeledContent("构建号", value: build)
                             }
                             if let versionID = job.resolvedExternalVersionID {
-                                CompatibleLabeledContent("商店版本 ID", value: versionID)
+                                LabeledContent("商店版本 ID", value: versionID)
                             }
-                            if let account = job.account { CompatibleLabeledContent("Apple 账号", value: account) }
+                            if let account = job.account { LabeledContent("Apple 账号", value: account) }
                         }
                         if let error = job.error { Section("未完成原因") { Text(error).font(.subheadline) } }
                         if job.status == .completed {
@@ -369,7 +367,7 @@ struct DownloadsView: View {
                                         }
                                     }
                                 }
-                                Section { CompatShareLink(item: file) { Label("导出文件", systemImage: "square.and.arrow.up") } }
+                                Section { ShareLink(item: file) { Label("导出文件", systemImage: "square.and.arrow.up") } }
                                 if store.settings.proMode {
                                     decryptSection(job: job, file: file)
                                 }
@@ -378,7 +376,7 @@ struct DownloadsView: View {
                     }.toolPage().navigationTitle("任务详情").navigationBarTitleDisplayMode(.inline)
                         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { inspecting = nil } } }
                 }
-            }.compatibleSheetDetents([.medium, .large])
+            }.presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
         }
         .alert("通过链接下载", isPresented: $addLink) {
             TextField("https://…", text: $link).textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
@@ -416,7 +414,7 @@ struct DownloadsView: View {
             deleteSigned(url)
         }
         .sheet(item: $inspectingPackage) { target in
-            compatibleNavigationStack {
+            NavigationStack {
                 PackageInfoView(file: target.file, job: target.job)
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
@@ -424,8 +422,8 @@ struct DownloadsView: View {
                         }
                     }
             }
-            .compatibleSheetDetents([.medium, .large])
-            
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
         }
         #if canImport(TestFlightKit)
         .sheet(item: $inspectingTFItem, onDismiss: flushPackageNavigation) { item in
@@ -556,7 +554,7 @@ struct DownloadsView: View {
     @ViewBuilder private func decryptSection(job: DownloadJob, file: URL) -> some View {
         let record = packageRecord(job)
         Section("应用包") {
-            CompatibleLabeledContent(
+            LabeledContent(
                 "原始 IPA",
                 value: packages.detecting.contains(file)
                     ? AppText.text("正在检查…")
@@ -565,7 +563,7 @@ struct DownloadsView: View {
             .task(id: file) { await packages.detect(file) }
             if let record {
                 let style = DecryptOutcomeStyle(record)
-                CompatibleLabeledContent("最近处理", value: style.title)
+                LabeledContent("最近处理", value: style.title)
                 if style == .running {
                     Button("查看解密进度", systemImage: "circle.dotted") { openPackage(.record(record.id)) }
                 } else if style == .success && packages.currentOutput(record) != nil {
@@ -656,26 +654,13 @@ struct DownloadsView: View {
         // 后台预取元信息：文件名常为 UUID，需从 Info.plist 读显示名。
         let urls = Set(built.map { $0.url })
         let cached = signedApps.filter { urls.contains($0.key) }
-        let cachedIcons = signedIcons.filter { urls.contains($0.key) }
         signedApps = cached
-        signedIcons = cachedIcons
         for url in urls where cached[url] == nil {
             Task.detached(priority: .utility) {
-                let app = try? PackageService.inspect(url, preferInfoPlistName: true)
-                // 抽图标落盘：先查缓存目录，没有再从 IPA 内抽。
-                let iconFolder = LocalResources.support.appendingPathComponent("SignedIcons", isDirectory: true)
-                let key = "\(PackageService.safeName(url.deletingPathExtension().lastPathComponent))-\(Int64((try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value ?? 0)).png"
-                let iconTarget = iconFolder.appendingPathComponent(key)
-                var iconURL: URL? = FileManager.default.fileExists(atPath: iconTarget.path) ? iconTarget : nil
-                if iconURL == nil, let png = try? PackageIconService.png(from: url) {
-                    try? FileManager.default.createDirectory(at: iconFolder, withIntermediateDirectories: true)
-                    if (try? png.write(to: iconTarget, options: .atomic)) != nil {
-                        iconURL = iconTarget
-                    }
-                }
+                let app = try? PackageService.inspect(url)
                 await MainActor.run {
-                    if let app { signedApps[url] = app }
-                    if let iconURL { signedIcons[url] = iconURL }
+                    guard let app else { return }
+                    signedApps[url] = app
                 }
             }
         }
@@ -725,9 +710,7 @@ struct DownloadsView: View {
         let app = signedApps[file.url]
         let displayName = app?.name.isEmpty == false ? app!.name : file.url.deletingPathExtension().lastPathComponent
         let subtitle = app?.version.isEmpty == false ? "版本 \(app!.version)" : file.detail
-        let icon = signedIcons[file.url]
         return HStack(alignment: .center, spacing: 12) {
-            AppIcon(url: icon, size: 44)
             VStack(alignment: .leading, spacing: 3) {
                 Text(verbatim: displayName)
                     .font(.body.weight(.medium))
@@ -1286,7 +1269,7 @@ struct DownloadsView: View {
 
     private func tfTaskDetailSheet(_ item: TFProductItem) -> some View {
         let record = packages.attempts(url: item.fileURL).first
-        return compatibleNavigationStack {
+        return NavigationStack {
             Form {
                 Section {
                     HStack(spacing: 14) {
@@ -1320,32 +1303,32 @@ struct DownloadsView: View {
                 }
 
                 Section("任务信息") {
-                    CompatibleLabeledContent("来源") {
+                    LabeledContent("来源") {
                         HStack(spacing: 6) {
                             TestFlightIcon(size: 14)
                             Text(verbatim: "TestFlight")
                                 .foregroundStyle(.secondary)
                         }
                     }
-                    CompatibleLabeledContent("客户端") {
+                    LabeledContent("客户端") {
                         HStack(spacing: 6) {
                             PlatformGlyph(platform: item.clientPlatformKey, size: 14)
                             Text(verbatim: PlatformGlyph.displayName(for: item.clientPlatformKey))
                                 .foregroundStyle(.secondary)
                         }
                     }
-                    CompatibleLabeledContent("下载时间", value: item.modifiedAt.formatted(date: .abbreviated, time: .shortened))
+                    LabeledContent("下载时间", value: item.modifiedAt.formatted(date: .abbreviated, time: .shortened))
                     if item.fileSize > 0 {
-                        CompatibleLabeledContent("大小", value: item.fileSize.byteLabel)
+                        LabeledContent("大小", value: item.fileSize.byteLabel)
                     }
                     if !item.shortVersion.isEmpty {
-                        CompatibleLabeledContent("包内版本", value: item.shortVersion)
+                        LabeledContent("包内版本", value: item.shortVersion)
                     }
                     if !item.buildVersion.isEmpty {
-                        CompatibleLabeledContent("构建号", value: item.buildVersion)
+                        LabeledContent("构建号", value: item.buildVersion)
                     }
                     if !item.bundleID.isEmpty {
-                        CompatibleLabeledContent("Bundle ID") {
+                        LabeledContent("Bundle ID") {
                             Text(verbatim: item.bundleID)
                                 .font(.footnote.monospaced())
                                 .foregroundStyle(.secondary)
@@ -1368,7 +1351,7 @@ struct DownloadsView: View {
                 }
 
                 Section {
-                    CompatShareLink(item: item.fileURL) {
+                    ShareLink(item: item.fileURL) {
                         Label("导出文件", systemImage: "square.and.arrow.up")
                     }
                 }
@@ -1417,8 +1400,8 @@ struct DownloadsView: View {
                 }
             }
         }
-        .compatibleSheetDetents([.medium, .large])
-        
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 
     private func tfProductRow(_ item: TFProductItem) -> some View {
@@ -1893,7 +1876,7 @@ struct DownloadTaskRow: View {
         }
         .task(id: celebrating) {
             guard celebrating else { return }
-            try? await compatSleep(ms: 1100)
+            try? await Task.sleep(for: .milliseconds(1100))
             guard !Task.isCancelled else { return }
             celebrating = false
         }
@@ -1906,7 +1889,7 @@ private struct PackagePlatformRow: View {
     let file: URL
     @State private var summary: String?
     var body: some View {
-        CompatibleLabeledContent("适用设备", value: summary ?? "…")
+        LabeledContent("适用设备", value: summary ?? "…")
             .accessibilityIdentifier("download.package-platform")
             .task(id: file) {
                 let url = file
@@ -1926,14 +1909,14 @@ private struct TaskSizeRows: View {
         let current = progress.applying(to: job)
         let total = current.expected > 0 ? current.expected : current.app.size
         if current.status == .completed {
-            if total > 0 { CompatibleLabeledContent("大小", value: total.byteLabel) }
+            if total > 0 { LabeledContent("大小", value: total.byteLabel) }
         } else {
             let pct = total > 0 ? Int((Double(current.downloaded) / Double(total) * 100).rounded(.down)) : 0
-            CompatibleLabeledContent("已下载", value: total > 0 && current.downloaded > 0
+            LabeledContent("已下载", value: total > 0 && current.downloaded > 0
                            ? AppText.text("\(current.downloaded.byteLabel)（\(pct)%）")
                            : current.downloaded.byteLabel)
                 .accessibilityIdentifier("download.detail.downloaded")
-            if total > 0 { CompatibleLabeledContent("大小", value: total.byteLabel) }
+            if total > 0 { LabeledContent("大小", value: total.byteLabel) }
         }
     }
 }
@@ -1997,8 +1980,8 @@ private struct AddDownloadSheet: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .compatibleScrollBounce()
-        .compatibleSheetDetents([.height(hasActiveJobs ? 380 : 260), .large])
-        
+        .presentationDetents([.height(hasActiveJobs ? 380 : 260), .large])
+        .presentationDragIndicator(.visible)
         .sheet(item: $picker) { kind in
             PackageDocumentPicker { result in
                 picker = nil

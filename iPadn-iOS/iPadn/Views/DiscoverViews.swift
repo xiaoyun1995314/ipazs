@@ -35,14 +35,6 @@ struct ChartView: View {
     /// Another storefront picked on this page; nil follows the search page.
     @State private var region: String?
     private var country: String { region ?? store.settings.store.country }
-    /// 拆出副标题拼接：原链式表达式过长，SwiftUI 类型检查会超时
-    /// （"unable to type-check this expression in reasonable time"）。
-    static func subtitle(rank: Int, category: String) -> String {
-        var parts: [String] = ["\(rank)"]
-        if !category.isEmpty { parts.append(category) }
-        return parts.joined(separator: " · ")
-    }
-
     private var regions: [String] {
         var list = [store.settings.store.country.uppercased()]
         for code in store.settings.priceRegions.map({ $0.uppercased() }) where !list.contains(code) { list.append(code) }
@@ -53,9 +45,7 @@ struct ChartView: View {
         List {
             Section {
                 Picker("排行榜", selection: $chart) {
-                    ForEach(AppChart.allCases, id: \.self) { (chart: AppChart) in
-                        Text(verbatim: chart.title).tag(chart)
-                    }
+                    ForEach(AppChart.allCases) { Text(verbatim: $0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
                 .listRowBackground(Color.clear)
@@ -77,7 +67,7 @@ struct ChartView: View {
                 Section {
                     NavigationLink { AppDetailView(app: app) } label: {
                         // The rank leads the category line, so the name keeps the full width.
-                        AppRow(app: app, subtitle: Self.subtitle(rank: index + 1, category: app.displayCategory)) {
+                        AppRow(app: app, subtitle: ["\(index + 1)", app.displayCategory].filter { !$0.isEmpty }.joined(separator: " · ")) {
                             StoreDownloadActionButton(
                                 app: app,
                                 idleTitle: store.settings.store.platform.supportsIPA ? (app.isFree ? "获取" : app.priceLabel) : "获取 PKG",

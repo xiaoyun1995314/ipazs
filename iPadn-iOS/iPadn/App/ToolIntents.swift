@@ -1,10 +1,6 @@
-// AppIntents 是 iOS 16+ 框架；部署目标 15.0 下必须守卫，否则链接失败
-#if canImport(AppIntents)
 import AppIntents
-#endif
 import Foundation
 
-#if canImport(AppIntents)
 struct SearchAppIntent: AppIntent {
     static var title: LocalizedStringResource = "搜索应用或商店链接"
     static var description = IntentDescription("打开 iPadn，搜索名称、App ID、商店链接或 App ID 与版本 ID。")
@@ -191,4 +187,3 @@ struct ToolShortcuts: AppShortcutsProvider {
                     shortTitle: "下载进度", systemImageName: "arrow.down.circle")
     }
 }
-#endif

@@ -66,7 +66,7 @@ struct RegionPriceView: View {
         .sheet(isPresented: $editingRegions, onDismiss: {
             if store.settings.priceRegions != loadedRegions { reload += 1 }
         }) {
-            compatibleNavigationStack { RegionSelectionView(selection: $store.settings.priceRegions) }
+            NavigationStack { RegionSelectionView(selection: $store.settings.priceRegions) }
         }
         .revealAfterDelay(loading, into: $showSpinner)
         .task(id: reload) { await load() }

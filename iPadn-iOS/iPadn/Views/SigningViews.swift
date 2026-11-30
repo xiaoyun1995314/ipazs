@@ -13,10 +13,7 @@
 import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
-// PhotosPicker 是 iOS 16+；部署目标 15.0 下必须守卫，iOS15 由父视图占位替代
-#if canImport(PhotosUI)
 import PhotosUI
-#endif
 
 // MARK: - 证书管理页
 
@@ -42,7 +39,7 @@ struct SigningCertificatesView: View {
     private enum ImportKind { case p12, profile }
 
     var body: some View {
-        compatibleNavigationStack {
+        NavigationStack {
             Form {
                 certificateSection
                 profileSection
@@ -311,7 +308,7 @@ struct SigningCertificatesView: View {
     }
 
     private var passwordSheet: some View {
-        compatibleNavigationStack {
+        NavigationStack {
             Form {
                 Section {
                     SecureField("证书密码（可留空）", text: $p12Password)
@@ -336,7 +333,7 @@ struct SigningCertificatesView: View {
                 }
             }
         }
-        .compatibleSheetDetents([.medium, .large])
+        .presentationDetents([.medium, .large])
     }
 
     private func export(_ url: URL, kind: PackageFilePresentation.Kind) {
@@ -393,14 +390,11 @@ struct SigningSignView: View {
     let job: DownloadJob
 
     @State private var selectedPluginIDs = Set<UUID>()
-    /// 证书与描述文件分组默认收起。
-    @State private var certProfileExpanded = false
-    /// 插件注入分组默认收起。
-    @State private var pluginExpanded = false
     @State private var customBundleID = ""
     @State private var customDisplayName = ""
     /// 自定义图标选中的 PNG 文件 URL（临时拷贝）；nil = 不改图标。
     @State private var customAppIconURL: URL?
+    @State private var photoItem: PhotosPickerItem?
     @State private var busy = false
     @State private var progress: Double = 0
     @State private var phase = ""
@@ -422,10 +416,11 @@ struct SigningSignView: View {
     }
 
     var body: some View {
-        compatibleNavigationStack {
+        NavigationStack {
             Form {
                 packageHeader
-                certProfileSection
+                certificateSection
+                profileSection
                 pluginSection
                 customSection
                 actionSection
@@ -443,6 +438,9 @@ struct SigningSignView: View {
             }
             .packageFilePresenter($presentation)
             .sheetNotice()
+            .onChange(of: photoItem) { newItem in
+                Task { await loadPhotoIcon(newItem) }
+            }
         }
     }
 
@@ -469,90 +467,74 @@ struct SigningSignView: View {
         }
     }
 
-    // MARK: 证书与描述文件（合并折叠，默认收起）
+    // MARK: 证书
 
-    private var certProfileSection: some View {
+    private var certificateSection: some View {
         Section {
-            DisclosureGroup(isExpanded: $certProfileExpanded) {
-                // 证书
-                if signing.certificates.isEmpty {
-                    Text("尚未导入证书，请先在「签名证书」中导入 p12。")
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(signing.certificates) { certificate in
-                        selectableRow(
-                            selected: signing.selectedCertificateID == certificate.id,
-                            title: certificate.displayName,
-                            subtitle: certificate.teamID.isEmpty ? nil : "Team \(certificate.teamID)"
-                        ) {
-                            signing.selectCertificate(certificate.id)
-                            UX.feedback()
-                        }
+            if signing.certificates.isEmpty {
+                Text("尚未导入证书，请先在「签名证书」中导入 p12。")
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(signing.certificates) { certificate in
+                    selectableRow(
+                        selected: signing.selectedCertificateID == certificate.id,
+                        title: certificate.displayName,
+                        subtitle: certificate.teamID.isEmpty ? nil : "Team \(certificate.teamID)"
+                    ) {
+                        signing.selectCertificate(certificate.id)
+                        UX.feedback()
                     }
-                }
-                Divider()
-                // 描述文件
-                if signing.profiles.isEmpty {
-                    Text("尚未导入描述文件，请先在「签名证书」中导入 mobileprovision。")
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(signing.profiles) { profile in
-                        selectableRow(
-                            selected: signing.selectedProfileID == profile.id,
-                            title: profile.displayName,
-                            subtitle: profile.teamID.isEmpty ? nil : "Team \(profile.teamID)"
-                        ) {
-                            signing.selectProfile(profile.id)
-                            UX.feedback()
-                        }
-                    }
-                }
-            } label: {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "person.badge.key.fill")
-                            .foregroundStyle(UX.tint)
-                        Text("证书与描述文件")
-                            .font(.headline)
-                        Spacer()
-                    }
-                    Text("签名必需：先选 p12 证书，再选 Team ID 匹配的描述文件，两者缺一不可。")
-                        .font(.footnote)
-                        .compatibleSemibold()
-                        .foregroundStyle(.orange)
                 }
             }
+        } header: {
+            Text("签名证书")
+        } footer: {
+            Text("选择用于签名的 p12 证书。")
         }
     }
 
-    // MARK: 插件注入（折叠，默认收起）
+    // MARK: 描述文件
+
+    private var profileSection: some View {
+        Section {
+            if signing.profiles.isEmpty {
+                Text("尚未导入描述文件，请先在「签名证书」中导入 mobileprovision。")
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(signing.profiles) { profile in
+                    selectableRow(
+                        selected: signing.selectedProfileID == profile.id,
+                        title: profile.displayName,
+                        subtitle: profile.teamID.isEmpty ? nil : "Team \(profile.teamID)"
+                    ) {
+                        signing.selectProfile(profile.id)
+                        UX.feedback()
+                    }
+                }
+            }
+        } header: {
+            Text("描述文件")
+        } footer: {
+            Text("选择与证书 Team ID 匹配的描述文件。")
+        }
+    }
+
+    // MARK: 插件注入
 
     private var pluginSection: some View {
         Section {
-            DisclosureGroup(isExpanded: $pluginExpanded) {
-                if injectablePlugins.isEmpty {
-                    Text("插件库暂无动态库，可跳过注入。")
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(injectablePlugins) { plugin in
-                        pluginRow(plugin)
-                    }
-                }
-            } label: {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "puzzlepiece.extension.fill")
-                            .foregroundStyle(UX.tint)
-                        Text("插件注入")
-                            .font(.headline)
-                        Spacer()
-                    }
-                    Text("可选：勾选要注入到主二进制的 dylib；不需要可直接跳过。deb 包暂不支持自动解包。")
-                        .font(.footnote)
-                        .compatibleSemibold()
-                        .foregroundStyle(.orange)
+            if injectablePlugins.isEmpty {
+                Text("插件库暂无动态库，可跳过注入。")
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(injectablePlugins) { plugin in
+                    pluginRow(plugin)
                 }
             }
+        } header: {
+            Text("插件注入")
+        } footer: {
+            Text("勾选要注入到主二进制的 dylib；deb 包暂不支持自动解包。")
         }
     }
 
@@ -594,20 +576,35 @@ struct SigningSignView: View {
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
             TextField("自定义显示名（留空不改）", text: $customDisplayName)
-            if #available(iOS 16, *) {
-                IconPhotoPicker(customAppIconURL: $customAppIconURL, onError: { msg in store.errorMessage = msg })
-            } else {
+            PhotosPicker(selection: $photoItem, matching: .images, photoLibrary: .shared()) {
                 HStack(spacing: 12) {
-                    Image(systemName: "photo.badge.plus")
-                        .font(.title2).foregroundStyle(.tertiary)
+                    if let icon = customAppIconURL {
+                        Image(uiImage: UIImage(contentsOfFile: icon.path) ?? UIImage())
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 40, height: 40)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                    } else {
+                        Image(systemName: "photo.badge.plus")
+                            .font(.title2)
+                            .foregroundStyle(.tint)
+                            .frame(width: 40, height: 40)
+                    }
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("自定义 App 图标（可选）").font(.body)
-                        Text("相册选图功能需 iOS 16 或更高版本")
-                            .font(.caption).foregroundStyle(.secondary)
+                        Text(customAppIconURL == nil ? "自定义 App 图标（可选）" : "已选图标，点按更换")
+                            .font(.body)
+                        Text("从相册选一张图，签名时替换应用图标")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
                     Spacer()
+                    if customAppIconURL != nil {
+                        Button(role: .destructive) { customAppIconURL = nil } label: {
+                            Image(systemName: "xmark.circle.fill")
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
-                .opacity(0.7)
             }
         } header: {
             Text("自定义（可选）")
@@ -711,6 +708,31 @@ struct SigningSignView: View {
 
     // MARK: 签名执行
 
+    /// 从相册 PhotosPickerItem 加载图片，转成 PNG 落盘，供签名时替换图标。
+    private func loadPhotoIcon(_ item: PhotosPickerItem?) async {
+        guard let item else { return }
+        do {
+            guard let data = try await item.loadTransferable(type: Data.self),
+                  let uiImage = UIImage(data: data) else { return }
+            let png: Data
+            if let cg = uiImage.cgImage {
+                let rendered = UIImage(cgImage: cg, scale: uiImage.scale, orientation: .up)
+                png = rendered.pngData() ?? data
+            } else {
+                png = uiImage.pngData() ?? data
+            }
+            let fm = FileManager.default
+            let dir = fm.temporaryDirectory.appendingPathComponent("ipazs-icons", isDirectory: true)
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            let dest = dir.appendingPathComponent("icon-\(UUID().uuidString).png")
+            try? fm.removeItem(at: dest)
+            try png.write(to: dest)
+            customAppIconURL = dest
+        } catch {
+            await MainActor.run { store.errorMessage = error.localizedDescription }
+        }
+    }
+
     private func startSigning() {
         guard let ipaURL = manager.fileURL(job),
               let certificate = signing.selectedCertificate,
@@ -745,7 +767,6 @@ struct SigningSignView: View {
             certificateURL: certificateURL,
             profileURL: profileURL,
             password: password,
-            sourceName: job.app.name,
             bundleIdentifier: bundleID,
             displayName: displayName,
             version: "",
@@ -842,74 +863,6 @@ private func selectableRow(
                 Image(systemName: "checkmark.circle.fill")
                     .foregroundStyle(UX.tint)
             }
-        }
-    }
-}
-
-/// iOS16 相册选图图标选择器；仅在 iOS16+ 编译与实例化，iOS15 由父视图占位替代。
-@available(iOS 16, *)
-private struct IconPhotoPicker: View {
-    @Binding var customAppIconURL: URL?
-    let onError: (String) -> Void
-    @State private var photoItem: PhotosPickerItem?
-
-    var body: some View {
-        PhotosPicker(selection: $photoItem, matching: .images, photoLibrary: .shared()) {
-            HStack(spacing: 12) {
-                if let icon = customAppIconURL {
-                    Image(uiImage: UIImage(contentsOfFile: icon.path) ?? UIImage())
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 40, height: 40)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
-                } else {
-                    Image(systemName: "photo.badge.plus")
-                        .font(.title2)
-                        .foregroundStyle(.tint)
-                        .frame(width: 40, height: 40)
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(customAppIconURL == nil ? "自定义 App 图标（可选）" : "已选图标，点按更换")
-                        .font(.body)
-                    Text("从相册选一张图，签名时替换应用图标")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                if customAppIconURL != nil {
-                    Button(role: .destructive) { customAppIconURL = nil } label: {
-                        Image(systemName: "xmark.circle.fill")
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-        }
-        .onChange(of: photoItem) { newItem in
-            Task { await loadPhotoIcon(newItem) }
-        }
-    }
-
-    private func loadPhotoIcon(_ item: PhotosPickerItem?) async {
-        guard let item else { return }
-        do {
-            guard let data = try await item.loadTransferable(type: Data.self),
-                  let uiImage = UIImage(data: data) else { return }
-            let png: Data
-            if let cg = uiImage.cgImage {
-                let rendered = UIImage(cgImage: cg, scale: uiImage.scale, orientation: .up)
-                png = rendered.pngData() ?? data
-            } else {
-                png = uiImage.pngData() ?? data
-            }
-            let fm = FileManager.default
-            let dir = fm.temporaryDirectory.appendingPathComponent("ipazs-icons", isDirectory: true)
-            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
-            let dest = dir.appendingPathComponent("icon-\(UUID().uuidString).png")
-            try? fm.removeItem(at: dest)
-            try png.write(to: dest)
-            customAppIconURL = dest
-        } catch {
-            await MainActor.run { onError(error.localizedDescription) }
         }
     }
 }

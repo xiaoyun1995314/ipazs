@@ -129,29 +129,14 @@ struct SearchView: View {
         if !store.searchHistory.isEmpty {
             // Short terms as chips that wrap, rather than one wide row each.
             Section {
-                Group {
-                    if #available(iOS 16, *) {
-                        ChipFlow(spacing: 8) {
-                            ForEach(Array(store.searchHistory.prefix(12))) { item in
-                                // Tap searches; a long press lifts just this chip with a Delete menu.
-                                MenuChip(title: item.term, symbol: "magnifyingglass", identifier: "history.\(item.id)",
-                                         deleteTitle: AppText.text("删除")) {
-                                    store.search(item.term)
-                                } onDelete: {
-                                    withAnimation { store.removeHistory(item.term) }
-                                }
-                            }
-                        }
-                    } else {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 80), spacing: 8)], spacing: 8) {
-                            ForEach(Array(store.searchHistory.prefix(12))) { item in
-                                MenuChip(title: item.term, symbol: "magnifyingglass", identifier: "history.\(item.id)",
-                                         deleteTitle: AppText.text("删除")) {
-                                    store.search(item.term)
-                                } onDelete: {
-                                    withAnimation { store.removeHistory(item.term) }
-                                }
-                            }
+                ChipFlow(spacing: 8) {
+                    ForEach(Array(store.searchHistory.prefix(12))) { item in
+                        // Tap searches; a long press lifts just this chip with a Delete menu.
+                        MenuChip(title: item.term, symbol: "magnifyingglass", identifier: "history.\(item.id)",
+                                 deleteTitle: AppText.text("删除")) {
+                            store.search(item.term)
+                        } onDelete: {
+                            withAnimation { store.removeHistory(item.term) }
                         }
                     }
                 }
@@ -321,7 +306,7 @@ struct AccountAvatar: View {
                 Text(initials)
                     .font(.system(size: size * 0.45, weight: .semibold, design: .rounded))
                     .foregroundStyle(.white)
-                    .compatibleContentTransition()
+                    .contentTransition(.opacity)
             }
         }
         .frame(width: size, height: size)

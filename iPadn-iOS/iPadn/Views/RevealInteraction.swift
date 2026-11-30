@@ -630,7 +630,7 @@ private final class RevealDriver: NSObject, ObservableObject {
         guard blocksPress else { return }
         pressReset?.cancel()
         pressReset = Task { @MainActor [weak self] in
-            do { try await compatSleep(ms: 300) } catch { return }
+            do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
             self?.blocksPress = false
         }
     }
@@ -932,7 +932,7 @@ private struct RevealDeleteModifier: ViewModifier {
                 RevealCoordinator.shared.clear(id, immediately: true)
                 driver.close(immediately: true)
             }
-            .compatibleAccessibilityActions {
+            .accessibilityActions {
                 ForEach(Array(actions.enumerated()), id: \.offset) { _, item in
                     Button(item.title) { if enabled { commit(item) } }
                 }

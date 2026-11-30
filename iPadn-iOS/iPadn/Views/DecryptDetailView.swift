@@ -31,14 +31,10 @@ struct DecryptDetailView: View {
                 filesSection(record)
                 if !live { informationSection(record) }
                 Section {
-                    compatibleNavigationLink(value: PackageRoute.log(record.id)) {
-                        DecryptLogView(recordID: record.id)
-                    } label: {
+                    NavigationLink(value: PackageRoute.log(record.id)) {
                         Label("技术日志与详情", systemImage: "text.alignleft")
                     }
-                    compatibleNavigationLink(value: PackageRoute.help) {
-                        DecryptHelpView()
-                    } label: {
+                    NavigationLink(value: PackageRoute.help) {
                         Label("使用说明与兼容性", systemImage: "questionmark.circle")
                     }
                 }
@@ -188,7 +184,7 @@ struct DecryptDetailView: View {
                 HStack {
                     Text("处理进度").foregroundStyle(.secondary)
                     Spacer()
-                    Text("约 \(Int(service.fraction * 100))%").monospacedDigit().compatibleSemibold()
+                    Text("约 \(Int(service.fraction * 100))%").monospacedDigit().fontWeight(.semibold)
                 }
                 .font(.footnote)
                 ProgressView(value: service.fraction)
@@ -297,9 +293,9 @@ struct DecryptDetailView: View {
     private func metricsSection(_ record: DecryptRecord) -> some View {
         Section {
             if typeSize.isAccessibilitySize {
-                CompatibleLabeledContent("本次解密", value: AppText.text("\(record.counts.decrypted) 个"))
-                CompatibleLabeledContent("原本未加密", value: AppText.text("\(record.counts.plain) 个"))
-                CompatibleLabeledContent("处理失败", value: AppText.text("\(record.counts.failed) 个"))
+                LabeledContent("本次解密", value: AppText.text("\(record.counts.decrypted) 个"))
+                LabeledContent("原本未加密", value: AppText.text("\(record.counts.plain) 个"))
+                LabeledContent("处理失败", value: AppText.text("\(record.counts.failed) 个"))
             } else {
                 HStack(spacing: 0) {
                     metricCell(caption: "本次解密", value: "\(record.counts.decrypted)", tint: .green)
@@ -444,12 +440,12 @@ struct DecryptDetailView: View {
 
     private func informationSection(_ record: DecryptRecord) -> some View {
         Section("处理信息") {
-            CompatibleLabeledContent("开始时间", value: record.startedAt.formatted(date: .abbreviated, time: .shortened))
+            LabeledContent("开始时间", value: record.startedAt.formatted(date: .abbreviated, time: .shortened))
             if let finished = record.finishedAt {
-                CompatibleLabeledContent("结束时间", value: finished.formatted(date: .abbreviated, time: .shortened))
+                LabeledContent("结束时间", value: finished.formatted(date: .abbreviated, time: .shortened))
             }
             if record.origin == .automatic {
-                CompatibleLabeledContent("发起方式", value: AppText.text("自动解密"))
+                LabeledContent("发起方式", value: AppText.text("自动解密"))
             }
             if let summary = record.verificationSummary {
                 DisclosureGroup("校验详情") {

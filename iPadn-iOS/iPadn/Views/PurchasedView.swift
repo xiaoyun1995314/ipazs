@@ -174,7 +174,7 @@ struct PurchasedView: View {
                                 Label(batchProgress.map { AppText.text("正在添加 \($0.done)/\($0.total)") }
                                         ?? AppText.text("全部备份（\(visible.count) 个）"),
                                       systemImage: "square.and.arrow.down.on.square")
-                                    .font(.system(.body).weight(.semibold))
+                                    .fontWeight(.semibold)
                             }
                             .disabled(batchProgress != nil)
                             .accessibilityIdentifier("purchased.backup-all")
@@ -263,7 +263,7 @@ struct PurchasedView: View {
                 Section { EmptyState(title: "尚未登录", message: "登录后即可查看你获取过的应用。", symbol: "person.crop.circle.badge.checkmark", actionTitle: "登录账号", action: { showLogin = true }) }
             }
         }
-        .compatibleNavDestination(isPresented: $showLogin) { LoginView() }
+        .navigationDestination(isPresented: $showLogin) { LoginView() }
         .sheet(item: $share) { file in ShareSheet(items: [file.url]) }
         .task { await store.ensureOwnedLoaded() }
         .toolPage()
@@ -272,7 +272,7 @@ struct PurchasedView: View {
         .refreshable { if apple.active != nil { await store.refreshOwned() } }
         .task(id: term) {
             // Clearing is instant; typing waits for a short pause.
-            if !term.isEmpty { try? await compatSleep(ms: 250) }
+            if !term.isEmpty { try? await Task.sleep(for: .milliseconds(250)) }
             guard !Task.isCancelled else { return }
             query = term
         }
@@ -291,7 +291,7 @@ struct PurchasedView: View {
                         Text("正在添加 \(batchProgress.done)/\(batchProgress.total)").font(.subheadline.monospacedDigit())
                     } else {
                         Button { downloadSelected() } label: {
-                            Text(selection.isEmpty ? "下载所选" : "下载所选（\(selection.count)）").compatibleSemibold()
+                            Text(selection.isEmpty ? "下载所选" : "下载所选（\(selection.count)）").fontWeight(.semibold)
                         }
                         .disabled(selection.isEmpty)
                         .accessibilityIdentifier("purchased.download-selected")

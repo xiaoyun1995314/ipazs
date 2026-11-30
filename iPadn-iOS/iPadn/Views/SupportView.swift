@@ -28,7 +28,7 @@ struct SupportView: View {
             } header: { Text("项目链接") }
         }
         .toolPage().navigationTitle("关于").navigationBarTitleDisplayMode(.inline)
-        .task { if !reduceMotion { try? await compatSleep(ms: 350); beat += 1 } }
+        .task { if !reduceMotion { try? await Task.sleep(for: .milliseconds(350)); beat += 1 } }
     }
 
     private var header: some View {

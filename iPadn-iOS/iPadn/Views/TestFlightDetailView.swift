@@ -193,20 +193,25 @@ struct TestFlightDetailView: View {
         .ignoresSafeArea(edges: .top)
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
-        .compatibleNavBarBackground()
-        .compatibleNavBarColorScheme(heroCollapsed ? nil : .dark)
+        .toolbarBackground(heroCollapsed ? .automatic : .hidden, for: .navigationBar)
+        .toolbarColorScheme(heroCollapsed ? nil : .dark, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .principal) {
-                navTitleView
+                Text(verbatim: displayName)
+                    .font(.headline)
+                    .lineLimit(1)
+                    .opacity(heroCollapsed ? 1 : 0)
+                    .animation(.easeInOut(duration: 0.18), value: heroCollapsed)
+                    .accessibilityHidden(!heroCollapsed)
             }
+            if let inviteLinkURL {
                 ToolbarItem(placement: .compatibleTopBarTrailing) {
-                    if let inviteLinkURL {
-                        CompatShareLink(item: inviteLinkURL) {
-                            Image(systemName: "square.and.arrow.up")
-                        }
-                        .accessibilityLabel(Text("分享测试链接"))
+                    ShareLink(item: inviteLinkURL) {
+                        Image(systemName: "square.and.arrow.up")
                     }
+                    .accessibilityLabel(Text("分享测试链接"))
                 }
+            }
         }
         .task(id: app.id) {
             await model.ensureDetailLoaded(for: app)
@@ -249,17 +254,6 @@ struct TestFlightDetailView: View {
         } message: {
             Text(verbatim: decryptError ?? "")
         }
-    }
-
-    /// 拆出导航栏标题视图：原内联在 toolbar 的链式 modifier 参与 body 整体类型推断，
-    /// 会导致表达式类型检查超时。拆成独立属性后单独推断，降低 body 复杂度。
-    private var navTitleView: some View {
-        Text(verbatim: displayName)
-            .font(.headline)
-            .lineLimit(1)
-            .opacity(heroCollapsed ? 1 : 0)
-            .animation(.easeInOut(duration: 0.18), value: heroCollapsed)
-            .accessibilityHidden(!heroCollapsed)
     }
 
     // MARK: - Hero Header
@@ -479,7 +473,7 @@ struct TestFlightDetailView: View {
                 Text(verbatim: title)
                     .font(.body.weight(.semibold))
                     .foregroundStyle(prominent ? Color.black : Color.white)
-                    .compatibleContentTransition()
+                    .contentTransition(.opacity)
             }
             .frame(maxWidth: .infinity)
             .frame(minHeight: 46)
@@ -744,7 +738,7 @@ struct TestFlightDetailView: View {
                 }
                 if let inviteLinkURL {
                     Divider().padding(.leading, 16)
-                    CompatShareLink(item: inviteLinkURL) {
+                    ShareLink(item: inviteLinkURL) {
                         HStack {
                             Text("公开测试链接")
                                 .font(.subheadline)

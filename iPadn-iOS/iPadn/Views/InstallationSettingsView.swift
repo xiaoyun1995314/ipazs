@@ -64,7 +64,7 @@ struct InstallationSettingsView: View {
                     }
                     Label("App Store 能识别并更新安装的应用", systemImage: "checkmark.seal")
                     Label("可以直接覆盖 App Store 安装的应用，数据保留", systemImage: "arrow.triangle.2.circlepath")
-                    CompatibleLabeledContent("配对文件", value: hasPairingFile ? AppText.text("已导入") : AppText.text("未导入"))
+                    LabeledContent("配对文件", value: hasPairingFile ? AppText.text("已导入") : AppText.text("未导入"))
                     if OnDevicePairing.isSupported {
                         Button { pairing.start(); showingPairingGuide = true } label: {
                             actionLabel(hasPairingFile ? "重新配对" : "在本机配对", systemImage: "iphone.radiowaves.left.and.right", running: pairing.phase.isActive)
@@ -107,7 +107,7 @@ struct InstallationSettingsView: View {
                 Section {
                     TextField("服务器地址", text: $store.settings.localInstallHost)
                         .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
-                    CompatibleLabeledContent("证书", value: certificateName == Self.notImported ? AppText.text("未导入") : certificateName)
+                    LabeledContent("证书", value: certificateName == Self.notImported ? AppText.text("未导入") : certificateName)
                     Button {
                         if certificateName == Self.notImported { createLocalCertificate() }
                         else { replacingCertificate = true }
@@ -158,8 +158,8 @@ struct InstallationSettingsView: View {
             .compatibleOnChange(of: scenePhase) { phase in if phase != .active, working == .profile { working = nil } }
             .sheet(isPresented: $showingPairingGuide) {
                 PairingGuideView(pairing: pairing)
-                    .compatibleSheetDetents([.medium, .large])
-                    .compatibleInteractiveDismissDisabled(pairing.phase.isActive)
+                    .presentationDetents([.medium, .large])
+                    .interactiveDismissDisabled(pairing.phase.isActive)
             }
             .compatibleOnChange(of: pairing.phase) { phase in
                 if phase == .finished {
@@ -191,7 +191,7 @@ struct InstallationSettingsView: View {
                 if !isImporting { scheduleImportPresentation() }
             }
             .sheet(isPresented: Binding(get: { certificateData != nil }, set: { if !$0 { certificateData = nil; password = "" } })) {
-                compatibleNavigationStack {
+                NavigationStack {
                     Form {
                         Section { SecureField("证书密码（可留空）", text: $password) } footer: {
                             Text("证书仅保存在这台设备上。")
@@ -202,7 +202,7 @@ struct InstallationSettingsView: View {
                             ToolbarItem(placement: .cancellationAction) { Button("取消") { certificateData = nil; password = ""; issue = nil } }
                             ToolbarItem(placement: .confirmationAction) { Button("导入") { saveCertificate() } }
                         }
-                }.compatibleSheetDetents([.medium, .large])
+                }.presentationDetents([.medium, .large])
             }
             .actionConfirmation(isPresented: $removingPairingFile, title: "移除配对文件？", message: "之后使用原生安装需要重新导入。", confirmTitle: "移除", destructive: true) {
                 do { try NativeInstaller.removePairingFile(); hasPairingFile = NativeInstaller.hasPairingFile; store.infoMessage = AppText.text("配对文件已移除。") }
@@ -274,7 +274,7 @@ struct InstallationSettingsView: View {
         Task {
             // The spinner stays until Settings opens with the profile (the app
             // leaves the screen) or a few seconds pass.
-            defer { busy = false; Task { try? await compatSleep(seconds: 8); if working == .profile { working = nil } } }
+            defer { busy = false; Task { try? await Task.sleep(for: .seconds(8)); if working == .profile { working = nil } } }
             do {
                 guard let profile = try await Task.detached(priority: .userInitiated, operation: {
                     try InstallationCertificate.localProfile()
@@ -420,7 +420,7 @@ private struct PairingGuideView: View {
         }
     }
     var body: some View {
-        compatibleNavigationStack {
+        NavigationStack {
             Form {
                 Section {
                     guideRow(1, "打开「设置」前往开发者模式", "点右上角「打开设置」会打开本应用设置页，请点左上角「< 设置」返回首页 ›「隐私与安全性」›「开发者模式」› 选「iPadn」")
@@ -436,15 +436,15 @@ private struct PairingGuideView: View {
             }
             .navigationTitle("在本机配对").navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                if pairing.phase.isActive {
                     ToolbarItem(placement: .cancellationAction) {
-                        if pairing.phase.isActive {
-                            Button("取消配对", role: .destructive) {
-                                pairing.cancel()
-                                dismiss()
-                            }
-                            .accessibilityIdentifier("installation.pairing-cancel")
+                        Button("取消配对", role: .destructive) {
+                            pairing.cancel()
+                            dismiss()
                         }
-                        }
+                        .accessibilityIdentifier("installation.pairing-cancel")
+                    }
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     if pairing.phase.isActive {
                         Button("打开设置") { openSettings() }.accessibilityIdentifier("installation.pairing-open-settings")

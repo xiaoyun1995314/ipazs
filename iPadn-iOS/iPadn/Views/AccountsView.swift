@@ -32,7 +32,7 @@ private struct AccountsListContent: View {
             if let error = apple.accountStorageError { Section { InlineIssue(message: error) } }
             Section {
                 if apple.active == nil {
-                    compatibleNavigationLink(value: AccountRoute.login) { LoginView() } label: {
+                    NavigationLink(value: AccountRoute.login) {
                         HStack(spacing: 14) {
                             AccountAvatar(account: nil, size: 60)
                             VStack(alignment: .leading, spacing: 3) {
@@ -91,7 +91,7 @@ private struct AccountsListContent: View {
                                       // Text starts after the 20pt margin, 36pt avatar and 12pt gap.
                                       separatorInset: 68, title: "移除") { deleting = account }
                     }
-                    compatibleNavigationLink(value: AccountRoute.login) { LoginView() } label: {
+                    NavigationLink(value: AccountRoute.login) {
                         Label("添加账号", systemImage: "plus").font(.body.weight(.bold))
                     }
                 } footer: {
@@ -104,24 +104,14 @@ private struct AccountsListContent: View {
                 // 内置软件源开关：开=显示，关=隐藏，默认开启
                 BuiltinSourceToggleRow()
                 if InstalledAppsView.isSupported {
-                    compatibleNavigationLink(value: AccountRoute.installedApps) { InstalledAppsView() } label: {
-                        Label("本机应用", systemImage: "iphone").font(.body.weight(.bold))
-                    }
+                    NavigationLink(value: AccountRoute.installedApps) { Label("本机应用", systemImage: "iphone").font(.body.weight(.bold)) }
                         .accessibilityIdentifier("accounts.installed-apps")
-                    compatibleNavigationLink(value: AccountRoute.wifiTransfer) { WiFiTransferView() } label: {
-                        Label("Wi‑Fi 传输", systemImage: "laptopcomputer.and.arrow.down").font(.body.weight(.bold))
-                    }
+                    NavigationLink(value: AccountRoute.wifiTransfer) { Label("Wi‑Fi 传输", systemImage: "laptopcomputer.and.arrow.down").font(.body.weight(.bold)) }
                         .accessibilityIdentifier("account.wifi-transfer")
                 }
 #if canImport(TestFlightKit)
-                if #available(iOS 16, *) {
-                    NavigationLink(value: AccountRoute.testFlight) {
-                        Label("TestFlight", systemImage: "airplane").font(.body.weight(.bold))
-                    }
+                NavigationLink(value: AccountRoute.testFlight) { Label("TestFlight", systemImage: "airplane").font(.body.weight(.bold)) }
                     .accessibilityIdentifier("account.testflight")
-                } else {
-                    Label("TestFlight", systemImage: "airplane").font(.body.weight(.bold))
-                }
 #endif
                 Button {
                     showingSigningCertificates = true
@@ -131,7 +121,7 @@ private struct AccountsListContent: View {
                         .font(.body.weight(.bold))
                 }
                 .accessibilityIdentifier("accounts.signing-certificates")
-                compatibleNavigationLink(value: AccountRoute.settings(.root)) { SettingsView(page: .root) } label: {
+                NavigationLink(value: AccountRoute.settings(.root)) {
                     AccountSettingsRow(store: store)
                         .font(.body.weight(.bold))
                 }
@@ -381,14 +371,12 @@ struct LoginView: View {
             .frame(maxWidth: 460).padding(.horizontal, 24).padding(.vertical, 20)
             .frame(maxWidth: .infinity)
         }
-        .compatibleScrollDismissesKeyboard()
+        .scrollDismissesKeyboard(.interactively)
         .background(Color(.systemGroupedBackground).ignoresSafeArea())
         .navigationTitle("").navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(busy)
         .toolbar {
-            ToolbarItem(placement: .compatibleTopBarTrailing) {
-                if busy { Button("取消") { loginTask?.cancel() } }
-            }
+            if busy { ToolbarItem(placement: .compatibleTopBarTrailing) { Button("取消") { loginTask?.cancel() } } }
         }
         .onDisappear { loginTask?.cancel() }
     }
@@ -487,7 +475,7 @@ struct ExistingAccountVerificationView: View {
     @State private var sent = false
 
     var body: some View {
-        compatibleNavigationStack {
+        NavigationStack {
             ScrollView {
                 VerificationStep(account: accountID, code: $code, busy: busy, issue: issue,
                                  submitTitle: AppText.text("验证并继续"), sent: sent, resend: requestCode, submit: verify)

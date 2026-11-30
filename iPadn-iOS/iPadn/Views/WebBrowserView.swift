@@ -26,7 +26,7 @@ struct WebBrowserView: View {
     }
 
     var body: some View {
-        compatibleNavigationStack {
+        NavigationStack {
             ZStack {
                 WebViewBridge(url: url, canGoBack: $canGoBack, loading: $loading,
                               errorText: $errorText, title: $dynamicTitle,

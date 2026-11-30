@@ -89,9 +89,7 @@ struct PackageSourceDetailView: View {
                 Section("处理记录") {
                     ForEach(attempts) { record in
                         let style = DecryptOutcomeStyle(record)
-                        compatibleNavigationLink(value: PackageRoute.record(record.id)) {
-                            DecryptDetailView(recordID: record.id)
-                        } label: {
+                        NavigationLink(value: PackageRoute.record(record.id)) {
                             HStack(spacing: 12) {
                                 Image(systemName: style.symbol)
                                     .foregroundStyle(style.color)
@@ -291,15 +289,15 @@ struct PackageSourceDetailView: View {
 
     private func detailsSection(_ url: URL) -> some View {
         Section("文件与检测") {
-            CompatibleLabeledContent(
+            LabeledContent(
                 "加密状态",
                 value: ui.detecting.contains(url) ? AppText.text("正在检查…") : PackageStage.detection(ui.detections[url])
             )
             if let checked = ui.detections[url]?.checkedAt {
-                CompatibleLabeledContent("检测时间", value: checked.formatted(date: .abbreviated, time: .shortened))
+                LabeledContent("检测时间", value: checked.formatted(date: .abbreviated, time: .shortened))
             }
             if let platformKey = resolvedDetailPlatform {
-                CompatibleLabeledContent("客户端") {
+                LabeledContent("客户端") {
                     HStack(spacing: 6) {
                         PlatformGlyph(platform: platformKey, size: 14)
                         Text(verbatim: PlatformGlyph.displayName(for: platformKey))

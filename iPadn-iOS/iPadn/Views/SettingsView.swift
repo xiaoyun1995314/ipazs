@@ -53,13 +53,11 @@ struct SettingsView: View {
         }
     }
     private func pageLink(_ page: Page, _ symbol: String, _ identifier: String) -> some View {
-        compatibleNavigationLink(value: AccountRoute.settings(page)) { SettingsView(page: page) } label: {
-            Label(page.title, systemImage: symbol)
-        }
+        NavigationLink(value: AccountRoute.settings(page)) { Label(page.title, systemImage: symbol) }
             .accessibilityIdentifier(identifier)
     }
     var body: some View {
-        ScrollViewReader { (reader: ScrollViewProxy) in
+        ScrollViewReader { reader in
         Form {
             if page == .root {
             Section {
@@ -68,7 +66,7 @@ struct SettingsView: View {
                 pageLink(.appearance, "paintbrush", "settings.page.appearance")
                 pageLink(.lock, "lock", "settings.page.lock")
                 pageLink(.sources, "clock.arrow.circlepath", "settings.page.sources")
-                compatibleNavigationLink(value: AccountRoute.installation) { InstallationSettingsView() } label: { Label("安装设置", systemImage: "arrow.down.app") }
+                NavigationLink(value: AccountRoute.installation) { Label("安装设置", systemImage: "arrow.down.app") }
                     .accessibilityIdentifier("settings.installation")
                 pageLink(.maintenance, "wrench.and.screwdriver", "settings.page.maintenance")
             }
@@ -162,7 +160,7 @@ struct SettingsView: View {
             }
             if page == .appearance {
             Section {
-                compatibleNavigationLink(value: AccountRoute.searchRegions) { SearchRegionsView() } label: {
+                NavigationLink(value: AccountRoute.searchRegions) {
                     HStack {
                         Text("商店地区")
                         Spacer()
@@ -244,23 +242,12 @@ struct SettingsView: View {
             if page == .sources {
             ForEach($store.settings.versionSources) { $source in
                 Section {
-                    if #available(iOS 16, *) {
-                        NavigationLink(value: AccountRoute.versionSource(source.id)) {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(source.name).foregroundStyle(.primary)
-                                    Text(source.urlTemplate).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                                    if let check = sourceChecks[source.id] { SourceCheckLabel(state: check) }
-                                }
-                                Spacer()
-                                Text(source.enabled ? "已启用" : "已停用").font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
-                    } else {
+                    NavigationLink(value: AccountRoute.versionSource(source.id)) {
                         HStack {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(source.name).foregroundStyle(.primary)
                                 Text(source.urlTemplate).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                                if let check = sourceChecks[source.id] { SourceCheckLabel(state: check) }
                             }
                             Spacer()
                             Text(source.enabled ? "已启用" : "已停用").font(.caption).foregroundStyle(.secondary)
@@ -301,13 +288,8 @@ struct SettingsView: View {
                 Toggle("专业模式", isOn: $store.settings.proMode)
                     .accessibilityIdentifier("settings.pro-mode")
                 if store.settings.proMode {
-                    if #available(iOS 16, *) {
-                        NavigationLink(value: AccountRoute.credentials) { Label("账号与设备标识", systemImage: "key") }
-                            .accessibilityIdentifier("settings.credentials")
-                    } else {
-                        Label("账号与设备标识", systemImage: "key")
-                            .accessibilityIdentifier("settings.credentials")
-                    }
+                    NavigationLink(value: AccountRoute.credentials) { Label("账号与设备标识", systemImage: "key") }
+                        .accessibilityIdentifier("settings.credentials")
                 }
             } footer: {
                 Text(store.settings.proMode
@@ -341,9 +323,7 @@ struct SettingsView: View {
                 Text("导出或恢复应用设置、版本来源、关注与应用记录、最近搜索，以及全部 Apple 账号资料、Cookie、登录令牌、密码与设备凭证。导出时可设置密码加密或直接明文导出，不包含已下载的安装包。")
             }
             Section("维护") {
-                compatibleNavigationLink(value: AccountRoute.storage) { StorageView() } label: {
-                    Label("存储空间", systemImage: "internaldrive")
-                }
+                NavigationLink(value: AccountRoute.storage) { Label("存储空间", systemImage: "internaldrive") }
                     .accessibilityIdentifier("settings.storage")
                 Button("清除历史版本缓存") { clearCache = true }
                     .actionConfirmation(isPresented: $clearCache, title: "清除历史版本缓存？", confirmTitle: "清除缓存") {
@@ -379,17 +359,11 @@ struct SettingsView: View {
                 .padding(.vertical, 2)
                 .accessibilityElement(children: .combine)
                 if let update = store.appUpdate {
-                    if #available(iOS 16, *) {
-                        NavigationLink(value: AccountRoute.appUpdate) {
-                            Label("iPadn \(update.version) 可以更新", systemImage: "arrow.down.app.fill")
-                                .foregroundStyle(.tint).fontWeight(.semibold)
-                        }
-                        .accessibilityIdentifier("settings.app-update")
-                    } else {
+                    NavigationLink(value: AccountRoute.appUpdate) {
                         Label("iPadn \(update.version) 可以更新", systemImage: "arrow.down.app.fill")
                             .foregroundStyle(.tint).fontWeight(.semibold)
-                            .accessibilityIdentifier("settings.app-update")
                     }
+                    .accessibilityIdentifier("settings.app-update")
                 }
                 Button {
                     Task {
@@ -427,7 +401,7 @@ struct SettingsView: View {
         .compatibleOnChange(of: store.settings.directTranslation) { on in
             guard on, page == .appearance else { return }
             Task { @MainActor in
-                try? await compatSleep(ms: 150)
+                try? await Task.sleep(for: .milliseconds(150))
                 guard store.settings.directTranslation else { return }
                 withAnimation { reader.scrollTo("settings.translation.resources", anchor: .bottom) }
             }
@@ -677,7 +651,7 @@ struct AddVersionSourceView: View {
     @State private var source = VersionSource(name: AppText.text("新来源"), urlTemplate: "https://", containerKey: "data", reverse: false)
     @State private var error: String?
     var body: some View {
-        compatibleNavigationStack {
+        NavigationStack {
             VersionSourceEditor(source: $source)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
@@ -693,17 +667,5 @@ struct AddVersionSourceView: View {
                     Button("好", role: .cancel) { error = nil }
                 } message: { Text(error ?? "") }
         }
-    }
-}
-
-// MARK: - iOS 15 编译兼容：类型检查超时拆分的落脚点
-// 说明：body 内 ScrollViewReader { Form { ... } } 体量很大，SwiftUI 表达式类型检查会超时
-// （"unable to type-check this expression in reasonable time"）。
-// 这里预留拆分容器，后续把各 Section 逐步迁入本 extension 的计算属性，逐步降低单表达式复杂度。
-extension SettingsView {
-    /// 供 body 内 Form 引用的占位内容；当前返回空，真实内容仍在 body 中，
-    /// 待逐段迁移后启用 `Form { formSections }`。
-    @ViewBuilder var formSections: some View {
-        EmptyView()
     }
 }

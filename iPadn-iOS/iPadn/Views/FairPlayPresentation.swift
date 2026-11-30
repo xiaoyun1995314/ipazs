@@ -18,7 +18,7 @@ struct StandalonePackageMeta: Equatable {
 @MainActor
 final class FairPlayPresentation: ObservableObject {
     static let shared = FairPlayPresentation()
-    @Published var path: [PackageRoute] = [] {
+    @Published var path = NavigationPath() {
         didSet {
             if path.isEmpty {
                 routes.removeAll()
@@ -76,7 +76,7 @@ final class FairPlayPresentation: ObservableObject {
     var records: DecryptRecordStore { .shared }
 
     func navigate(_ route: PackageRoute) {
-        var next = [PackageRoute]()
+        var next = NavigationPath()
         next.append(route)
         routes = [route]
         path = next
@@ -98,7 +98,7 @@ final class FairPlayPresentation: ObservableObject {
     /// Resets the package stack without bumping `navigationRevision` (used when leaving Pro Mode).
     func clearPath() {
         routes.removeAll()
-        if !path.isEmpty { path = [] }
+        if !path.isEmpty { path = NavigationPath() }
     }
 
     func notePresented(_ route: PackageRoute) {
@@ -169,10 +169,7 @@ final class FairPlayPresentation: ObservableObject {
     }
 
     func requestStart(url: URL, job: DownloadJob? = nil, automatic: Bool = false) {
-        guard AppContainer.shared.settings.proMode else {
-            if !automatic { message = AppText.text("解密需要先在设置中开启「专业模式」。") }
-            return
-        }
+        guard AppContainer.shared.settings.proMode else { return }
         guard FileManager.default.fileExists(atPath: url.path) else {
             if !automatic { message = AppText.text("原始 IPA 已不存在，请重新导入。") }
             return

@@ -2,15 +2,6 @@ import SwiftUI
 import UIKit
 import QuartzCore
 
-/// iOS 15 backport for `Task.sleep(for: .milliseconds/.seconds:)` (Foundation `Duration`
-/// is iOS 16+). Call sites keep their `try await` / `try? await` prefix unchanged.
-func compatSleep(ms: Double) async throws {
-    try await Task.sleep(nanoseconds: UInt64(ms * 1_000_000))
-}
-func compatSleep(seconds: Double) async throws {
-    try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
-}
-
 // Visual language modeled on the App Store with the iPadn monochrome accent:
 // grouped backgrounds, capsule action buttons, ring progress, large titles.
 enum UX {
@@ -831,13 +822,13 @@ private struct ScrolledUnderBarModifier: ViewModifier {
 extension View {
     /// Sets `shown` once `active` has lasted a moment and clears it as soon
     /// as it ends, so quick work (a cache hit) never flashes a spinner.
-    func revealAfterDelay(_ active: Bool, into shown: Binding<Bool>, delay ms: Double = 300) -> some View {
+    func revealAfterDelay(_ active: Bool, into shown: Binding<Bool>, delay: Duration = .milliseconds(300)) -> some View {
         task(id: active) {
             guard active else {
                 if shown.wrappedValue { withAnimation(.easeOut(duration: 0.15)) { shown.wrappedValue = false } }
                 return
             }
-            try? await compatSleep(ms: ms)
+            try? await Task.sleep(for: delay)
             guard !Task.isCancelled else { return }
             withAnimation(.easeIn(duration: 0.15)) { shown.wrappedValue = true }
         }
@@ -1312,10 +1303,8 @@ struct VerificationCodeField: View {
 
 struct ToolPageStyle: ViewModifier {
     func body(content: Content) -> some View {
-        content.listStyle(.insetGrouped)
-            .compatibleScrollContentBackground()
-            .background(Color(.systemGroupedBackground))
-            .compatibleScrollDismissesKeyboard()
+        content.listStyle(.insetGrouped).scrollContentBackground(.hidden)
+            .background(Color(.systemGroupedBackground)).scrollDismissesKeyboard(.interactively)
             .compatibleListSectionSpacing(20)
             .compatibleVerticalContentMargin(.bottom, 20)
     }
@@ -1362,9 +1351,9 @@ struct MarqueeText: View {
                 offset = 0
                 guard overflow > 1, !reduceMotion else { return }
                 do {
-                    try await compatSleep(ms: 900)
+                    try await Task.sleep(for: .milliseconds(900))
                     withAnimation(.easeInOut(duration: max(0.8, Double(overflow) / 35))) { offset = -overflow - 14 }
-                    try await compatSleep(ms: Double(Int(max(0.8, Double(overflow) / 35) * 1000) + 1200))
+                    try await Task.sleep(for: .milliseconds(Int(max(0.8, Double(overflow) / 35) * 1000) + 1200))
                     withAnimation(.easeInOut(duration: 0.45)) { offset = 0 }
                 } catch { offset = 0 }
             }
@@ -1402,8 +1391,7 @@ extension Animation {
 extension View {
     @ViewBuilder func compatibleSymbolReplacement() -> some View {
         if #available(iOS 17, *) { contentTransition(.symbolEffect(.replace)) }
-        else if #available(iOS 16, *) { contentTransition(.opacity) }
-        else { self }
+        else { contentTransition(.opacity) }
     }
     @ViewBuilder func compatibleSelectionFeedback<T: Equatable>(trigger: T) -> some View {
         if #available(iOS 17, *) { sensoryFeedback(.selection, trigger: trigger) }
@@ -1540,23 +1528,19 @@ extension View {
     ) -> some View {
         if #available(iOS 17, *) {
             navigationDestination(item: item, destination: destination)
-        } else if #available(iOS 16, *) {
+        } else {
             navigationDestination(isPresented: Binding(
                 get: { item.wrappedValue != nil },
                 set: { if !$0 { item.wrappedValue = nil } }
             )) {
                 if let value = item.wrappedValue { destination(value) }
             }
-        } else {
-            // iOS 15 has no navigationDestination(item:) API; present via a
-            // bound NavigationLink in the caller when needed.
-            self
         }
     }
 
     @ViewBuilder func compatibleInteractionShape<S: Shape>(_ shape: S) -> some View {
         if #available(iOS 17, *) { contentShape([.interaction, .accessibility], shape) }
-        else { contentShape(shape) }
+        else { contentShape(.interaction, shape) }
     }
 
     @ViewBuilder func compatibleScrollBounce() -> some View {
@@ -1567,13 +1551,11 @@ extension View {
     /// Digits roll down as a countdown ticks, like Telegram's undo timer.
     @ViewBuilder func compatibleCountdownTransition() -> some View {
         if #available(iOS 17, *) { contentTransition(.numericText(countsDown: true)) }
-        else if #available(iOS 16, *) { contentTransition(.numericText()) }
-        else { self }
+        else { contentTransition(.numericText()) }
     }
 
     @ViewBuilder func compatibleNumericTransition() -> some View {
-        if #available(iOS 16, *) { contentTransition(.numericText()) }
-        else { self }
+        contentTransition(.numericText())
     }
 
     @ViewBuilder func compatibleBounce(trigger: some Equatable) -> some View {
@@ -1590,216 +1572,10 @@ extension View {
         if #available(iOS 17, *) { self }
         else { padding(.horizontal, margin) }
     }
-
-    // MARK: iOS 15 backports for iOS 16-only SwiftUI APIs
-
-    /// iOS 16 `scrollContentBackground(.hidden)`; omitted on iOS 15.
-    @ViewBuilder func compatibleScrollContentBackground() -> some View {
-        if #available(iOS 16, *) { scrollContentBackground(.hidden) }
-        else { self }
-    }
-
-    /// iOS 16 `scrollDismissesKeyboard(.interactively)`; omitted on iOS 15.
-    @ViewBuilder func compatibleScrollDismissesKeyboard() -> some View {
-        if #available(iOS 16, *) { scrollDismissesKeyboard(.interactively) }
-        else { self }
-    }
-
-    /// iOS 16 `NavigationStack`; falls back to `NavigationView` on iOS 15.
-    @ViewBuilder func compatibleNavigationStack<Content: View>(
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        if #available(iOS 16, *) {
-            NavigationStack { content() }
-        } else {
-            NavigationView { content() }
-                .navigationViewStyle(.stack)
-        }
-    }
-
-    /// iOS 16 path-bound `NavigationStack`; on iOS 15 the path binding cannot
-    /// drive pushes, but the screen still renders without crashing.
-    @ViewBuilder func compatibleNavigationStack<Path: Hashable, Content: View>(
-        path: Binding<[Path]>, @ViewBuilder content: () -> Content
-    ) -> some View {
-        if #available(iOS 16, *) {
-            NavigationStack(path: path) { content() }
-        } else {
-            NavigationView { content() }
-                .navigationViewStyle(.stack)
-        }
-    }
-
-    /// iOS 16 tab-bar `toolbarBackground`; omitted on iOS 15.
-    @ViewBuilder func compatibleTabBarBackground() -> some View {
-        if #available(iOS 16, *) {
-            self.toolbarBackground(.visible, for: .tabBar)
-                .toolbarBackground(.ultraThinMaterial, for: .tabBar)
-        } else {
-            self
-        }
-    }
-
-    /// iOS 16 navigation-bar `toolbarBackground`; omitted on iOS 15.
-    @ViewBuilder func compatibleNavBarBackground() -> some View {
-        if #available(iOS 16, *) {
-            toolbarBackground(.ultraThinMaterial, for: .navigationBar)
-        } else { self }
-    }
-
-    /// 字重包装：`Font.weight(_:)` 是 iOS 16+，iOS 15 回退到 .headline（本身带半粗观感）。
-    @ViewBuilder func compatibleSemibold() -> some View {
-        if #available(iOS 16, *) { fontWeight(.semibold) }
-        else { font(.headline) }
-    }
-
-    /// iOS 16 `contentTransition`; omitted on iOS 15 (no transition).
-    @ViewBuilder func compatibleContentTransition() -> some View {
-        if #available(iOS 16, *) { contentTransition(.opacity) }
-        else { self }
-    }
-
-    /// iOS 16 sheet detents; omitted on iOS 15 (sheet stays full-screen).
-    /// 签名必须是确定的 [PresentationDetent]，不能用泛型 [D]：泛型会让调用点
-    /// 的 [.medium, .large] 推断成 [Any]，报 "type 'Any' cannot conform to 'Hashable'"
-    /// 与 "reference to member 'medium' cannot be resolved without a contextual type"。
-    @ViewBuilder func compatibleSheetDetents(_ detents: [PresentationDetent]) -> some View {
-        if #available(iOS 16, *) { presentationDetents(Set(detents)) }
-        else { self }
-    }
-
-    /// 单个 detent 版本（调用点只传 .large / .medium 时用）。
-    @ViewBuilder func compatibleSheetDetent(_ detent: PresentationDetent) -> some View {
-        if #available(iOS 16, *) { presentationDetents([detent]) }
-        else { self }
-    }
-
-    /// iOS 16 `navigationDestination(isPresented:)`; iOS 15 用隐藏 `NavigationLink(isActive:)` 推送。
-    @ViewBuilder func compatibleNavDestination<Destination: View>(
-        isPresented: Binding<Bool>,
-        @ViewBuilder destination: () -> Destination
-    ) -> some View {
-        if #available(iOS 16, *) {
-            navigationDestination(isPresented: isPresented) { destination() }
-        } else {
-            NavigationLink(isActive: isPresented, destination: destination, label: { EmptyView() })
-        }
-    }
-
-    /// iOS 17 `scrollPosition(id:)`；iOS 15/16 忽略（无对应 API，列表仍可正常滚动）。
-    /// 泛型而非 AnyHashable：调用点的 `current` 是 Screenshot.ID?，
-    /// 同一绑定还要喂给 `TabView(selection:)`（要求 Hashable 且可双向绑定）。
-    @ViewBuilder func compatibleScrollPosition<ID: Hashable>(id: Binding<ID?>) -> some View {
-        if #available(iOS 17, *) { scrollPosition(id: id) }
-        else { self }
-    }
-
-    /// iOS 16 `scrollDisabled`; iOS 15 忽略（保持可滚动）。
-    @ViewBuilder func compatibleScrollDisabled(_ disabled: Bool) -> some View {
-        if #available(iOS 16, *) { scrollDisabled(disabled) } else { self }
-    }
-
-    /// iOS 16 `toolbarColorScheme`。
-    /// 签名不能出现 ToolbarPlacementSet（iOS 15 无此类型，#available 不做类型消除），
-    /// 也不能用 Any（调用点写 .navigationBar 推断不出上下文 → 类型检查超时）。
-    /// 解法：S 约束为 View，SwiftUI 会为 .navigationBar/.tabBar 提供上下文类型。
-    @ViewBuilder func compatibleToolbarColorScheme<S>(_ scheme: ColorScheme?, for bars: S) -> some View
-        where S: View {
-        if #available(iOS 16, *) { toolbarColorScheme(scheme, for: bars) }
-        else { self }
-    }
-
-    /// 导航栏专用：最常用场景，零推断负担。
-    @ViewBuilder func compatibleNavBarColorScheme(_ scheme: ColorScheme?) -> some View {
-        if #available(iOS 16, *) { toolbarColorScheme(scheme, for: .navigationBar) }
-        else { self }
-    }
-
-    /// iOS 16 `navigationDestination(for:)` 路由注册；iOS 15 无此 API，跳过。
-    @ViewBuilder func compatibleRouteDestination<R: Hashable, D: View>(
-        for type: R.Type,
-        @ViewBuilder content: @escaping (R) -> D
-    ) -> some View {
-        if #available(iOS 16, *) {
-            navigationDestination(for: type) { route in content(route) }
-        } else { self }
-    }
-
-    /// iOS 16 `accessibilityActions`；iOS 15 忽略（辅助功能操作非必需）。
-    @ViewBuilder func compatibleAccessibilityActions<Content: View>(
-        @ViewBuilder _ content: () -> Content
-    ) -> some View {
-        if #available(iOS 16, *) { accessibilityActions { content() } } else { self }
-    }
-
-    /// iOS 16 `interactiveDismissDisabled`；iOS 15 忽略（下拉关闭仍可用）。
-    @ViewBuilder func compatibleInteractiveDismissDisabled(_ disabled: Bool = true) -> some View {
-        if #available(iOS 16, *) { interactiveDismissDisabled(disabled) } else { self }
-    }
-
-    /// iOS 16 route-based `NavigationLink(value:)`; on iOS 15 falls back to a
-    /// destination-bound `NavigationLink` using the provided concrete view.
-    @ViewBuilder func compatibleNavigationLink<Value: Hashable, Destination: View, Label: View>(
-        value: Value,
-        @ViewBuilder destination: @escaping () -> Destination,
-        @ViewBuilder label: () -> Label
-    ) -> some View {
-        if #available(iOS 16, *) {
-            NavigationLink(value: value) { label() }
-        } else {
-            NavigationLink { destination() } label: { label() }
-        }
-    }
-
-    /// iOS 16 `menuOrder(.fixed)`; omitted on iOS 15.
-    @ViewBuilder func compatibleMenuOrderFixed() -> some View {
-        if #available(iOS 16, *) { menuOrder(.fixed) }
-        else { self }
-    }
-}
-
-/// iOS 16 `LabeledContent` backport: on iOS 16 it renders the native row; on
-/// iOS 15 it lays the label and value out as a baseline-aligned HStack.
-struct CompatibleLabeledContent<Label: View, Content: View>: View {
-    private let label: () -> Label
-    private let content: () -> Content
-
-    init(_ titleKey: LocalizedStringKey, value: String) where Label == Text, Content == Text {
-        self.label = { Text(titleKey) }
-        self.content = { Text(value) }
-    }
-
-    init(_ title: String, value: String) where Label == Text, Content == Text {
-        self.label = { Text(title) }
-        self.content = { Text(value) }
-    }
-
-    init(_ titleKey: LocalizedStringKey, @ViewBuilder content: @escaping () -> Content) where Label == Text {
-        self.label = { Text(titleKey) }
-        self.content = content
-    }
-
-    init(_ title: String, @ViewBuilder content: @escaping () -> Content) where Label == Text {
-        self.label = { Text(title) }
-        self.content = content
-    }
-
-    var body: some View {
-        if #available(iOS 16, *) {
-            LabeledContent { content() } label: { label() }
-        } else {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                label()
-                Spacer(minLength: 12)
-                content().foregroundStyle(.secondary)
-            }
-        }
-    }
 }
 
 /// Places views left to right and wraps to a new line when one doesn't fit,
-/// like tags (recent searches). Uses the iOS 16 `Layout` protocol.
-@available(iOS 16, *)
+/// like tags (recent searches).
 struct ChipFlow: Layout {
     var spacing: CGFloat = 8
 
@@ -1908,6 +1684,11 @@ struct MenuChip: UIViewRepresentable {
         view.accessibilityCustomActions = [UIAccessibilityCustomAction(name: deleteTitle) { _ in
             coordinator.chip.onDelete(); return true
         }]
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: TactileContainerView, context: Context) -> CGSize? {
+        context.coordinator.host?.sizeThatFits(in: CGSize(width: proposal.width ?? .greatestFiniteMagnitude,
+                                                          height: .greatestFiniteMagnitude))
     }
 
     final class Coordinator: NSObject, UIContextMenuInteractionDelegate {
