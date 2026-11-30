@@ -1,0 +1,29 @@
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DesignSystem.swift:1711:54: error: cannot find type 'ToolbarPlacementSet' in scope
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DesignSystem.swift:1717:90: error: cannot find type 'ToolbarPlacementSet' in scope
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DiscoverViews.swift:52:25: error: the compiler is unable to type-check this expression in reasonable time; try breaking up the expression into distinct sub-expressions
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DownloadsView.swift:1420:10: error: type 'Any' cannot conform to 'Hashable'
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DownloadsView.swift:1420:35: error: reference to member 'medium' cannot be resolved without a contextual type
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DownloadsView.swift:1420:44: error: reference to member 'large' cannot be resolved without a contextual type
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DownloadsView.swift:158:25: error: the compiler is unable to type-check this expression in reasonable time; try breaking up the expression into distinct sub-expressions
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DownloadsView.swift:2000:10: error: type 'Any' cannot conform to 'Hashable'
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DownloadsView.swift:2000:35: error: type 'Hashable' has no member 'height'
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DownloadsView.swift:2000:71: error: reference to member 'large' cannot be resolved without a contextual type
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/InstallationSettingsView.swift:48:25: error: the compiler is unable to type-check this expression in reasonable time; try breaking up the expression into distinct sub-expressions
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/SettingsView.swift:61:25: error: the compiler is unable to type-check this expression in reasonable time; try breaking up the expression into distinct sub-expressions
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/SigningViews.swift:339:10: error: type 'Any' cannot conform to 'Hashable'
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/SigningViews.swift:339:35: error: reference to member 'medium' cannot be resolved without a contextual type
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/SigningViews.swift:339:44: error: reference to member 'large' cannot be resolved without a contextual type
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/TestFlightComponents.swift:309:10: error: type 'Any' cannot conform to 'Hashable'
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/TestFlightComponents.swift:309:35: error: reference to member 'medium' cannot be resolved without a contextual type
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/TestFlightComponents.swift:309:44: error: reference to member 'large' cannot be resolved without a contextual type
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/TestFlightComponents.swift:362:10: error: type 'Any' cannot conform to 'Hashable'
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/TestFlightComponents.swift:362:35: error: reference to member 'medium' cannot be resolved without a contextual type
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/TestFlightComponents.swift:362:44: error: reference to member 'large' cannot be resolved without a contextual type
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/TestFlightComponents.swift:682:10: error: type 'Any' cannot conform to 'Hashable'
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/TestFlightComponents.swift:682:35: error: reference to member 'medium' cannot be resolved without a contextual type
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/TestFlightComponents.swift:682:44: error: reference to member 'large' cannot be resolved without a contextual type
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/TestFlightComponents.swift:952:10: error: type 'Any' cannot conform to 'Hashable'
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/TestFlightComponents.swift:952:35: error: reference to member 'large' cannot be resolved without a contextual type
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/TestFlightComponents.swift:971:10: error: type 'Any' cannot conform to 'Hashable'
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/TestFlightComponents.swift:971:35: error: reference to member 'medium' cannot be resolved without a contextual type
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/TestFlightComponents.swift:971:44: error: reference to member 'large' cannot be resolved without a contextual type
