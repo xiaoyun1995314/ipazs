@@ -1,29 +1,60 @@
-/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DesignSystem.swift:1711:54: error: cannot find type 'ToolbarPlacementSet' in scope
-/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DesignSystem.swift:1717:90: error: cannot find type 'ToolbarPlacementSet' in scope
-/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DiscoverViews.swift:52:25: error: the compiler is unable to type-check this expression in reasonable time; try breaking up the expression into distinct sub-expressions
-/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DownloadsView.swift:1420:10: error: type 'Any' cannot conform to 'Hashable'
-/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DownloadsView.swift:1420:35: error: reference to member 'medium' cannot be resolved without a contextual type
-/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DownloadsView.swift:1420:44: error: reference to member 'large' cannot be resolved without a contextual type
-/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DownloadsView.swift:158:25: error: the compiler is unable to type-check this expression in reasonable time; try breaking up the expression into distinct sub-expressions
-/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DownloadsView.swift:2000:10: error: type 'Any' cannot conform to 'Hashable'
-/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DownloadsView.swift:2000:35: error: type 'Hashable' has no member 'height'
-/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DownloadsView.swift:2000:71: error: reference to member 'large' cannot be resolved without a contextual type
-/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/InstallationSettingsView.swift:48:25: error: the compiler is unable to type-check this expression in reasonable time; try breaking up the expression into distinct sub-expressions
-/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/SettingsView.swift:61:25: error: the compiler is unable to type-check this expression in reasonable time; try breaking up the expression into distinct sub-expressions
-/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/SigningViews.swift:339:10: error: type 'Any' cannot conform to 'Hashable'
-/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/SigningViews.swift:339:35: error: reference to member 'medium' cannot be resolved without a contextual type
-/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/SigningViews.swift:339:44: error: reference to member 'large' cannot be resolved without a contextual type
-/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/TestFlightComponents.swift:309:10: error: type 'Any' cannot conform to 'Hashable'
-/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/TestFlightComponents.swift:309:35: error: reference to member 'medium' cannot be resolved without a contextual type
-/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/TestFlightComponents.swift:309:44: error: reference to member 'large' cannot be resolved without a contextual type
-/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/TestFlightComponents.swift:362:10: error: type 'Any' cannot conform to 'Hashable'
-/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/TestFlightComponents.swift:362:35: error: reference to member 'medium' cannot be resolved without a contextual type
-/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/TestFlightComponents.swift:362:44: error: reference to member 'large' cannot be resolved without a contextual type
-/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/TestFlightComponents.swift:682:10: error: type 'Any' cannot conform to 'Hashable'
-/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/TestFlightComponents.swift:682:35: error: reference to member 'medium' cannot be resolved without a contextual type
-/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/TestFlightComponents.swift:682:44: error: reference to member 'large' cannot be resolved without a contextual type
-/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/TestFlightComponents.swift:952:10: error: type 'Any' cannot conform to 'Hashable'
-/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/TestFlightComponents.swift:952:35: error: reference to member 'large' cannot be resolved without a contextual type
-/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/TestFlightComponents.swift:971:10: error: type 'Any' cannot conform to 'Hashable'
-/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/TestFlightComponents.swift:971:35: error: reference to member 'medium' cannot be resolved without a contextual type
-/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/TestFlightComponents.swift:971:44: error: reference to member 'large' cannot be resolved without a contextual type
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DesignSystem.swift:1666:58: error: 'PresentationDetent' is only available in iOS 16.0 or newer
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DesignSystem.swift:1672:55: error: 'PresentationDetent' is only available in iOS 16.0 or newer
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DesignSystem.swift:1708:68: error: cannot convert value of type 'S' to expected argument type 'ToolbarPlacement'
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DiscoverViews.swift:106:37: error: cannot find 'chart' in scope
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DiscoverViews.swift:106:9: error: expressions are not allowed at the top level
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DiscoverViews.swift:106:9: error: the compiler is unable to type-check this expression in reasonable time; try breaking up the expression into distinct sub-expressions
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DiscoverViews.swift:110:29: error: cannot find 'regions' in scope
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DiscoverViews.swift:111:34: error: cannot find 'region' in scope
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DiscoverViews.swift:111:51: error: cannot find 'store' in scope
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DiscoverViews.swift:112:40: error: cannot find 'country' in scope
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DiscoverViews.swift:117:54: error: cannot find 'country' in scope
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DiscoverViews.swift:119:86: error: cannot find 'country' in scope
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DiscoverViews.swift:122:16: error: cannot find 'platform' in scope
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DiscoverViews.swift:125:53: error: cannot find '$genre' in scope
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DiscoverViews.swift:129:43: error: cannot find 'genre' in scope
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DiscoverViews.swift:132:66: error: cannot find 'genre' in scope
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DiscoverViews.swift:136:22: error: cannot find 'chart' in scope
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DiscoverViews.swift:136:40: error: cannot find 'genre' in scope
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DiscoverViews.swift:136:58: error: cannot find 'country' in scope
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DiscoverViews.swift:136:69: error: cannot find 'platform' in scope
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DiscoverViews.swift:137:5: error: extraneous '}' at top level
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DiscoverViews.swift:140:25: error: cannot find 'issue' in scope
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DiscoverViews.swift:140:38: error: cannot find 'apps' in scope
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DiscoverViews.swift:140:9: error: cannot find 'loading' in scope
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DiscoverViews.swift:141:17: error: cannot find 'loading' in scope
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DiscoverViews.swift:143:104: error: cannot find 'genre' in scope
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DiscoverViews.swift:143:52: error: cannot find 'chart' in scope
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DiscoverViews.swift:143:69: error: cannot find 'platform' in scope
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DiscoverViews.swift:143:88: error: cannot find 'country' in scope
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DiscoverViews.swift:145:13: error: cannot find 'apps' in scope
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DiscoverViews.swift:148:36: error: cannot find 'issue' in scope
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DiscoverViews.swift:148:72: error: cannot find 'apps' in scope
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DiscoverViews.swift:151:1: error: extraneous '}' at top level
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DiscoverViews.swift:57:5: error: expected '}' at end of brace statement
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DiscoverViews.swift:57:5: error: expected '}' at end of closure
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DiscoverViews.swift:61:13: error: expected 'func' keyword in instance method declaration
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DiscoverViews.swift:61:21: error: expected '(' in argument list of function declaration
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DiscoverViews.swift:70:14: error: consecutive declarations on a line must be separated by ';'
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DiscoverViews.swift:70:15: error: expected declaration
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DiscoverViews.swift:73:15: error: consecutive declarations on a line must be separated by ';'
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DiscoverViews.swift:73:20: error: type annotation missing in pattern
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DiscoverViews.swift:73:27: error: type annotation missing in pattern
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DiscoverViews.swift:73:31: error: consecutive declarations on a line must be separated by ';'
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DiscoverViews.swift:73:31: error: expected declaration
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DownloadsView.swift:1000:45: error: cannot infer contextual base in reference to member 'downloading'
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DownloadsView.swift:1011:31: error: cannot find 'tfModel' in scope
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DownloadsView.swift:1033:63: error: cannot find 'reduceMotion' in scope
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DownloadsView.swift:1037:21: error: cannot find 'editing' in scope
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DownloadsView.swift:1045:32: error: cannot find 'reduceMotion' in scope
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DownloadsView.swift:1046:32: error: cannot find 'reduceMotion' in scope
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DownloadsView.swift:1062:20: error: cannot find 'reduceMotion' in scope
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DownloadsView.swift:1063:20: error: cannot find 'reduceMotion' in scope
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DownloadsView.swift:1064:20: error: cannot find 'reduceMotion' in scope
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DownloadsView.swift:1069:23: error: cannot find 'editing' in scope
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DownloadsView.swift:1069:50: error: cannot infer contextual base in reference to member 'verifying'
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DownloadsView.swift:1073:35: error: cannot find 'tfModel' in scope
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DownloadsView.swift:1074:28: error: cannot find 'tfModel' in scope
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DownloadsView.swift:1082:21: error: cannot find 'tfModel' in scope
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DownloadsView.swift:1086:21: error: cannot find 'tfModel' in scope
+/Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DownloadsView.swift:1091:21: error: cannot find 'tfModel' in scope
