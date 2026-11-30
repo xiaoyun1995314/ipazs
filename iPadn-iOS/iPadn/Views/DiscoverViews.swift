@@ -53,7 +53,9 @@ struct ChartView: View {
         List {
             Section {
                 Picker("排行榜", selection: $chart) {
-                    ForEach(AppChart.allCases) { Text(verbatim: $0.title).tag($0) }
+                    ForEach(AppChart.allCases, id: \.self) { (chart: AppChart) in
+                        Text(verbatim: chart.title).tag(chart)
+                    }
                 }
                 .pickerStyle(.segmented)
                 .listRowBackground(Color.clear)

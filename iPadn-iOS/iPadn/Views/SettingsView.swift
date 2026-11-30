@@ -59,7 +59,7 @@ struct SettingsView: View {
             .accessibilityIdentifier(identifier)
     }
     var body: some View {
-        ScrollViewReader { reader in
+        ScrollViewReader { (reader: ScrollViewProxy) in
         Form {
             if page == .root {
             Section {
