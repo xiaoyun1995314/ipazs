@@ -3,11 +3,6 @@ on:
   push:
     branches: [ main ]
   workflow_dispatch:
-    inputs:
-      publish_release:
-        description: 打包后自动发布 Release
-        default: false
-        type: boolean
 
 # 并发控制：新推送自动取消旧构建，避免一堆任务排队抢 runner
 concurrency:
@@ -63,26 +58,3 @@ jobs:
           name: ipazs-unsigned
           path: iPadn-iOS/build/*.ipa
           retention-days: 14
-
-  publish-release:
-    needs: build
-    if: ${{ github.event.inputs.publish_release == 'true' && github.event_name == 'workflow_dispatch' }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-      - name: Download build artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: ipazs-unsigned
-          path: release
-      - name: GitHub Release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          cd release
-          gh release create "v$(date +%Y%m%d%H%M)" *.ipa \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "ipazs 未签名构建包" \
-            --notes "Actions自动构建，下载后自行签名使用。"
