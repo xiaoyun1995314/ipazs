@@ -128,7 +128,14 @@ struct iPadnApp: App {
     }
     var body: some Scene {
         WindowGroup {
-            appContent
+            ZStack {
+                Image("qjbj")
+                    .resizable()
+                    .scaledToFill()
+                    .ignoresSafeArea()
+
+                appContent
+            }
                 .modifier(FairPlayAccessibilityProbe())
                 .environmentObject(store)
                 .environmentObject(store.tabs)
@@ -219,7 +226,7 @@ enum PreviewData {
                  category: "效率", size: 537_577_472),
         StoreApp(id: "1446075923", name: "Disney+", bundleID: "com.disney.disneyplus", version: "5.21.0",
                  iconURL: icon("Purple221/v4/d7/b3/67/d7b36785-baf0-d87b-7868-ea2170bc4ea6/AppIcon-0-0-1x_U007emarketing-0-8-0-0-0-85-220.png"),
-                 category: "娱乐", size: 325_474_304),
+                 category: "娱乐", size: 325_474_320),
     ]
     /// Finished downloads with real store IDs, for previews of update rows.
     static var updatable: [StoreApp] {
