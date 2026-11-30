@@ -116,10 +116,9 @@ final class InstallCoordinator {
             }
             return InstallCapability(available: true, reason: nil, unavailableKind: nil)
         case .overTheAir:
-            let signed = Self.signedSibling(of: package)
-            guard FileManager.default.fileExists(atPath: signed.path) else {
+            guard Self.resolvableSignedPackage(for: package) != nil else {
                 return InstallCapability(available: false,
-                                         reason: AppText.text("OTA 需要已签名（或已解密并签名）的安装包"),
+                                         reason: AppText.text("请先签名后再安装"),
                                          unavailableKind: .needsSignedPackage)
             }
             guard installation != nil else {
@@ -162,7 +161,9 @@ final class InstallCoordinator {
             guard let installation else {
                 throw InstallFailure(message: AppText.text("安装服务尚未就绪"), retryable: true)
             }
-            let signed = Self.signedSibling(of: package)
+            guard let signed = Self.resolvableSignedPackage(for: package) else {
+                throw InstallFailure(message: AppText.text("请先签名后再安装"), retryable: false)
+            }
             do {
                 let name = signed.deletingPathExtension().lastPathComponent
                 let job = DownloadJob(app: StoreApp(id: bundleID, name: name, bundleID: bundleID, version: ""), status: .completed)
@@ -185,9 +186,31 @@ final class InstallCoordinator {
         }
     }
 
+    // MARK: - 签名包解析
+
     nonisolated static func signedSibling(of package: URL) -> URL {
         package.deletingLastPathComponent()
             .appendingPathComponent(package.deletingPathExtension().lastPathComponent + "-signed.ipa")
+    }
+
+    /// 包自身是否已签名（查签名痕迹，不依赖文件名）
+    nonisolated static func appearsSigned(_ package: URL) -> Bool {
+        let fm = FileManager.default
+        let dir = package.deletingLastPathComponent()
+        let probes = [
+            dir.appendingPathComponent("embedded.mobileprovision"),
+            dir.appendingPathComponent("_CodeSignature/CodeResources"),
+            package.appendingPathComponent("embedded.mobileprovision"),
+            package.appendingPathComponent("_CodeSignature/CodeResources"),
+        ]
+        return probes.contains { fm.fileExists(atPath: $0.path) }
+    }
+
+    /// 解析真正已签名的包：先看自己，再回退 -signed 兄弟文件
+    nonisolated static func resolvableSignedPackage(for package: URL) -> URL? {
+        if appearsSigned(package) { return package }
+        let sib = signedSibling(of: package)
+        return FileManager.default.fileExists(atPath: sib.path) ? sib : nil
     }
 
     // MARK: text
