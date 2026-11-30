@@ -1,8 +1,0 @@
-   9 /Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/TestFlightComponents.swift
-   6 /Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/InstallationSettingsView.swift
-   5 /Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DownloadsView.swift
-   3 /Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/TestFlightDetailView.swift
-   2 /Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/SigningViews.swift
-   2 /Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/AccountsView.swift
-   1 /Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/SettingsView.swift
-   1 /Users/runner/work/ipazs/ipazs/iPadn-iOS/iPadn/Views/DiscoverViews.swift

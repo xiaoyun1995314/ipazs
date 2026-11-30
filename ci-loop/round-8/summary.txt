@@ -1,9 +1,0 @@
-=== ci_loop round=8 max=8 ===
-时间: 2026-11-29T22:12:46Z
-commit: a45b530
-build_script=/Users/runner/work/ipazs/ipazs/iPadn-iOS/scripts/build_unsigned_ipa.sh
-build_rc=65
-log_lines=3092
-swift_errors=29 other_errors=0
-RESULT=FAIL
-已达最大轮次 8，停止自循环

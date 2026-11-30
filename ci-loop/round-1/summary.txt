@@ -1,8 +1,0 @@
-=== ci_loop round=1 max=6 ===
-时间: 2026-11-29T21:52:55Z
-commit: ee70d23
-build_rc=127
-log_lines=1
-swift_errors=0 other_errors=0
-RESULT=FAIL
-NEXT_ROUND=2
