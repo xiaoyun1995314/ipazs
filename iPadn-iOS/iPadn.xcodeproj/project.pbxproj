@@ -2315,7 +2315,7 @@
 		653F00C218B171A375DB131B = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.1;
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 5.0;
 				CLANG_ENABLE_MODULES = YES;
@@ -2335,7 +2335,7 @@
 		C6E4775ECDD79062F35351BF = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.1;
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 5.0;
 				CLANG_ENABLE_MODULES = YES;

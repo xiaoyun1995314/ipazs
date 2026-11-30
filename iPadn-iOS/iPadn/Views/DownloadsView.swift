@@ -155,14 +155,7 @@ struct DownloadsView: View {
         }
         return targets
     }
-    // IPAZS_SPLIT_BODY: 该 body 体量大，SwiftUI 表达式类型检查超时。
-    // 置 false 时用精简占位先出包，置 true 恢复完整 UI 后再逐段拆子 View 定位超时点。
-    #if IPAZS_SPLIT_BODY
     var body: some View {
-    #else
-    var body: some View { ProgressView() }
-    #endif
-
         // Filter once per render; rows and headers read this copy.
         let visible = filteredJobs
         let updates = updateTargets

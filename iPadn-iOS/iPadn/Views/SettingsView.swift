@@ -58,14 +58,7 @@ struct SettingsView: View {
         }
             .accessibilityIdentifier(identifier)
     }
-    // IPAZS_SPLIT_BODY: 该 body 体量大，SwiftUI 表达式类型检查超时。
-    // 置 false 时用精简占位先出包，置 true 恢复完整 UI 后再逐段拆子 View 定位超时点。
-    #if IPAZS_SPLIT_BODY
     var body: some View {
-    #else
-    var body: some View { ProgressView() }
-    #endif
-
         ScrollViewReader { (reader: ScrollViewProxy) in
         Form {
             if page == .root {
@@ -389,12 +382,12 @@ struct SettingsView: View {
                     if #available(iOS 16, *) {
                         NavigationLink(value: AccountRoute.appUpdate) {
                             Label("iPadn \(update.version) 可以更新", systemImage: "arrow.down.app.fill")
-                                .foregroundStyle(.tint).compatibleSemibold()
+                                .foregroundStyle(.tint).fontWeight(.semibold)
                         }
                         .accessibilityIdentifier("settings.app-update")
                     } else {
                         Label("iPadn \(update.version) 可以更新", systemImage: "arrow.down.app.fill")
-                            .foregroundStyle(.tint).compatibleSemibold()
+                            .foregroundStyle(.tint).fontWeight(.semibold)
                             .accessibilityIdentifier("settings.app-update")
                     }
                 }
