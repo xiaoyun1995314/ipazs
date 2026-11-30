@@ -698,12 +698,17 @@ struct SigningSignView: View {
         }
     }
 
+    /// 安装按钮是否显示。
+    /// 原来只看原生通道是否可用，导致选了「一键安装」的用户在没有配对文件时
+    /// 根本看不到安装按钮，或点下去直接报「未能连接本机安装通道」。
+    /// 现在只要原生或一键安装任一条通道可用就显示。
     private var nativeInstallAvailable: Bool {
         guard let resultURL else { return false }
-        let capability = InstallCoordinator.shared.capability(for: .native,
-                                                              package: resultURL,
-                                                              installation: nil)
-        return capability.available
+        let coordinator = InstallCoordinator.shared
+        if coordinator.capability(for: .native, package: resultURL, installation: nil).available {
+            return true
+        }
+        return coordinator.capability(for: .overTheAir, package: resultURL, installation: nil).available
     }
 
     // MARK: 签名执行
@@ -809,11 +814,19 @@ struct SigningSignView: View {
             : customBundleID.trimmingCharacters(in: .whitespacesAndNewlines)
         Task { @MainActor in
             do {
+                // 跟随「安装设置」里的选择，而不是写死原生通道。
+                // 原生不可用（没配对 / 没连 LocalDevVPN）时自动降级到一键安装。
+                let st = store.settings
+                let method = InstallMethodResolver.resolve(package: url,
+                                                           usesNative: st.usesNativeInstallation,
+                                                           automatic: st.automaticInstallation,
+                                                           localCert: st.localInstallation,
+                                                           installation: nil)
                 try await InstallCoordinator.shared.accept(
                     package: url,
                     bundleID: finalBundleID,
                     source: .local,
-                    method: .native,
+                    method: method,
                     installation: nil
                 ) { text in
                     installProgress = text

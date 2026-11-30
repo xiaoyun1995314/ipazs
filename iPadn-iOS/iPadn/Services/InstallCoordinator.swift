@@ -29,6 +29,33 @@ enum InstallMethod: String, CaseIterable, Identifiable {
     }
 }
 
+/// 用户在「安装设置」里选的方式，换算成 Coordinator 认识的通道。
+/// 页面四个标签里，证书和代理在 Coordinator 层都归 OTA 通道。
+@MainActor
+enum InstallMethodResolver {
+    static func preferred(usesNative: Bool, automatic: Bool, localCert: Bool) -> InstallMethod {
+        if usesNative { return .native }
+        return .overTheAir   // 一键 / 本机证书 / 代理 都走 OTA 通道
+    }
+
+    /// 选出真正可用的方式：偏好不可用时（没配对、没连 LocalDevVPN），
+    /// 只要存在已签名产物就降级到一键安装，避免直接弹「操作未完成」。
+    static func resolve(package: URL,
+                        usesNative: Bool, automatic: Bool, localCert: Bool,
+                        installation: InstallationService? = nil) -> InstallMethod {
+        let coordinator = InstallCoordinator.shared
+        let want = preferred(usesNative: usesNative, automatic: automatic, localCert: localCert)
+        if coordinator.capability(for: want, package: package, installation: installation).available {
+            return want
+        }
+        if want == .native,
+           coordinator.capability(for: .overTheAir, package: package, installation: nil).available {
+            return .overTheAir
+        }
+        return want
+    }
+}
+
 struct InstallCapability: Equatable {
     enum UnavailableKind: Equatable {
         case missingPackage
@@ -62,7 +89,7 @@ final class InstallCoordinator {
     private let methodKey = "install.method"
 
     var preferredMethod: InstallMethod {
-        get { InstallMethod(rawValue: UserDefaults.standard.string(forKey: methodKey) ?? "") ?? .native }
+        get { InstallMethod(rawValue: UserDefaults.standard.string(forKey: methodKey) ?? "") ?? .overTheAir }
         set { UserDefaults.standard.set(newValue.rawValue, forKey: methodKey) }
     }
 
