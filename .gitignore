@@ -21,3 +21,6 @@
 *.mobileprovision
 signing.json
 *.log
+
+# CI 日志落库（文本版，便于远端经 git 读取；*.log 被忽略故用 txt）
+logs_ci/

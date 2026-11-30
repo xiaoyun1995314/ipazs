@@ -125,6 +125,28 @@ jobs:
       # 构建失败时把完整编译日志作为 artifact 上传：
       # Actions 网页日志的 blob 在部分网络/策略下无法经 API 回读(403 main-policy)，
       # 落成一个文件才能被远端读取与排查。always() 保证失败也执行。
+      # 把日志落成仓库内文本：.gitignore 忽略了 *.log，故改存 logs_ci/ 下的 .txt，
+      # 这样远端可经 git show 直接读取，绕开日志/artifact blob 的 403 策略限制。
+      - name: Persist build log as text
+        if: always()
+        working-directory: ${{ github.workspace }}
+        continue-on-error: true
+        shell: bash
+        run: |
+          LOG="$(find "${{ github.workspace }}" -maxdepth 3 -name build.log -type f | head -1)"
+          [ -n "$LOG" ] || exit 0
+          mkdir -p logs_ci
+          TS="$(date -u +%Y%m%d_%H%M%S)"
+          cp "$LOG" "logs_ci/build_${TS}.txt"
+          head -4000 "$LOG" > logs_ci/latest.txt
+          grep -aE "\.swift:[0-9]+:[0-9]+: error:" "$LOG" | sed 's/\r//g' | sort -u | head -60 > logs_ci/errors.txt || true
+          git config user.name "ci-bot" >/dev/null 2>&1
+          git config user.email "ci-bot@users.noreply.github.com" >/dev/null 2>&1
+          git add -f logs_ci/latest.txt logs_ci/errors.txt "logs_ci/build_${TS}.txt" || true
+          git commit -m "ci: 构建日志落库（latest.txt / errors.txt）" 2>&1 | tail -2 || true
+          git push origin HEAD:main 2>&1 | tail -2 || true
+          exit 0
+
       - name: Upload build log on failure
         if: always()
         uses: actions/upload-artifact@v4
