@@ -390,6 +390,10 @@ struct SigningSignView: View {
     let job: DownloadJob
 
     @State private var selectedPluginIDs = Set<UUID>()
+    /// 证书与描述文件分组默认收起。
+    @State private var certProfileExpanded = false
+    /// 插件注入分组默认收起。
+    @State private var pluginExpanded = false
     @State private var customBundleID = ""
     @State private var customDisplayName = ""
     /// 自定义图标选中的 PNG 文件 URL（临时拷贝）；nil = 不改图标。
@@ -419,8 +423,7 @@ struct SigningSignView: View {
         NavigationStack {
             Form {
                 packageHeader
-                certificateSection
-                profileSection
+                certProfileSection
                 pluginSection
                 customSection
                 actionSection
@@ -467,74 +470,90 @@ struct SigningSignView: View {
         }
     }
 
-    // MARK: 证书
+    // MARK: 证书与描述文件（合并折叠，默认收起）
 
-    private var certificateSection: some View {
+    private var certProfileSection: some View {
         Section {
-            if signing.certificates.isEmpty {
-                Text("尚未导入证书，请先在「签名证书」中导入 p12。")
-                    .foregroundStyle(.secondary)
-            } else {
-                ForEach(signing.certificates) { certificate in
-                    selectableRow(
-                        selected: signing.selectedCertificateID == certificate.id,
-                        title: certificate.displayName,
-                        subtitle: certificate.teamID.isEmpty ? nil : "Team \(certificate.teamID)"
-                    ) {
-                        signing.selectCertificate(certificate.id)
-                        UX.feedback()
+            DisclosureGroup(isExpanded: $certProfileExpanded) {
+                // 证书
+                if signing.certificates.isEmpty {
+                    Text("尚未导入证书，请先在「签名证书」中导入 p12。")
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(signing.certificates) { certificate in
+                        selectableRow(
+                            selected: signing.selectedCertificateID == certificate.id,
+                            title: certificate.displayName,
+                            subtitle: certificate.teamID.isEmpty ? nil : "Team \(certificate.teamID)"
+                        ) {
+                            signing.selectCertificate(certificate.id)
+                            UX.feedback()
+                        }
                     }
                 }
+                Divider()
+                // 描述文件
+                if signing.profiles.isEmpty {
+                    Text("尚未导入描述文件，请先在「签名证书」中导入 mobileprovision。")
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(signing.profiles) { profile in
+                        selectableRow(
+                            selected: signing.selectedProfileID == profile.id,
+                            title: profile.displayName,
+                            subtitle: profile.teamID.isEmpty ? nil : "Team \(profile.teamID)"
+                        ) {
+                            signing.selectProfile(profile.id)
+                            UX.feedback()
+                        }
+                    }
+                }
+            } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "person.badge.key.fill")
+                            .foregroundStyle(UX.tint)
+                        Text("证书与描述文件")
+                            .font(.headline)
+                        Spacer()
+                    }
+                    Text("签名必需：先选 p12 证书，再选 Team ID 匹配的描述文件，两者缺一不可。")
+                        .font(.footnote)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(.orange)
+                }
             }
-        } header: {
-            Text("签名证书")
-        } footer: {
-            Text("选择用于签名的 p12 证书。")
         }
     }
 
-    // MARK: 描述文件
-
-    private var profileSection: some View {
-        Section {
-            if signing.profiles.isEmpty {
-                Text("尚未导入描述文件，请先在「签名证书」中导入 mobileprovision。")
-                    .foregroundStyle(.secondary)
-            } else {
-                ForEach(signing.profiles) { profile in
-                    selectableRow(
-                        selected: signing.selectedProfileID == profile.id,
-                        title: profile.displayName,
-                        subtitle: profile.teamID.isEmpty ? nil : "Team \(profile.teamID)"
-                    ) {
-                        signing.selectProfile(profile.id)
-                        UX.feedback()
-                    }
-                }
-            }
-        } header: {
-            Text("描述文件")
-        } footer: {
-            Text("选择与证书 Team ID 匹配的描述文件。")
-        }
-    }
-
-    // MARK: 插件注入
+    // MARK: 插件注入（折叠，默认收起）
 
     private var pluginSection: some View {
         Section {
-            if injectablePlugins.isEmpty {
-                Text("插件库暂无动态库，可跳过注入。")
-                    .foregroundStyle(.secondary)
-            } else {
-                ForEach(injectablePlugins) { plugin in
-                    pluginRow(plugin)
+            DisclosureGroup(isExpanded: $pluginExpanded) {
+                if injectablePlugins.isEmpty {
+                    Text("插件库暂无动态库，可跳过注入。")
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(injectablePlugins) { plugin in
+                        pluginRow(plugin)
+                    }
+                }
+            } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "puzzlepiece.extension.fill")
+                            .foregroundStyle(UX.tint)
+                        Text("插件注入")
+                            .font(.headline)
+                        Spacer()
+                    }
+                    Text("可选：勾选要注入到主二进制的 dylib；不需要可直接跳过。deb 包暂不支持自动解包。")
+                        .font(.footnote)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(.orange)
                 }
             }
-        } header: {
-            Text("插件注入")
-        } footer: {
-            Text("勾选要注入到主二进制的 dylib；deb 包暂不支持自动解包。")
         }
     }
 
@@ -772,6 +791,7 @@ struct SigningSignView: View {
             certificateURL: certificateURL,
             profileURL: profileURL,
             password: password,
+            sourceName: job.app.name,
             bundleIdentifier: bundleID,
             displayName: displayName,
             version: "",

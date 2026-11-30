@@ -44,6 +44,9 @@ struct PackagesView: View {
     @ObservedObject private var tfModel = TFHomeModel.shared
     @State private var installingTFItem: TFProductItem?
     #endif
+    @Environment(\.openURL) private var openURL
+    /// 本地独立 IPA 一键安装的进行中文件。
+    @State private var installingStandalone: URL?
 
     private enum SelectionItem: Hashable {
         case job(UUID)
@@ -868,20 +871,36 @@ struct PackagesView: View {
                 color: status.color,
                 platform: jobPlatform
             )
+            let jobActions: [RevealAction] = {
+                var actions: [RevealAction] = [
+                    .delete(fills: true) { swipeDeleteOriginalJob(job) },
+                    RevealAction(title: "分享", systemImage: "square.and.arrow.up", tint: .blue, role: nil) {
+                        exportFile(url, suggestedName: rowName + ".ipa", kind: .share)
+                    }
+                ]
+                if ui.detections[url]?.state != .encrypted {
+                    actions.append(RevealAction(title: "安装", systemImage: "square.and.arrow.down", tint: .green, role: nil) {
+                        installStandaloneIPA(url)
+                    })
+                }
+                return actions
+            }()
             selectableRow(.job(job.id), disabled: ui.protects(job.id), content: { row }) {
                 packageNavRow(route: .source(job.id)) { row }
                     .revealActions(
                         id: "pkg.job." + job.id.uuidString,
                         enabled: !ui.protects(job.id) && !swipingDeleteJobs.contains(job.id),
                         restored: manager.recentlyRestoredIDs.contains(job.id),
-                        [
-                            .delete(fills: true) { swipeDeleteOriginalJob(job) },
-                            RevealAction(title: "分享", systemImage: "square.and.arrow.up", tint: .blue, role: nil) {
-                                exportFile(url, suggestedName: rowName + ".ipa", kind: .share)
-                            }
-                        ]
+                        jobActions
                     )
                     .contextMenu {
+                        if ui.detections[url]?.state != .encrypted {
+                            if installingStandalone == url {
+                                ProgressView()
+                            } else {
+                                Button("安装", systemImage: "square.and.arrow.down") { installStandaloneIPA(url) }
+                            }
+                        }
                         if let active = result, active.id == service.activeRecordID, service.isRunning {
                             Button("查看解密进度", systemImage: "circle.dotted") { ui.navigate(.record(active.id)) }
                         } else if let output = result, DecryptOutcomeStyle(output) == .success, ui.currentOutput(output) != nil {
@@ -1066,6 +1085,29 @@ struct PackagesView: View {
         return result
     }
 
+    /// 本地独立 IPA 一键安装：inspect 出元信息后起本地 manifest 服务，把安装链接交给系统。
+    private func installStandaloneIPA(_ url: URL) {
+        installingStandalone = url
+        Task { @MainActor in
+            do {
+                let app = try await Task.detached(priority: .utility) {
+                    try PackageService.inspect(url, preferInfoPlistName: true)
+                }.value
+                let job = DownloadJob(app: StoreApp(
+                    id: app.id, name: app.name, bundleID: app.bundleID, version: app.version
+                ), status: .completed)
+                let link = try await store.installation.automaticInstallURL(job: job, file: url)
+                try Task.checkCancellation()
+                installingStandalone = nil
+                store.infoMessage = AppText.text("安装已发起")
+                openURL(link)
+            } catch {
+                installingStandalone = nil
+                store.errorMessage = error.localizedDescription
+            }
+        }
+    }
+
     private func standaloneRow(_ url: URL) -> some View {
         let meta = ui.localMetadata[url]
         let displayName = PackageStage.displayName(meta?.name ?? url.deletingPathExtension().lastPathComponent)
@@ -1091,20 +1133,37 @@ struct PackagesView: View {
             color: status.color
         )
 
+        let swipeActions: [RevealAction] = {
+            var actions: [RevealAction] = [
+                .delete(fills: true) { swipeDeleteStandaloneFile(url) },
+                RevealAction(title: "分享", systemImage: "square.and.arrow.up", tint: .blue, role: nil) {
+                    exportFile(url, suggestedName: displayName + ".ipa", kind: .share)
+                }
+            ]
+            if url.pathExtension.lowercased() == "ipa" {
+                actions.append(RevealAction(title: "安装", systemImage: "square.and.arrow.down", tint: .green, role: nil) {
+                    installStandaloneIPA(url)
+                })
+            }
+            return actions
+        }()
+
         return selectableRow(.standalone(url), disabled: ui.protects(url: url), content: { row }) {
             packageNavRow(route: .file(url)) { row }
                 .revealActions(
                     id: "pkg.file." + PackageOutputPolicy.canonicalPath(url),
                     enabled: !ui.protects(url: url),
                     restored: packageRemovals.recentlyRestoredPaths.contains(PackageOutputPolicy.canonicalPath(url)),
-                    [
-                        .delete(fills: true) { swipeDeleteStandaloneFile(url) },
-                        RevealAction(title: "分享", systemImage: "square.and.arrow.up", tint: .blue, role: nil) {
-                            exportFile(url, suggestedName: displayName + ".ipa", kind: .share)
-                        }
-                    ]
+                    swipeActions
                 )
                 .contextMenu {
+                    if url.pathExtension.lowercased() == "ipa" {
+                        if installingStandalone == url {
+                            ProgressView()
+                        } else {
+                            Button("安装", systemImage: "square.and.arrow.down") { installStandaloneIPA(url) }
+                        }
+                    }
                     if let output = result, DecryptOutcomeStyle(output) == .success, ui.currentOutput(output) != nil {
                         Button("查看解密结果", systemImage: "checkmark.circle") { ui.navigate(.record(output.id)) }
                         Button("重新解密", systemImage: "arrow.clockwise") { ui.requestStart(url: url) }

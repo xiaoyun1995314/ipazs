@@ -33,6 +33,8 @@ struct SigningRequest: Sendable {
     let certificateURL: URL
     let profileURL: URL
     let password: String
+    /// 原始应用名（签名前），用于给输出文件命名；可空。
+    var sourceName: String = ""
     /// 自定义主应用 bundleID；空串表示不改。
     var bundleIdentifier: String = ""
     /// 自定义显示名；空串表示不改。
@@ -136,10 +138,15 @@ enum SigningEngine {
         }
 
         let stem = request.ipaURL.deletingPathExtension().lastPathComponent
-        var outputURL = request.outputDirectory.appendingPathComponent("\(stem)-signed.ipa")
+        // 输出文件名优先用用户改的显示名，其次原始应用名，最后回退原文件名；
+        // 避免下载落盘的 UUID 乱码名直接成为签名包名。
+        let preferredName = [request.displayName, request.sourceName]
+            .map { PackageService.safeName($0) }
+            .first { !$0.isEmpty && $0 != "App" } ?? stem
+        var outputURL = request.outputDirectory.appendingPathComponent("\(preferredName)-signed.ipa")
         if fm.fileExists(atPath: outputURL.path) {
             outputURL = request.outputDirectory
-                .appendingPathComponent("\(stem)-signed-\(Int(Date().timeIntervalSince1970))-\(UUID().uuidString.prefix(8)).ipa")
+                .appendingPathComponent("\(preferredName)-signed-\(Int(Date().timeIntervalSince1970))-\(UUID().uuidString.prefix(8)).ipa")
         }
         try? fm.removeItem(at: outputURL)
         try fm.moveItem(at: outputTemp, to: outputURL)
@@ -167,32 +174,45 @@ enum SigningEngine {
         let frameworks = appURL.appendingPathComponent("Frameworks", isDirectory: true)
         try? fm.createDirectory(at: frameworks, withIntermediateDirectories: true)
 
+        // 与 zsign 内置注入对齐：单文件 dylib 放 .app 根目录，用普通 LC_LOAD_DYLIB，
+        // loadPath 为 @executable_path/<短名>；文件名改用固定短 ASCII 名，避免本地
+        // UUID 前缀 / 中文长名进入 load command。framework 仍放 Frameworks 子目录。
+        var bareIndex = 0
         for injection in injections {
-            let destinationName = injection.fileURL.lastPathComponent
-            let destination = frameworks.appendingPathComponent(destinationName)
-            try? fm.removeItem(at: destination)
-            do {
-                try fm.copyItem(at: injection.fileURL, to: destination)
-            } catch {
-                throw SigningEngineError.injectionFailed("\(destinationName) · \(error.localizedDescription)")
-            }
-
             let loadPath: String
+            let destination: URL
             if injection.isFramework {
+                let destinationName = injection.fileURL.lastPathComponent
+                destination = frameworks.appendingPathComponent(destinationName)
+                try? fm.removeItem(at: destination)
+                do {
+                    try fm.copyItem(at: injection.fileURL, to: destination)
+                } catch {
+                    throw SigningEngineError.injectionFailed("\(destinationName) · \(error.localizedDescription)")
+                }
                 let frameworkInfo = (try? Data(contentsOf: destination.appendingPathComponent("Info.plist")))
                     .flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any] }
                 let binaryName = (frameworkInfo?["CFBundleExecutable"] as? String)
                     ?? destination.deletingPathExtension().lastPathComponent
                 loadPath = "@executable_path/Frameworks/\(destinationName)/\(binaryName)"
             } else {
-                loadPath = "@executable_path/Frameworks/\(destinationName)"
+                let shortName = "inject\(bareIndex).dylib"
+                bareIndex += 1
+                destination = appURL.appendingPathComponent(shortName)
+                try? fm.removeItem(at: destination)
+                do {
+                    try fm.copyItem(at: injection.fileURL, to: destination)
+                } catch {
+                    throw SigningEngineError.injectionFailed("\(shortName) · \(error.localizedDescription)")
+                }
+                loadPath = "@executable_path/\(shortName)"
             }
 
             let injected = SigningGateway.injectDyLib(executablePath: executable.path,
                                                      loadPath: loadPath,
-                                                     weak: injection.weak)
+                                                     weak: false)
             guard injected else {
-                throw SigningEngineError.injectionFailed(destinationName)
+                throw SigningEngineError.injectionFailed(loadPath)
             }
             onUpdate(SigningProgress(phase: "注入", progress: 0.38, detail: loadPath))
         }

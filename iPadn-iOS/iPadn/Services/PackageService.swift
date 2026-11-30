@@ -2,7 +2,7 @@ import Foundation
 import ZIPFoundation
 
 enum PackageService {
-    static func inspect(_ url: URL) throws -> StoreApp {
+    static func inspect(_ url: URL, preferInfoPlistName: Bool = false) throws -> StoreApp {
         let archive = try Archive(url: url, accessMode: .read)
         guard let info = archive.first(where: { entry in
             let parts = entry.path.split(separator: "/")
@@ -13,7 +13,8 @@ enum PackageService {
         let metadata: [String: Any]
         if let entry = archive["iTunesMetadata.plist"] { metadata = (try? readPlist(entry, archive: archive)) ?? [:] }
         else { metadata = [:] }
-        let name = localizedBundleDisplayName(in: archive, appPrefix: appPrefix, basePlist: plist, metadata: metadata)
+        let name = localizedBundleDisplayName(in: archive, appPrefix: appPrefix, basePlist: plist, metadata: metadata,
+                                             preferInfoPlistName: preferInfoPlistName)
         let id = plistString(metadata["itemId"])
         let build = plistString(plist["CFBundleVersion"])
         let externalID = plistString(metadata["softwareVersionExternalIdentifier"])
@@ -25,12 +26,28 @@ enum PackageService {
                         bundleVersion: build.isEmpty ? nil : build)
     }
 
-    /// Resolves an IPA's display name in priority order:
+    /// Resolves an IPA's display name.
+    /// Default priority (store-facing):
     /// 1) `iTunesMetadata.plist["itemName"]`
     /// 2) `*.lproj/InfoPlist.strings` matching `Locale.preferredLanguages` (`CFBundleDisplayName` / `CFBundleName`)
     /// 3) root `Info.plist` (`CFBundleDisplayName` / `CFBundleName`)
+    /// When `preferInfoPlistName` is true (e.g. a signed package the user renamed), the
+    /// Info.plist/lproj name the user customized wins over the stale store purchase record.
     static func localizedBundleDisplayName(in archive: Archive, appPrefix: String,
-                                           basePlist: [String: Any], metadata: [String: Any]) -> String {
+                                           basePlist: [String: Any], metadata: [String: Any],
+                                           preferInfoPlistName: Bool = false) -> String {
+        if preferInfoPlistName {
+            if let localized = localizedInfoPlistName(in: archive, appPrefix: appPrefix) {
+                return localized
+            }
+            let infoPlistName = plistString(basePlist["CFBundleDisplayName"] ?? basePlist["CFBundleName"])
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if !infoPlistName.isEmpty { return infoPlistName }
+            let storeItemName = plistString(metadata["itemName"]).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !storeItemName.isEmpty { return storeItemName }
+            return infoPlistName
+        }
+
         let storeItemName = plistString(metadata["itemName"]).trimmingCharacters(in: .whitespacesAndNewlines)
         if !storeItemName.isEmpty { return storeItemName }
 

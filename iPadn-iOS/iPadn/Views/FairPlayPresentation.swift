@@ -169,7 +169,10 @@ final class FairPlayPresentation: ObservableObject {
     }
 
     func requestStart(url: URL, job: DownloadJob? = nil, automatic: Bool = false) {
-        guard AppContainer.shared.settings.proMode else { return }
+        guard AppContainer.shared.settings.proMode else {
+            if !automatic { message = AppText.text("解密需要先在设置中开启「专业模式」。") }
+            return
+        }
         guard FileManager.default.fileExists(atPath: url.path) else {
             if !automatic { message = AppText.text("原始 IPA 已不存在，请重新导入。") }
             return

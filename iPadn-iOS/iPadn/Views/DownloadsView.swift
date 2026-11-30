@@ -49,6 +49,8 @@ struct DownloadsView: View {
     @State private var signedFiles: [SignedFile] = []
     /// 后台读取的签名包元信息（显示名 / bundleID / 版本），键为文件 URL。
     @State private var signedApps: [URL: StoreApp] = [:]
+    /// 从签名包内抽出并落盘的图标，键为文件 URL。
+    @State private var signedIcons: [URL: URL] = [:]
     @State private var installingSigned: URL?
     @State private var signedInstallMessage: String?
     @State private var pendingDeleteSigned: URL?
@@ -654,13 +656,26 @@ struct DownloadsView: View {
         // 后台预取元信息：文件名常为 UUID，需从 Info.plist 读显示名。
         let urls = Set(built.map { $0.url })
         let cached = signedApps.filter { urls.contains($0.key) }
+        let cachedIcons = signedIcons.filter { urls.contains($0.key) }
         signedApps = cached
+        signedIcons = cachedIcons
         for url in urls where cached[url] == nil {
             Task.detached(priority: .utility) {
-                let app = try? PackageService.inspect(url)
+                let app = try? PackageService.inspect(url, preferInfoPlistName: true)
+                // 抽图标落盘：先查缓存目录，没有再从 IPA 内抽。
+                let iconFolder = LocalResources.support.appendingPathComponent("SignedIcons", isDirectory: true)
+                let key = "\(PackageService.safeName(url.deletingPathExtension().lastPathComponent))-\(Int64((try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value ?? 0)).png"
+                let iconTarget = iconFolder.appendingPathComponent(key)
+                var iconURL: URL? = FileManager.default.fileExists(atPath: iconTarget.path) ? iconTarget : nil
+                if iconURL == nil, let png = try? PackageIconService.png(from: url) {
+                    try? FileManager.default.createDirectory(at: iconFolder, withIntermediateDirectories: true)
+                    if (try? png.write(to: iconTarget, options: .atomic)) != nil {
+                        iconURL = iconTarget
+                    }
+                }
                 await MainActor.run {
-                    guard let app else { return }
-                    signedApps[url] = app
+                    if let app { signedApps[url] = app }
+                    if let iconURL { signedIcons[url] = iconURL }
                 }
             }
         }
@@ -710,7 +725,9 @@ struct DownloadsView: View {
         let app = signedApps[file.url]
         let displayName = app?.name.isEmpty == false ? app!.name : file.url.deletingPathExtension().lastPathComponent
         let subtitle = app?.version.isEmpty == false ? "版本 \(app!.version)" : file.detail
+        let icon = signedIcons[file.url]
         return HStack(alignment: .center, spacing: 12) {
+            AppIcon(url: icon, size: 44)
             VStack(alignment: .leading, spacing: 3) {
                 Text(verbatim: displayName)
                     .font(.body.weight(.medium))
