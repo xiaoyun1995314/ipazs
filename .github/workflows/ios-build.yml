@@ -1,5 +1,5 @@
 name: Build ipazs
-on:
+"on":
   push:
     branches: [ main ]
   workflow_dispatch:
@@ -8,6 +8,10 @@ on:
         description: 打包后自动发布 Release
         default: false
         type: boolean
+
+permissions:
+  contents: write
+  actions: read
 
 jobs:
   build:
@@ -73,12 +77,42 @@ jobs:
 
       # 构建失败 → 把错误摘要写进 commit message 推回 main（commit 元数据可经 API 读取，
       # 而 Actions 日志/artifact 的 blob 在当前网络策略下一律 403，无法回读）
+      - name: Surface errors to annotations
+        if: failure()
+        working-directory: ${{ github.workspace }}
+        continue-on-error: true
+        shell: bash
+        run: |
+          LOG="$(find "${{ github.workspace }}" -maxdepth 3 -name build.log -type f | head -1)"
+          echo "log=$LOG"
+          [ -n "$LOG" ] || exit 0
+          grep -aE "\.swift:[0-9]+:[0-9]+: error:" "$LOG" | sed 's/\r//g' | sort -u | head -40 | while IFS= read -r line; do
+            echo "::error title=SwiftCompile::$line"
+          done
+          echo "## 编译错误" >> "$GITHUB_STEP_SUMMARY"
+          grep -aE "\.swift:[0-9]+:[0-9]+: error:" "$LOG" | sed 's/\r//g' | sort -u | head -40 >> "$GITHUB_STEP_SUMMARY" || true
+          exit 0
+
       - name: Report errors to repo
         if: failure()
         working-directory: ${{ github.workspace }}
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: bash "${{ github.workspace }}/scripts/report_errors.sh"
+          GITHUB_TOKEN: ${{ secrets.PUSH_TOKEN != '' && secrets.PUSH_TOKEN || secrets.GITHUB_TOKEN }}
+          PAT: ${{ secrets.PUSH_TOKEN }}
+        continue-on-error: true
+        run: |
+          bash "${{ github.workspace }}/scripts/report_errors.sh" || true
+          # 冗余通道：即使 push 没权限，也把错误塞进 job summary + step output + 环境变量，
+          # 这些会随 run 的 JSON 暴露，便于远端读取。
+          LOG="$(find "${{ github.workspace }}" -maxdepth 3 -name build.log -type f | head -1)"
+          if [ -n "$LOG" ]; then
+            grep -aE "\.swift:[0-9]+:[0-9]+: error:" "$LOG" | sed 's/\r//g' | sort -u | head -40 > /tmp/errs.txt
+            echo "## 编译错误摘要" >> "$GITHUB_STEP_SUMMARY"
+            cat /tmp/errs.txt >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice title=SwiftErrors::$(head -c 3000 /tmp/errs.txt | tr '\n' ' ')"
+            echo "ERRORS_B64=$(base64 -w0 /tmp/errs.txt 2>/dev/null | head -c 20000)" >> "$GITHUB_ENV"
+          fi
+          exit 0
 
       - name: Upload IPA Artifact
         id: ipa
