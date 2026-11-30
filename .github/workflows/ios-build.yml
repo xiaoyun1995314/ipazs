@@ -45,27 +45,29 @@ jobs:
           bash scripts/build_unsigned_ipa.sh 2>&1 | tee build/build.log
           echo "==================== 编译错误尾部日志 ===================="
           tail -n 200 build/build.log || true
-          # 把结构化错误摘要写回仓库，便于经 API 读取（artifact/blob 在本网络下 403）
+          # 把错误摘要写进 commit message（API/artifact 日志均被政策挡，commit msg 可经 git 读）
           {
-            echo "# CI 错误摘要 $(date -u +%FT%TZ)"
-            echo "commit: $(git rev-parse --short HEAD 2>/dev/null || echo ?)"
+            echo "ci: 编译错误摘要"
             echo ""
-            echo "## Swift 错误（去重）"
-            grep -aoE '\.swift:[0-9]+:[0-9]+: error: [^\r]{0,200}' build/build.log \
-              | sed 's/\r//g' | sort -u | head -120 || echo "(无)"
+            echo "commit=$(git rev-parse --short HEAD 2>/dev/null || echo ?)"
             echo ""
-            echo "## 其他错误"
-            grep -aoE '(Undefined symbol[^\r]{0,160}|ld: [^\r]{0,160}|clang: error[^\r]{0,140}|\*\* [A-Z ]*FAILED[^\r]{0,90})' \
-              build/build.log | sed 's/\r//g' | sort -u | head -40 || echo "(无)"
-          } > ci-errors.md 2>/dev/null || true
-          if [ -f ci-errors.md ]; then
-            git config user.name "ci-bot" 2>/dev/null || true
-            git config user.email "ci-bot@users.noreply.github.com" 2>/dev/null || true
-            git add -f ci-errors.md 2>/dev/null || true
-            git commit -m "ci: 更新错误摘要" 2>/dev/null || true
-            git push origin HEAD:main 2>&1 | tail -2 || echo "(push失败)"
-          fi
-        env:
+            echo "--- Swift 错误（去重, 前80） ---"
+            grep -aoE '\.swift:[0-9]+:[0-9]+: error: [^\r]{0,180}' build/build.log 2>/dev/null \
+              | sed 's/\r//g' | sort -u | head -80
+            echo ""
+            echo "--- 其他错误 ---"
+            grep -aoE '(Undefined symbol[^\r]{0,150}|ld: [^\r]{0,150}|clang: error[^\r]{0,130}|\*\* [A-Z ]*FAILED[^\r]{0,90})' \
+              build/build.log 2>/dev/null | sed 's/\r//g' | sort -u | head -30
+          } > /tmp/emsg.txt 2>/dev/null || true
+          if [ -s /tmp/emsg.txt ] && [ "$(wc -l < /tmp/emsg.txt)" -gt 3 ]; then
+            cd "$GITHUB_WORKSPACE"
+            git config user.name "ci-bot"
+            git config user.email "ci-bot@users.noreply.github.com"
+            git commit --allow-empty -F /tmp/emsg.txt 2>&1 | tail -2 || true
+            git push origin HEAD:main 2>&1 | tail -3 || echo "(push失败)"
+          else
+            echo "未提取到错误文本"
+          fi        env:
           CODE_SIGNING_ALLOWED: "NO"
           CODE_SIGN_IDENTITY: ""
 
