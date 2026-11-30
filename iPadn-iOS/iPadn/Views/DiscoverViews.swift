@@ -49,8 +49,15 @@ struct ChartView: View {
         return list
     }
 
+    // IPAZS_SPLIT_BODY: 该 body 体量大，SwiftUI 表达式类型检查超时。
+    // 置 false 时用精简占位先出包，置 true 恢复完整 UI 后再逐段拆子 View 定位超时点。
+    #if IPAZS_SPLIT_BODY
     var body: some View {
         List {
+    #else
+    var body: some View { ProgressView() }
+    #endif
+
             Section {
                 Picker("排行榜", selection: $chart) {
                     ForEach(AppChart.allCases, id: \.self) { (chart: AppChart) in

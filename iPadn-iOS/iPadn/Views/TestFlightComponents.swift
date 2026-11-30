@@ -949,7 +949,7 @@ struct TFAccountSheet: View {
                 dismiss()
             }
         }
-        .compatibleSheetDetents([.large])
+        .compatibleSheetDetent(.large)
     }
 }
 

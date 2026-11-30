@@ -518,7 +518,7 @@ struct SigningSignView: View {
                     }
                     Text("签名必需：先选 p12 证书，再选 Team ID 匹配的描述文件，两者缺一不可。")
                         .font(.footnote)
-                        .fontWeight(.semibold)
+                        .compatibleSemibold()
                         .foregroundStyle(.orange)
                 }
             }
@@ -549,7 +549,7 @@ struct SigningSignView: View {
                     }
                     Text("可选：勾选要注入到主二进制的 dylib；不需要可直接跳过。deb 包暂不支持自动解包。")
                         .font(.footnote)
-                        .fontWeight(.semibold)
+                        .compatibleSemibold()
                         .foregroundStyle(.orange)
                 }
             }

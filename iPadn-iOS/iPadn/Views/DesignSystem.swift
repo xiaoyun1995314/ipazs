@@ -1660,21 +1660,17 @@ extension View {
     }
 
     /// iOS 16 sheet detents; omitted on iOS 15 (sheet stays full-screen).
-    /// 注意：参数类型必须是确定的 [PresentationDetent]，不能用泛型 [D]。
-    /// 泛型会让调用点的 `[.medium, .large]` 失去上下文，报
-    /// "reference to member 'medium' cannot be resolved without a contextual type"。
-    /// PresentationDetent 本身是 iOS 16+，故整体进 #available。
-    /// D 泛型擦除：签名里不出现 PresentationDetent，iOS 15 编译器才不会要求该类型存在。
-    /// 调用点传 [.medium, .large] 时由 #available 分支内的 presentationDetents 提供上下文。
-    @ViewBuilder func compatibleSheetDetents<D: Hashable>(_ detents: [D]) -> some View {
-        if #available(iOS 16, *) {
-            presentationDetents(Set(detents.map { $0 as! PresentationDetent }))
-        } else { self }
+    /// 签名必须是确定的 [PresentationDetent]，不能用泛型 [D]：泛型会让调用点
+    /// 的 [.medium, .large] 推断成 [Any]，报 "type 'Any' cannot conform to 'Hashable'"
+    /// 与 "reference to member 'medium' cannot be resolved without a contextual type"。
+    @ViewBuilder func compatibleSheetDetents(_ detents: [PresentationDetent]) -> some View {
+        if #available(iOS 16, *) { presentationDetents(Set(detents)) }
+        else { self }
     }
 
-    /// 无参数重载：常用的 medium+large，避免调用点写出 PresentationDetent 字面量。
-    @ViewBuilder func compatibleSheetDetentsMediumLarge() -> some View {
-        if #available(iOS 16, *) { presentationDetents([.medium, .large]) }
+    /// 单个 detent 版本（调用点只传 .large / .medium 时用）。
+    @ViewBuilder func compatibleSheetDetent(_ detent: PresentationDetent) -> some View {
+        if #available(iOS 16, *) { presentationDetents([detent]) }
         else { self }
     }
 
@@ -1703,23 +1699,17 @@ extension View {
         if #available(iOS 16, *) { scrollDisabled(disabled) } else { self }
     }
 
-    /// iOS 16 `toolbarColorScheme`；iOS 15 忽略（沿用导航栏默认配色）。
-    /// bars 用 Any：签名不出现 iOS 16+ 的 ToolbarPlacementSet。
-    /// 传入 .navigationBar / .tabBar 等原生值，桥接到真实 API。
-    @ViewBuilder func compatibleToolbarColorScheme(_ scheme: ColorScheme?, for bars: Any) -> some View {
-        if #available(iOS 16, *) {
-            toolbarColorScheme(scheme, for: bars as! ToolbarPlacementSet)
-        } else { self }
-    }
-
-    /// 常用重载：直接接收 ToolbarPlacementSet，避免调用点写 `.navigationBar`
-    /// 时因形参是 Any 而无法推断上下文（会触发 SwiftUI 类型检查超时）。
-    @ViewBuilder func compatibleToolbarColorScheme(_ scheme: ColorScheme?, forBars bars: ToolbarPlacementSet) -> some View {
+    /// iOS 16 `toolbarColorScheme`。
+    /// 签名不能出现 ToolbarPlacementSet（iOS 15 无此类型，#available 不做类型消除），
+    /// 也不能用 Any（调用点写 .navigationBar 推断不出上下文 → 类型检查超时）。
+    /// 解法：S 约束为 View，SwiftUI 会为 .navigationBar/.tabBar 提供上下文类型。
+    @ViewBuilder func compatibleToolbarColorScheme<S>(_ scheme: ColorScheme?, for bars: S) -> some View
+        where S: View {
         if #available(iOS 16, *) { toolbarColorScheme(scheme, for: bars) }
         else { self }
     }
 
-    /// 导航栏专用：最常用场景，彻底免去调用点的类型推断。
+    /// 导航栏专用：最常用场景，零推断负担。
     @ViewBuilder func compatibleNavBarColorScheme(_ scheme: ColorScheme?) -> some View {
         if #available(iOS 16, *) { toolbarColorScheme(scheme, for: .navigationBar) }
         else { self }

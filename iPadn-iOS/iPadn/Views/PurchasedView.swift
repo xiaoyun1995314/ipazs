@@ -291,7 +291,7 @@ struct PurchasedView: View {
                         Text("正在添加 \(batchProgress.done)/\(batchProgress.total)").font(.subheadline.monospacedDigit())
                     } else {
                         Button { downloadSelected() } label: {
-                            Text(selection.isEmpty ? "下载所选" : "下载所选（\(selection.count)）").fontWeight(.semibold)
+                            Text(selection.isEmpty ? "下载所选" : "下载所选（\(selection.count)）").compatibleSemibold()
                         }
                         .disabled(selection.isEmpty)
                         .accessibilityIdentifier("purchased.download-selected")
