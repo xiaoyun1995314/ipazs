@@ -194,7 +194,7 @@ struct TestFlightDetailView: View {
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .compatibleNavBarBackground()
-        .compatibleToolbarColorScheme(heroCollapsed ? nil : .dark, for: .navigationBar)
+        .compatibleNavBarColorScheme(heroCollapsed ? nil : .dark)
         .toolbar {
             ToolbarItem(placement: .principal) {
                 Text(verbatim: displayName)
@@ -211,7 +211,7 @@ struct TestFlightDetailView: View {
                         }
                         .accessibilityLabel(Text("分享测试链接"))
                     }
-                    }
+                }
         }
         .task(id: app.id) {
             await model.ensureDetailLoaded(for: app)

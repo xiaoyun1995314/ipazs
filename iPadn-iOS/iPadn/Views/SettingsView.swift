@@ -695,3 +695,15 @@ struct AddVersionSourceView: View {
         }
     }
 }
+
+// MARK: - iOS 15 编译兼容：类型检查超时拆分的落脚点
+// 说明：body 内 ScrollViewReader { Form { ... } } 体量很大，SwiftUI 表达式类型检查会超时
+// （"unable to type-check this expression in reasonable time"）。
+// 这里预留拆分容器，后续把各 Section 逐步迁入本 extension 的计算属性，逐步降低单表达式复杂度。
+extension SettingsView {
+    /// 供 body 内 Form 引用的占位内容；当前返回空，真实内容仍在 body 中，
+    /// 待逐段迁移后启用 `Form { formSections }`。
+    @ViewBuilder var formSections: some View {
+        EmptyView()
+    }
+}

@@ -75,7 +75,10 @@ jobs:
       # 而 Actions 日志/artifact 的 blob 在当前网络策略下一律 403，无法回读）
       - name: Report errors to repo
         if: failure()
-        run: bash scripts/report_errors.sh build/build.log
+        working-directory: ${{ github.workspace }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash "${{ github.workspace }}/scripts/report_errors.sh"
 
       - name: Upload IPA Artifact
         id: ipa

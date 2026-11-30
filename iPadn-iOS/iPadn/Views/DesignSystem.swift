@@ -1712,6 +1712,19 @@ extension View {
         } else { self }
     }
 
+    /// 常用重载：直接接收 ToolbarPlacementSet，避免调用点写 `.navigationBar`
+    /// 时因形参是 Any 而无法推断上下文（会触发 SwiftUI 类型检查超时）。
+    @ViewBuilder func compatibleToolbarColorScheme(_ scheme: ColorScheme?, forBars bars: ToolbarPlacementSet) -> some View {
+        if #available(iOS 16, *) { toolbarColorScheme(scheme, for: bars) }
+        else { self }
+    }
+
+    /// 导航栏专用：最常用场景，彻底免去调用点的类型推断。
+    @ViewBuilder func compatibleNavBarColorScheme(_ scheme: ColorScheme?) -> some View {
+        if #available(iOS 16, *) { toolbarColorScheme(scheme, for: .navigationBar) }
+        else { self }
+    }
+
     /// iOS 16 `navigationDestination(for:)` 路由注册；iOS 15 无此 API，跳过。
     @ViewBuilder func compatibleRouteDestination<R: Hashable, D: View>(
         for type: R.Type,
