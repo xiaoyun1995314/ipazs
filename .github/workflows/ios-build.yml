@@ -9,6 +9,11 @@ on:
         default: false
         type: boolean
 
+# 并发控制：新推送自动取消旧构建，避免一堆任务排队抢 runner
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: macos-15
@@ -21,10 +26,11 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Select Xcode
+      - name: Select Xcode & print version
         run: |
           sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
           xcodebuild -version
+          echo "Xcode 路径校验完成"
 
       - name: Setup Go
         uses: actions/setup-go@v5
@@ -37,6 +43,7 @@ jobs:
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
           source "$HOME/.cargo/env"
           rustup target add aarch64-apple-ios
+          rustc --version
 
       - name: Build unsigned IPA
         run: |
