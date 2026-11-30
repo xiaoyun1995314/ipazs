@@ -1,7 +1,7 @@
 name: Build ipazs
 on:
   push:
-    branches: [ main ]
+    branches: [ main, bfd50d4 ]
   workflow_dispatch:
     inputs:
       publish_release:
