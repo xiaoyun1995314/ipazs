@@ -236,7 +236,7 @@ struct DownloadsView: View {
                         .foregroundStyle(.secondary)
                     Spacer()
                     Button("删除所选", systemImage: "trash", role: .destructive) { askDelete(selection) }
-                        .fontWeight(.semibold)
+                        .compatibleSemibold()
                         .disabled(selection.isEmpty)
                         .accessibilityIdentifier("downloads.delete-selected")
                 }

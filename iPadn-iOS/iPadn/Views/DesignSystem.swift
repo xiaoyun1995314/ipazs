@@ -1647,6 +1647,12 @@ extension View {
         } else { self }
     }
 
+    /// 字重包装：`Font.weight(_:)` 是 iOS 16+，iOS 15 回退到 .headline（本身带半粗观感）。
+    @ViewBuilder func compatibleSemibold() -> some View {
+        if #available(iOS 16, *) { fontWeight(.semibold) }
+        else { font(.headline) }
+    }
+
     /// iOS 16 `contentTransition`; omitted on iOS 15 (no transition).
     @ViewBuilder func compatibleContentTransition() -> some View {
         if #available(iOS 16, *) { contentTransition(.opacity) }
@@ -1658,8 +1664,17 @@ extension View {
     /// 泛型会让调用点的 `[.medium, .large]` 失去上下文，报
     /// "reference to member 'medium' cannot be resolved without a contextual type"。
     /// PresentationDetent 本身是 iOS 16+，故整体进 #available。
-    @ViewBuilder func compatibleSheetDetents(_ detents: [PresentationDetent]) -> some View {
-        if #available(iOS 16, *) { presentationDetents(Set(detents)) }
+    /// D 泛型擦除：签名里不出现 PresentationDetent，iOS 15 编译器才不会要求该类型存在。
+    /// 调用点传 [.medium, .large] 时由 #available 分支内的 presentationDetents 提供上下文。
+    @ViewBuilder func compatibleSheetDetents<D: Hashable>(_ detents: [D]) -> some View {
+        if #available(iOS 16, *) {
+            presentationDetents(Set(detents.map { $0 as! PresentationDetent }))
+        } else { self }
+    }
+
+    /// 无参数重载：常用的 medium+large，避免调用点写出 PresentationDetent 字面量。
+    @ViewBuilder func compatibleSheetDetentsMediumLarge() -> some View {
+        if #available(iOS 16, *) { presentationDetents([.medium, .large]) }
         else { self }
     }
 
@@ -1689,9 +1704,12 @@ extension View {
     }
 
     /// iOS 16 `toolbarColorScheme`；iOS 15 忽略（沿用导航栏默认配色）。
-    @ViewBuilder func compatibleToolbarColorScheme(_ scheme: ColorScheme?, for bars: ToolbarPlacementSet) -> some View {
-        if #available(iOS 16, *) { toolbarColorScheme(scheme, for: bars) }
-        else { self }
+    /// bars 用 Any：签名不出现 iOS 16+ 的 ToolbarPlacementSet。
+    /// 传入 .navigationBar / .tabBar 等原生值，桥接到真实 API。
+    @ViewBuilder func compatibleToolbarColorScheme(_ scheme: ColorScheme?, for bars: Any) -> some View {
+        if #available(iOS 16, *) {
+            toolbarColorScheme(scheme, for: bars as! ToolbarPlacementSet)
+        } else { self }
     }
 
     /// iOS 16 `navigationDestination(for:)` 路由注册；iOS 15 无此 API，跳过。
