@@ -44,7 +44,27 @@ jobs:
           mkdir -p build
           bash scripts/build_unsigned_ipa.sh 2>&1 | tee build/build.log
           echo "==================== 编译错误尾部日志 ===================="
-          tail -n 200 build/build.log
+          tail -n 200 build/build.log || true
+          # 把结构化错误摘要写回仓库，便于经 API 读取（artifact/blob 在本网络下 403）
+          {
+            echo "# CI 错误摘要 $(date -u +%FT%TZ)"
+            echo "commit: $(git rev-parse --short HEAD 2>/dev/null || echo ?)"
+            echo ""
+            echo "## Swift 错误（去重）"
+            grep -aoE '\.swift:[0-9]+:[0-9]+: error: [^\r]{0,200}' build/build.log \
+              | sed 's/\r//g' | sort -u | head -120 || echo "(无)"
+            echo ""
+            echo "## 其他错误"
+            grep -aoE '(Undefined symbol[^\r]{0,160}|ld: [^\r]{0,160}|clang: error[^\r]{0,140}|\*\* [A-Z ]*FAILED[^\r]{0,90})' \
+              build/build.log | sed 's/\r//g' | sort -u | head -40 || echo "(无)"
+          } > ci-errors.md 2>/dev/null || true
+          if [ -f ci-errors.md ]; then
+            git config user.name "ci-bot" 2>/dev/null || true
+            git config user.email "ci-bot@users.noreply.github.com" 2>/dev/null || true
+            git add -f ci-errors.md 2>/dev/null || true
+            git commit -m "ci: 更新错误摘要" 2>/dev/null || true
+            git push origin HEAD:main 2>&1 | tail -2 || echo "(push失败)"
+          fi
         env:
           CODE_SIGNING_ALLOWED: "NO"
           CODE_SIGN_IDENTITY: ""
