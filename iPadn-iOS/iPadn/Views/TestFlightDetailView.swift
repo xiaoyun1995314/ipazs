@@ -197,12 +197,7 @@ struct TestFlightDetailView: View {
         .compatibleNavBarColorScheme(heroCollapsed ? nil : .dark)
         .toolbar {
             ToolbarItem(placement: .principal) {
-                Text(verbatim: displayName)
-                    .font(.headline)
-                    .lineLimit(1)
-                    .opacity(heroCollapsed ? 1 : 0)
-                    .animation(.easeInOut(duration: 0.18), value: heroCollapsed)
-                    .accessibilityHidden(!heroCollapsed)
+                navTitleView
             }
                 ToolbarItem(placement: .compatibleTopBarTrailing) {
                     if let inviteLinkURL {
@@ -254,6 +249,17 @@ struct TestFlightDetailView: View {
         } message: {
             Text(verbatim: decryptError ?? "")
         }
+    }
+
+    /// 拆出导航栏标题视图：原内联在 toolbar 的链式 modifier 参与 body 整体类型推断，
+    /// 会导致表达式类型检查超时。拆成独立属性后单独推断，降低 body 复杂度。
+    private var navTitleView: some View {
+        Text(verbatim: displayName)
+            .font(.headline)
+            .lineLimit(1)
+            .opacity(heroCollapsed ? 1 : 0)
+            .animation(.easeInOut(duration: 0.18), value: heroCollapsed)
+            .accessibilityHidden(!heroCollapsed)
     }
 
     // MARK: - Hero Header
