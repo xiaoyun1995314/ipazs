@@ -189,7 +189,10 @@ struct TestFlightDetailView: View {
             .background(TFHeroChromeConfigurator(heroCollapsed: heroCollapsed))
             #endif
         }
-        .background(Color(.systemGroupedBackground).ignoresSafeArea())
+        .background {
+            Image("qjbj").resizable().scaledToFill().ignoresSafeArea()
+                .allowsHitTesting(false).accessibilityHidden(true)
+        }
         .ignoresSafeArea(edges: .top)
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
@@ -349,7 +352,7 @@ struct TestFlightDetailView: View {
             .padding(.horizontal, 18)
             .padding(.vertical, 14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
     private var heroBackground: some View {
@@ -529,7 +532,7 @@ struct TestFlightDetailView: View {
         }
         .padding(.vertical, 14)
         .padding(.horizontal, 8)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
     // MARK: - Expandable Text Card
@@ -564,7 +567,7 @@ struct TestFlightDetailView: View {
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
     }
 
@@ -668,7 +671,7 @@ struct TestFlightDetailView: View {
                 }
                 .buttonStyle(.plain)
             }
-            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
     }
 
@@ -771,7 +774,7 @@ struct TestFlightDetailView: View {
                     }
                 }
             }
-            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
     }
 
