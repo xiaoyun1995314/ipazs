@@ -415,8 +415,11 @@ struct RootView: View {
                         onVectorFallback: { vectorTabBarUnavailable = true }
                     )
                 }
+                .background(Color.clear)
             }
         }
+        // Keep the split/tab host transparent so the window wallpaper remains visible.
+        .background(Color.clear)
         .preferredColorScheme(store.settings.appearance == "system" ? nil : store.settings.appearance == "dark" ? .dark : .light)
         .compatibleSelectionFeedback(trigger: tabs.id)
         .onAppear {
