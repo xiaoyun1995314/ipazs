@@ -1304,6 +1304,7 @@ struct VerificationCodeField: View {
 struct ToolPageStyle: ViewModifier {
     func body(content: Content) -> some View {
         content.listStyle(.insetGrouped).scrollContentBackground(.hidden)
+            .listRowBackground(Color.clear)
             // Attach the wallpaper to each actual List surface as well as the app window.
             // This avoids opaque NavigationStack / TabView hosting surfaces masking the
             // window-level image on iPhone, including empty-list states.
