@@ -596,9 +596,21 @@ struct RootView: View {
                 NavigationStack { page(id) }
             }
         }
-        // The wallpaper is rendered once at the app-window level. Keep each
-        // tab's NavigationStack transparent instead of scaling a second copy.
-        .background(Color.clear)
+        // Keep one wallpaper per full-screen tab host. GeometryReader gives
+        // the image the same viewport as the navigation stack, avoiding the
+        // independently cropped copies previously attached to individual Lists.
+        .background {
+            GeometryReader { proxy in
+                Image("qjbj")
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: proxy.size.width, height: proxy.size.height)
+                    .clipped()
+            }
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
     }
     @ViewBuilder private func tabLabel(_ item: Destination) -> some View {
         Label(item.title, systemImage: item.symbol)
