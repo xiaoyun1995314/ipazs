@@ -133,6 +133,10 @@ struct iPadnApp: App {
                     .resizable()
                     .scaledToFill()
                     .ignoresSafeArea()
+                    // The backdrop is decorative only: it must never intercept
+                    // taps or enter the accessibility tree above app content.
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
 
                 appContent
             }
