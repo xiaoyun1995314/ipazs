@@ -50,6 +50,12 @@ enum AppContainer {
 final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        // Keep UIKit-backed SwiftUI List/Form canvases transparent so the single
+        // app-wide qjbj wallpaper remains visible on every tab and pushed page.
+        UITableView.appearance().backgroundColor = .clear
+        UITableViewCell.appearance().backgroundColor = .clear
+        UICollectionView.appearance().backgroundColor = .clear
+
         if !LocalResources.isPreview { UpdateCheckScheduler.register() }
         #if DEBUG
         if FairPlayLab.handleLaunchIfRequested() { return true }
