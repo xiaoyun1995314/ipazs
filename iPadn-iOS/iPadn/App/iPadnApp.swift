@@ -117,7 +117,7 @@ struct iPadnApp: App {
                     // changing the opaque card surfaces that protect readability.
                     .overlay {
                         Image("qjbj").resizable().scaledToFill().ignoresSafeArea()
-                            .opacity(0.08).blendMode(.softLight)
+                            .opacity(0.22).blendMode(.softLight)
                             .allowsHitTesting(false).accessibilityHidden(true)
                     }
             }
