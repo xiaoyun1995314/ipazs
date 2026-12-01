@@ -111,15 +111,6 @@ struct iPadnApp: App {
                 Image("qjbj").resizable().scaledToFill().ignoresSafeArea()
                     .allowsHitTesting(false).accessibilityHidden(true)
                 appContent
-                    // Some legacy screens intentionally keep a system grouped
-                    // page fill. A very light, non-interactive image wash above
-                    // the page lets the global artwork remain visible without
-                    // changing the opaque card surfaces that protect readability.
-                    .overlay {
-                        Image("qjbj").resizable().scaledToFill().ignoresSafeArea()
-                            .opacity(0.22).blendMode(.softLight)
-                            .allowsHitTesting(false).accessibilityHidden(true)
-                    }
             }
                 .modifier(FairPlayAccessibilityProbe())
                 .environmentObject(store)
