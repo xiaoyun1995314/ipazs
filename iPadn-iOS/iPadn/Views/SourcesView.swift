@@ -18,15 +18,6 @@ struct SourcesView: View {
 
     var body: some View {
         ZStack {
-            Image("qjbj")
-                .resizable()
-                .scaledToFill()
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .clipped()
-                .ignoresSafeArea()
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-
             ScrollView {
                 VStack(spacing: 18) {
                     headerCard
@@ -69,7 +60,6 @@ struct SourcesView: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("发现软件").font(.title2.weight(.bold))
                     Text("搜索所有已同步的软件源，也可以进入单个源浏览。")
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
