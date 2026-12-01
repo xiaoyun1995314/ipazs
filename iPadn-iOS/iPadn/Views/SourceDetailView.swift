@@ -32,28 +32,33 @@ struct SourceDetailView: View {
     private var busy: Bool { sources.syncing.contains(sourceID) }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                statCard
-                if let msg = extra?.message, !msg.isEmpty {
-                    announcementCard(msg)
+        ZStack {
+            Image("qjbj")
+                .resizable()
+                .scaledToFill()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipped()
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+
+            ScrollView {
+                VStack(spacing: 16) {
+                    statCard
+                    if let msg = extra?.message, !msg.isEmpty {
+                        announcementCard(msg)
+                    }
+                    if let banners = extra?.banners, !banners.isEmpty {
+                        bannerSection(banners)
+                    }
+                    appsSection
                 }
-                if let banners = extra?.banners, !banners.isEmpty {
-                    bannerSection(banners)
-                }
-                appsSection
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
+            .scrollContentBackground(.hidden)
+            .background(Color.clear)
         }
-        .background {
-                Image("qjbj")
-                    .resizable()
-                    .scaledToFill()
-                    .ignoresSafeArea()
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
         .navigationTitle(source.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
