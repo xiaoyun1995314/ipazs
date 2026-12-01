@@ -46,7 +46,14 @@ struct SourceDetailView: View {
             .padding(.horizontal, 16)
             .padding(.top, 8)
         }
-        .background(Color.clear)
+        .background {
+                Image("qjbj")
+                    .resizable()
+                    .scaledToFill()
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
         .navigationTitle(source.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -114,7 +121,7 @@ struct SourceDetailView: View {
                 .frame(maxWidth: .infinity, alignment: .center)
         }
         .padding(16)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     // MARK: - 静态 banner
@@ -215,7 +222,7 @@ private struct BannerRow: View {
             }
             .contentShape(Rectangle())
             .padding(12)
-            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(.plain)
     }
@@ -255,7 +262,7 @@ private struct SourceDetailAppRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     @ViewBuilder private var actionButton: some View {
