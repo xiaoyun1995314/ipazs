@@ -1304,7 +1304,8 @@ struct VerificationCodeField: View {
 struct ToolPageStyle: ViewModifier {
     func body(content: Content) -> some View {
         content.listStyle(.insetGrouped).scrollContentBackground(.hidden)
-            .background(Color(.systemGroupedBackground)).scrollDismissesKeyboard(.interactively)
+            // The app-wide qjbj image is hosted behind RootView; page-level fills must stay transparent.
+            .background(Color.clear).scrollDismissesKeyboard(.interactively)
             .compatibleListSectionSpacing(20)
             .compatibleVerticalContentMargin(.bottom, 20)
     }
