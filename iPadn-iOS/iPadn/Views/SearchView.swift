@@ -211,7 +211,7 @@ struct SearchView: View {
         }
         .foregroundStyle(.primary)
         .padding(.horizontal, 12).frame(minHeight: 32)
-        .background(Color(.secondarySystemGroupedBackground), in: Capsule())
+        .background(.ultraThinMaterial, in: Capsule())
         .overlay(Capsule().stroke(Color(.separator), lineWidth: 0.5))
     }
     private var regionPicker: some View {
@@ -238,7 +238,7 @@ struct SearchView: View {
             }
             .foregroundStyle(.primary)
             .padding(.horizontal, 12).frame(minHeight: 32)
-            .background(Color(.secondarySystemGroupedBackground), in: Capsule())
+            .background(.ultraThinMaterial, in: Capsule())
             .overlay(Capsule().stroke(Color(.separator), lineWidth: 0.5))
         }
         .buttonStyle(.plain)
