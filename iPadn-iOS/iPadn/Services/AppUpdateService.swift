@@ -217,12 +217,12 @@ enum AppUpdateService {
 
     /// A CDN object mirrors the GitHub release path. Keep the signed/original
     /// GitHub URL as fallback; never rewrite query-bearing provider URLs.
-    static func downloadCandidates(for original: URL) -> [URL] {
+    static func downloadCandidates(for original: URL, cdnBase: URL? = releaseCDNBaseURL) -> [URL] {
         guard original.scheme?.lowercased() == "https",
               original.host?.lowercased() == "github.com",
               original.user == nil, original.password == nil,
               original.query == nil, original.fragment == nil,
-              let base = releaseCDNBaseURL else { return [original] }
+              let base = cdnBase else { return [original] }
         let path = original.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         guard path.hasPrefix("\(repository)/releases/download/"), !path.contains(".."),
               let mirror = URL(string: path, relativeTo: base)?.absoluteURL,
