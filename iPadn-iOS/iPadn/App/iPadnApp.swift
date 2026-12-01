@@ -114,8 +114,19 @@ struct iPadnApp: App {
     var body: some Scene {
         WindowGroup {
             ZStack {
-                Image("qjbj").resizable().scaledToFill().ignoresSafeArea()
-                    .allowsHitTesting(false).accessibilityHidden(true)
+                // Size the wallpaper to the complete window, including safe areas.
+                // This is the only wallpaper layer in the app; individual tabs and
+                // navigation stacks remain transparent above it.
+                GeometryReader { proxy in
+                    Image("qjbj")
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: proxy.size.width, height: proxy.size.height)
+                        .clipped()
+                }
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
                 appContent
             }
                 .modifier(FairPlayAccessibilityProbe())
