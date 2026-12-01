@@ -30,6 +30,7 @@ struct SourcesView: View {
             .scrollContentBackground(.hidden)
             .background(Color.clear)
         }
+        .background(Color.clear)
         .navigationTitle("发现软件")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
