@@ -376,7 +376,7 @@ struct RootView: View {
                     }
                     .id(activeTab)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Color(.systemGroupedBackground).opacity(0.76))
+                    .background(Color.clear)
                 }
             } else {
                 TabView(selection: tabSelectionBinding) {
