@@ -357,7 +357,12 @@ struct RootView: View {
                             }
                         }
 
-                    }.navigationTitle("iPadn").navigationSplitViewColumnWidth(min: 220, ideal: 250, max: 300)
+                    }
+                    .listStyle(.sidebar)
+                    .scrollContentBackground(.hidden)
+                    .listRowBackground(Color.clear)
+                    .background(Color.clear)
+                    .navigationTitle("iPadn").navigationSplitViewColumnWidth(min: 220, ideal: 250, max: 300)
                 } detail: {
                     // Mount only the active section's NavigationStack inside NavigationSplitView's
                     // detail column. Stacking sibling NavigationStacks in a ZStack causes SwiftUI
@@ -596,21 +601,11 @@ struct RootView: View {
                 NavigationStack { page(id) }
             }
         }
-        // Keep one wallpaper per full-screen tab host. GeometryReader gives
-        // the image the same viewport as the navigation stack, avoiding the
-        // independently cropped copies previously attached to individual Lists.
-        .background {
-            GeometryReader { proxy in
-                Image("qjbj")
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: proxy.size.width, height: proxy.size.height)
-                    .clipped()
-            }
-            .ignoresSafeArea()
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-        }
+        // The wallpaper is rendered exactly once behind the entire app window.
+        // Keeping NavigationStack transparent avoids a second, viewport-sized
+        // copy that looks like a framed/cropped wallpaper on individual tabs.
+        .background(Color.clear)
+        .toolbarBackground(.hidden, for: .navigationBar)
     }
     @ViewBuilder private func tabLabel(_ item: Destination) -> some View {
         Label(item.title, systemImage: item.symbol)
