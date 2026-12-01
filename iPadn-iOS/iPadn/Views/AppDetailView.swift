@@ -1305,7 +1305,7 @@ struct CardSection<Content: View, Header: View>: View {
             if plain { content } else {
                 _VariadicView.Tree(CardRows()) { content }
                     .labeledContentStyle(CardLabeledContentStyle())
-                    .background(Color(.secondarySystemGroupedBackground),
+                    .background(.ultraThinMaterial,
                                 in: RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
                     .padding(.horizontal, Self.pageMargin)
             }
@@ -1482,7 +1482,10 @@ private struct ScreenshotViewer: View {
             .padding(.trailing, 16).padding(.top, 8)
             .accessibilityLabel("关闭")
         }
-        .background(Color(.systemBackground).ignoresSafeArea())
+        .background {
+            Image("qjbj").resizable().scaledToFill().ignoresSafeArea()
+                .allowsHitTesting(false).accessibilityHidden(true)
+        }
         .task(id: screenshots.map(\.url)) {
             for shot in screenshots where images[shot.url] == nil {
                 if let image = await ScreenshotCache.image(shot.url) { images[shot.url] = image }
