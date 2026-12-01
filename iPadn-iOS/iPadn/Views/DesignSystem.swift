@@ -1284,7 +1284,7 @@ struct VerificationCodeField: View {
                     Text(index < characters.count ? String(characters[index]) : "")
                         .font(.title.monospacedDigit().weight(.semibold))
                         .frame(width: 44, height: 56)
-                        .background(Color(.secondarySystemGroupedBackground),
+                        .background(.ultraThinMaterial,
                                     in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
                             .stroke(current ? UX.tint : Color(.separator), lineWidth: current ? 2 : 0.5))
@@ -1653,7 +1653,7 @@ struct MenuChip: UIViewRepresentable {
                 Text(verbatim: title).font(.subheadline).foregroundStyle(.primary).lineLimit(1)
             }
             .padding(.horizontal, 14).frame(minHeight: 38)
-            .background(Color(.secondarySystemGroupedBackground), in: Capsule())
+            .background(.ultraThinMaterial, in: Capsule())
             .opacity(pressed ? 0.72 : 1)
             .scaleEffect(pressed && !reduceMotion ? 0.94 : 1)
             .animation(reduceMotion ? nil : .compatibleSnappy(duration: 0.14), value: pressed)
