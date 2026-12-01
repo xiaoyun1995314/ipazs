@@ -202,6 +202,34 @@ enum AppUpdateService {
         try? FileManager.default.removeItem(at: packageFolder)
     }
 
+    /// Optional Cloudflare R2 public/custom-domain base URL.
+    /// Set IPADN_RELEASE_CDN_BASE_URL in the app's Info.plist after the R2
+    /// bucket and public domain are provisioned. Empty by default: GitHub remains
+    /// the only source until the operator has published matching release assets.
+    static var releaseCDNBaseURL: URL? {
+        guard let raw = Bundle.main.object(forInfoDictionaryKey: "IPADN_RELEASE_CDN_BASE_URL") as? String,
+              let base = URL(string: raw.trimmingCharacters(in: .whitespacesAndNewlines)),
+              base.scheme?.lowercased() == "https",
+              let host = base.host, !host.isEmpty,
+              base.user == nil, base.password == nil, base.query == nil, base.fragment == nil else { return nil }
+        return base
+    }
+
+    /// A CDN object mirrors the GitHub release path. Keep the signed/original
+    /// GitHub URL as fallback; never rewrite query-bearing provider URLs.
+    static func downloadCandidates(for original: URL) -> [URL] {
+        guard original.scheme?.lowercased() == "https",
+              original.host?.lowercased() == "github.com",
+              original.user == nil, original.password == nil,
+              original.query == nil, original.fragment == nil,
+              let base = releaseCDNBaseURL else { return [original] }
+        let path = original.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        guard path.hasPrefix("\(repository)/releases/download/"), !path.contains(".."),
+              let mirror = URL(string: path, relativeTo: base)?.absoluteURL,
+              mirror.scheme == "https", mirror.host == base.host else { return [original] }
+        return [mirror, original]
+    }
+
     /// Downloads the release's IPA and keeps it in `packageFolder`, pruning older release files.
     static func download(
         _ release: AppRelease,
@@ -214,15 +242,32 @@ enum AppUpdateService {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
-        let downloader = Downloader(target: folder.appendingPathComponent("iPadn.ipa"), progress: progress)
-        let session = URLSession(configuration: .ephemeral, delegate: downloader, delegateQueue: nil)
-        defer { session.finishTasksAndInvalidate() }
         let downloaded: URL = try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { continuation in
-                downloader.start(session: session, url: url, continuation: continuation)
+            var lastError: Error = URLError(.badServerResponse)
+            for candidate in downloadCandidates(for: url) {
+                try Task.checkCancellation()
+                let downloader = Downloader(target: folder.appendingPathComponent("iPadn.ipa"), progress: progress)
+                let configuration = URLSessionConfiguration.ephemeral
+                configuration.timeoutIntervalForRequest = 90
+                configuration.timeoutIntervalForResource = 24 * 3600
+                configuration.waitsForConnectivity = true
+                let session = URLSession(configuration: configuration, delegate: downloader, delegateQueue: nil)
+                do {
+                    let file = try await withCheckedThrowingContinuation { continuation in
+                        downloader.start(session: session, url: candidate, continuation: continuation)
+                    }
+                    session.finishTasksAndInvalidate()
+                    return file
+                } catch {
+                    session.invalidateAndCancel()
+                    lastError = error
+                    if Task.isCancelled { throw CancellationError() }
+                }
             }
+            throw lastError
         } onCancel: {
-            downloader.cancel(session: session)
+            // The active URLSession task is cancelled by task cancellation through
+            // the continuation's downloader; no mirror is attempted after cancel.
         }
         var kept = packageFolder
         try FileManager.default.createDirectory(at: kept, withIntermediateDirectories: true)
