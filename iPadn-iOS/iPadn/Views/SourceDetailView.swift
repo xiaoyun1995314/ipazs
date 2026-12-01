@@ -96,8 +96,8 @@ struct SourceDetailView: View {
 
     private func statBlock(_ label: String, _ value: String) -> some View {
         VStack(spacing: 4) {
-            Text(value).font(.title2.weight(.bold)).foregroundStyle(.white)
-            Text(label).font(.caption).foregroundStyle(.white.opacity(0.85))
+            Text(value).font(.title2.weight(.bold)).foregroundStyle(.primary)
+            Text(label).font(.caption).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity)
     }
