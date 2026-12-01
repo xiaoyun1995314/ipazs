@@ -27,7 +27,7 @@ struct SourcesView: View {
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
             }
-            .background(Color(.systemGroupedBackground))
+            .background(Color.clear)
             .navigationTitle("发现软件")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
