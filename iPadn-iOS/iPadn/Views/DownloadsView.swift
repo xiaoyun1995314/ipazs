@@ -984,6 +984,9 @@ struct DownloadsView: View {
                     }
                 }
             }
+            // Let the app-wide qjbj artwork show through instead of List's opaque system canvas.
+            .scrollContentBackground(.hidden)
+            .background(Color.clear)
     }
 
     #if canImport(TestFlightKit)
