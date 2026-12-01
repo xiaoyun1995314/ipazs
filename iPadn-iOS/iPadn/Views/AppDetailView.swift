@@ -653,7 +653,7 @@ struct AppDetailView: View {
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         }
         .background(
-            Color(.secondarySystemGroupedBackground),
+            .ultraThinMaterial,
             in: CompatibleCardShape(top: first ? cornerRadius : 0, bottom: last ? cornerRadius : 0)
         )
         .padding(.horizontal, CardSection<EmptyView, EmptyView>.pageMargin)
