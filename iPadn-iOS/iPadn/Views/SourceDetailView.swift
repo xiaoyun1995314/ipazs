@@ -91,11 +91,7 @@ struct SourceDetailView: View {
             statBlock("同步", source.lastSynced.map { relative($0) } ?? (busy ? "同步中…" : "未同步"))
         }
         .padding(18)
-        .background(
-            LinearGradient(colors: [Color.blue.opacity(0.85), Color.purple.opacity(0.85)],
-                           startPoint: .leading, endPoint: .trailing),
-            in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-        )
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private func statBlock(_ label: String, _ value: String) -> some View {
