@@ -830,7 +830,7 @@ private struct RootNoticeOverlay: View {
                 // keeping rapid toast transitions locked at 120Hz.
                 .background {
                     RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .fill(Color(.secondarySystemGroupedBackground).opacity(0.97))
+                        .fill(.ultraThinMaterial)
                         .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
                 }
                 .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
@@ -1465,7 +1465,7 @@ private struct SheetNoticeOverlay: View {
                     .padding(.horizontal, 18).padding(.vertical, 11).frame(minHeight: 44)
                 }
                 .buttonStyle(.plain)
-                .background(Color(.secondarySystemGroupedBackground).opacity(0.97),
+                .background(.ultraThinMaterial,
                             in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
                     .strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.5))
