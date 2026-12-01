@@ -596,16 +596,9 @@ struct RootView: View {
                 NavigationStack { page(id) }
             }
         }
-        // Mount the wallpaper behind every tab's NavigationStack, including
-        // scroll-based pages such as Discover that do not use ToolPageStyle.
-        .background {
-            Image("qjbj")
-                .resizable()
-                .scaledToFill()
-                .ignoresSafeArea()
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        }
+        // The wallpaper is rendered once at the app-window level. Keep each
+        // tab's NavigationStack transparent instead of scaling a second copy.
+        .background(Color.clear)
     }
     @ViewBuilder private func tabLabel(_ item: Destination) -> some View {
         Label(item.title, systemImage: item.symbol)
