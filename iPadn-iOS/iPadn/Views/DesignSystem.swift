@@ -714,7 +714,11 @@ struct EmptyState: View {
             if let actionTitle, let action {
                 Button(actionTitle, action: action).buttonStyle(CapsuleButtonStyle()).padding(.top, 8)
             }
-        }.padding(.vertical, 28).frame(maxWidth: .infinity).padding(.horizontal, 12)
+        }
+        .padding(.vertical, 28)
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 12)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 }
 
