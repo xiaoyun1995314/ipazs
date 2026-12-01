@@ -17,7 +17,16 @@ struct SourcesView: View {
     @State private var sourcesExpanded = false
 
     var body: some View {
-        NavigationStack {
+        ZStack {
+            Image("qjbj")
+                .resizable()
+                .scaledToFill()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipped()
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+
             ScrollView {
                 VStack(spacing: 18) {
                     headerCard
@@ -27,15 +36,10 @@ struct SourcesView: View {
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
             }
-            .background {
-                Image("qjbj")
-                    .resizable()
-                    .scaledToFill()
-                    .ignoresSafeArea()
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
-            .navigationTitle("发现软件")
+            .scrollContentBackground(.hidden)
+            .background(Color.clear)
+        }
+        .navigationTitle("发现软件")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showingAdd = true } label: {
@@ -57,7 +61,6 @@ struct SourcesView: View {
                     Task { await sources.syncAll() }
                 }
             }
-        }
     }
 
     // MARK: - 顶部统计卡片
