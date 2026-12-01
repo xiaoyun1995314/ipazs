@@ -313,16 +313,20 @@ final class DownloadManager: NSObject, ObservableObject {
         let config = URLSessionConfiguration.background(withIdentifier: Self.sessionID)
         config.isDiscretionary = false
         config.sessionSendsLaunchEvents = true
-        config.httpMaximumConnectionsPerHost = 3
-        config.timeoutIntervalForRequest = 60
+        // Allow more simultaneous transfers to the same CDN host. This improves
+        // aggregate throughput for queued jobs without splitting signed IPA URLs.
+        config.httpMaximumConnectionsPerHost = 6
+        config.timeoutIntervalForRequest = 90
         config.timeoutIntervalForResource = 24 * 3600
+        config.waitsForConnectivity = true
         return URLSession(configuration: config, delegate: self, delegateQueue: nil)
     }()
     private lazy var foregroundSession: URLSession = {
         let config = URLSessionConfiguration.default
-        config.httpMaximumConnectionsPerHost = 3
-        config.timeoutIntervalForRequest = 60
+        config.httpMaximumConnectionsPerHost = 6
+        config.timeoutIntervalForRequest = 90
         config.timeoutIntervalForResource = 24 * 3600
+        config.waitsForConnectivity = true
         return URLSession(configuration: config, delegate: self, delegateQueue: nil)
     }()
 
@@ -829,6 +833,10 @@ final class DownloadManager: NSObject, ObservableObject {
             }
             var request = URLRequest(url: url)
             request.setValue(HTTPClient.userAgent, forHTTPHeaderField: "User-Agent")
+            // Prefer responsive foreground/background transfer scheduling. URLSession
+            // still follows the source's redirects (important for expiring cloud links).
+            request.networkServiceType = .responsiveData
+            request.timeoutInterval = 90
             // Also holds while iPadn is suspended and cannot watch the network.
             request.allowsCellularAccess = !wifiOnly || cellularAllowed
             task = active.downloadTask(with: request)
