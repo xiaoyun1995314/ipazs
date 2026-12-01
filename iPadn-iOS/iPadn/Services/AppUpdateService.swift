@@ -242,33 +242,34 @@ enum AppUpdateService {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
-        let downloaded: URL = try await withTaskCancellationHandler {
-            var lastError: Error = URLError(.badServerResponse)
-            for candidate in downloadCandidates(for: url) {
-                try Task.checkCancellation()
-                let downloader = Downloader(target: folder.appendingPathComponent("iPadn.ipa"), progress: progress)
-                let configuration = URLSessionConfiguration.ephemeral
-                configuration.timeoutIntervalForRequest = 90
-                configuration.timeoutIntervalForResource = 24 * 3600
-                configuration.waitsForConnectivity = true
-                let session = URLSession(configuration: configuration, delegate: downloader, delegateQueue: nil)
-                do {
-                    let file = try await withCheckedThrowingContinuation { continuation in
+        var downloaded: URL?
+        var lastError: Error = URLError(.badServerResponse)
+        for candidate in downloadCandidates(for: url) {
+            try Task.checkCancellation()
+            let downloader = Downloader(target: folder.appendingPathComponent("iPadn.ipa"), progress: progress)
+            let configuration = URLSessionConfiguration.ephemeral
+            configuration.timeoutIntervalForRequest = 90
+            configuration.timeoutIntervalForResource = 24 * 3600
+            configuration.waitsForConnectivity = true
+            let session = URLSession(configuration: configuration, delegate: downloader, delegateQueue: nil)
+            do {
+                let file = try await withTaskCancellationHandler {
+                    try await withCheckedThrowingContinuation { continuation in
                         downloader.start(session: session, url: candidate, continuation: continuation)
                     }
-                    session.finishTasksAndInvalidate()
-                    return file
-                } catch {
-                    session.invalidateAndCancel()
-                    lastError = error
-                    if Task.isCancelled { throw CancellationError() }
+                } onCancel: {
+                    downloader.cancel(session: session)
                 }
+                session.finishTasksAndInvalidate()
+                downloaded = file
+                break
+            } catch {
+                session.invalidateAndCancel()
+                lastError = error
+                if Task.isCancelled { throw CancellationError() }
             }
-            throw lastError
-        } onCancel: {
-            // The active URLSession task is cancelled by task cancellation through
-            // the continuation's downloader; no mirror is attempted after cancel.
         }
+        guard let downloaded else { throw lastError }
         var kept = packageFolder
         try FileManager.default.createDirectory(at: kept, withIntermediateDirectories: true)
         // Remove stale packages from earlier versions while keeping sibling variant of current release.
