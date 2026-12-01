@@ -570,29 +570,41 @@ struct RootView: View {
         }
     }
     @ViewBuilder private func pageStack(_ id: TabID) -> some View {
-        switch id {
-        case .packages:
-            NavigationStack(path: $packages.path) {
-                PackagesView().navigationDestination(for: PackageRoute.self) { route in
-                    Group {
-                        switch route {
-                        case .source(let id): PackageSourceDetailView(jobID: id)
-                        case .record(let id): DecryptDetailView(recordID: id)
-                        case .file(let url): PackageSourceDetailView(file: url)
-                        case .unlinked(let url): UnlinkedPackageView(url: url)
-                        case .history: DecryptHistoryView()
-                        case .options: DecryptOptionsView()
-                        case .help: DecryptHelpView()
-                        case .log(let id): DecryptLogView(recordID: id)
+        Group {
+            switch id {
+            case .packages:
+                NavigationStack(path: $packages.path) {
+                    PackagesView().navigationDestination(for: PackageRoute.self) { route in
+                        Group {
+                            switch route {
+                            case .source(let id): PackageSourceDetailView(jobID: id)
+                            case .record(let id): DecryptDetailView(recordID: id)
+                            case .file(let url): PackageSourceDetailView(file: url)
+                            case .unlinked(let url): UnlinkedPackageView(url: url)
+                            case .history: DecryptHistoryView()
+                            case .options: DecryptOptionsView()
+                            case .help: DecryptHelpView()
+                            case .log(let id): DecryptLogView(recordID: id)
+                            }
                         }
+                        .onAppear { packages.notePresented(route) }
                     }
-                    .onAppear { packages.notePresented(route) }
                 }
+            case .accounts:
+                AccountsTabStack(nav: store.accountNav)
+            default:
+                NavigationStack { page(id) }
             }
-        case .accounts:
-            AccountsTabStack(nav: store.accountNav)
-        default:
-            NavigationStack { page(id) }
+        }
+        // Mount the wallpaper behind every tab's NavigationStack, including
+        // scroll-based pages such as Discover that do not use ToolPageStyle.
+        .background {
+            Image("qjbj")
+                .resizable()
+                .scaledToFill()
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
         }
     }
     @ViewBuilder private func tabLabel(_ item: Destination) -> some View {
