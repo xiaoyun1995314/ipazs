@@ -130,6 +130,26 @@ struct SourceAnnouncement: Decodable, Hashable {
     let textColor: String?
     let backgroundColor: String?
     let speed: String?
+    /// 北京时间（UTC+8），格式 yyyy-MM-dd'T'HH:mm。
+    let startAt: String?
+    let endAt: String?
+
+    func isVisible(at date: Date = Date()) -> Bool {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 8 * 60 * 60)
+        formatter.dateFormat = "yyyy-MM-dd'T'HH:mm"
+
+        if let startAt, !startAt.isEmpty,
+           let startDate = formatter.date(from: startAt), date < startDate {
+            return false
+        }
+        if let endAt, !endAt.isEmpty,
+           let endDate = formatter.date(from: endAt), date >= endDate {
+            return false
+        }
+        return true
+    }
 }
 
 struct SourceBannerEntry: Decodable, Hashable {
