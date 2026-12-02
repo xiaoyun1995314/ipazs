@@ -414,10 +414,13 @@ struct RootView: View {
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            if let announcement, announcement.on == true,
-               let text = announcement.text?.trimmingCharacters(in: .whitespacesAndNewlines),
-               !text.isEmpty {
-                AnnouncementMarquee(announcement: announcement, text: text)
+            TimelineView(.periodic(from: Date(), by: 30)) { timeline in
+                if let announcement, announcement.on == true,
+                   announcement.isVisible(at: timeline.date),
+                   let text = announcement.text?.trimmingCharacters(in: .whitespacesAndNewlines),
+                   !text.isEmpty {
+                    AnnouncementMarquee(announcement: announcement, text: text)
+                }
             }
         }
         .preferredColorScheme(store.settings.appearance == "system" ? nil : store.settings.appearance == "dark" ? .dark : .light)
