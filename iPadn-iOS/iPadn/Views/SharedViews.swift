@@ -297,6 +297,7 @@ struct RootView: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var vectorTabBarUnavailable = false
+    @State private var announcement: SourceAnnouncement?
     private struct Destination {
         let id: TabID
         let title: LocalizedStringKey
@@ -412,6 +413,13 @@ struct RootView: View {
                 }
             }
         }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if let announcement, announcement.on == true,
+               let text = announcement.text?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !text.isEmpty {
+                AnnouncementMarquee(announcement: announcement, text: text)
+            }
+        }
         .preferredColorScheme(store.settings.appearance == "system" ? nil : store.settings.appearance == "dark" ? .dark : .light)
         .compatibleSelectionFeedback(trigger: tabs.id)
         .onAppear {
@@ -426,6 +434,12 @@ struct RootView: View {
             guard loaded, !seededCompletedPackages else { return }
             completedPackageIDs = Set(downloads.jobs.filter { $0.status == .completed }.map(\.id))
             seededCompletedPackages = true
+        }
+        .task {
+            await refreshAnnouncement()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
+            Task { await refreshAnnouncement() }
         }
         .task {
             #if DEBUG
@@ -569,6 +583,14 @@ struct RootView: View {
             if reduceMotion { transaction.animation = nil; transaction.disablesAnimations = true }
         }
     }
+    @MainActor private func refreshAnnouncement() async {
+        do {
+            announcement = try await SourceCatalog.fetchAnnouncement(urlString: store.settings.builtinSourceURL)
+        } catch {
+            // Keep the last successful announcement if a foreground refresh fails.
+        }
+    }
+
     @ViewBuilder private func pageStack(_ id: TabID) -> some View {
         switch id {
         case .packages:
@@ -608,6 +630,77 @@ struct RootView: View {
         case .accounts: AccountsView()
         }
     }
+}
+
+private struct AnnouncementMarquee: View {
+    let announcement: SourceAnnouncement
+    let text: String
+    @State private var offset: CGFloat = 0
+    @State private var textWidth: CGFloat = 0
+
+    private var duration: Double {
+        switch announcement.speed?.lowercased() {
+        case "slow": return 20
+        case "fast": return 7
+        default: return 12
+        }
+    }
+
+    private var foreground: Color { Self.color(announcement.textColor, fallback: .primary) }
+    private var backgroundColor: Color { Self.color(announcement.backgroundColor, fallback: Color(.secondarySystemGroupedBackground)) }
+
+    var body: some View {
+        GeometryReader { geometry in
+            Text(text)
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(foreground)
+                .lineLimit(1)
+                .fixedSize()
+                .background {
+                    GeometryReader { textGeometry in
+                        Color.clear.preference(key: AnnouncementTextWidthKey.self, value: textGeometry.size.width)
+                    }
+                }
+                .offset(x: offset)
+                .onPreferenceChange(AnnouncementTextWidthKey.self) { width in
+                    guard width > 0, abs(width - textWidth) > 1 else { return }
+                    textWidth = width
+                    offset = geometry.size.width
+                    withAnimation(.linear(duration: duration).repeatForever(autoreverses: false)) {
+                        offset = -width
+                    }
+                }
+                .frame(height: 38, alignment: .leading)
+                .clipped()
+        }
+        .frame(height: 38)
+        .padding(.horizontal, 14)
+        .background(backgroundColor)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(Color.primary.opacity(0.06)).frame(height: 0.5)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(text)
+        .id(text + (announcement.speed ?? "normal"))
+    }
+
+    private static func color(_ value: String?, fallback: Color) -> Color {
+        guard var hex = value?.trimmingCharacters(in: .whitespacesAndNewlines), !hex.isEmpty else { return fallback }
+        if hex.hasPrefix("#") { hex.removeFirst() }
+        guard hex.count == 6, let number = UInt64(hex, radix: 16) else { return fallback }
+        return Color(
+            .sRGB,
+            red: Double((number >> 16) & 0xFF) / 255,
+            green: Double((number >> 8) & 0xFF) / 255,
+            blue: Double(number & 0xFF) / 255,
+            opacity: 1
+        )
+    }
+}
+
+private struct AnnouncementTextWidthKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
 }
 
 private struct AccountsTabStack: View {
