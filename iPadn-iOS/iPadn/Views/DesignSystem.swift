@@ -386,6 +386,7 @@ struct AppStoreActionButton: View {
     var accessibilityValueText: String? = nil
     let action: () -> Void
 
+    @AppStorage("ipazs.liquidGlass.enabled") private var liquidGlassEnabled = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.revealSuppressesPress) private var suppressesPress
@@ -437,7 +438,14 @@ struct AppStoreActionButton: View {
         ZStack {
             ZStack {
                 Capsule()
-                    .fill(activeFilled ? AnyShapeStyle(UX.tint) : AnyShapeStyle(Color(.tertiarySystemFill)))
+                    .fill(liquidGlassEnabled ? AnyShapeStyle(.ultraThinMaterial) :
+                          (activeFilled ? AnyShapeStyle(UX.tint) : AnyShapeStyle(Color(.tertiarySystemFill))))
+                    .overlay {
+                        if liquidGlassEnabled {
+                            Capsule().fill(activeFilled ? UX.tint.opacity(0.34) : Color.white.opacity(0.035))
+                            Capsule().strokeBorder(Color.white.opacity(0.38), lineWidth: 0.8)
+                        }
+                    }
                     .opacity(showPill ? 1 : 0)
                     .animation(
                         reduceMotion
