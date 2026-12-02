@@ -928,6 +928,16 @@ private struct RevealDeleteModifier: ViewModifier {
                     driver.close(immediately: true)
                 }
             }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
+                // A system interruption can end the touch sequence without a
+                // reliable recognizer .ended callback. Never leave a revealed
+                // row or its outside-tap interceptor behind when the app loses
+                // focus (Control Center, notification shade, app switcher, etc.).
+                if RevealCoordinator.shared.active == id || driver.dragging || abs(driver.offset) > 1 {
+                    RevealCoordinator.shared.clear(id, immediately: true)
+                    driver.close(immediately: true)
+                }
+            }
             .onDisappear {
                 RevealCoordinator.shared.clear(id, immediately: true)
                 driver.close(immediately: true)
