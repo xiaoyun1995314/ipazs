@@ -414,12 +414,17 @@ struct RootView: View {
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            TimelineView(.periodic(from: Date(), by: 30)) { timeline in
-                if let announcement, announcement.on == true,
-                   announcement.isVisible(at: timeline.date),
-                   let text = announcement.text?.trimmingCharacters(in: .whitespacesAndNewlines),
-                   !text.isEmpty {
-                    AnnouncementMarquee(announcement: announcement, text: text)
+            // Keep the announcement below the system status area / Dynamic Island.
+            // The safe-area inset reserves real layout space, so navigation controls
+            // and page actions move down instead of being covered by a floating banner.
+            if tabs.id == .search || tabs.id == .packages {
+                TimelineView(.periodic(from: Date(), by: 30)) { timeline in
+                    if let announcement, announcement.on == true,
+                       announcement.isVisible(at: timeline.date),
+                       let text = announcement.text?.trimmingCharacters(in: .whitespacesAndNewlines),
+                       !text.isEmpty {
+                        AnnouncementMarquee(announcement: announcement, text: text)
+                    }
                 }
             }
         }
