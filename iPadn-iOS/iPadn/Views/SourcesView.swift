@@ -18,6 +18,19 @@ struct SourcesView: View {
 
     var body: some View {
         ZStack {
+            // Keep the discovery page's own wallpaper layer, as in the
+            // known-good build. The app-wide wallpaper remains behind all
+            // other pages; this local layer prevents the discovery container
+            // from masking it on iPad.
+            Image("qjbj")
+                .resizable()
+                .scaledToFill()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipped()
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+
             ScrollView {
                 VStack(spacing: 18) {
                     headerCard
@@ -30,7 +43,6 @@ struct SourcesView: View {
             .scrollContentBackground(.hidden)
             .background(Color.clear)
         }
-        .background(Color.clear)
         .navigationTitle("发现软件")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
