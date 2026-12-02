@@ -415,9 +415,7 @@ struct RootView: View {
         }
         .safeAreaInset(edge: .top, spacing: 0) {
             TimelineView(.periodic(from: Date(), by: 30)) { timeline in
-                let announcementTab = tabs.id == .search || tabs.id == .downloads || tabs.id == .packages
-                if announcementTab,
-                   let announcement, announcement.on == true,
+                if let announcement, announcement.on == true,
                    announcement.isVisible(at: timeline.date),
                    let text = announcement.text?.trimmingCharacters(in: .whitespacesAndNewlines),
                    !text.isEmpty {
@@ -642,7 +640,6 @@ private struct AnnouncementMarquee: View {
     let text: String
     @State private var offset: CGFloat = 0
     @State private var textWidth: CGFloat = 0
-    @State private var rainbowPhase: Double = 0
 
     private var duration: Double {
         switch announcement.speed?.lowercased() {
@@ -652,15 +649,14 @@ private struct AnnouncementMarquee: View {
         }
     }
 
-    private var isRainbow: Bool { announcement.textColor?.lowercased() == "rainbow" }
     private var foreground: Color { Self.color(announcement.textColor, fallback: .primary) }
+    private var backgroundColor: Color { Self.color(announcement.backgroundColor, fallback: Color(.secondarySystemGroupedBackground)) }
 
     var body: some View {
         GeometryReader { geometry in
             Text(text)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(isRainbow ? Color.white : foreground)
-                .hueRotation(.degrees(isRainbow ? rainbowPhase : 0))
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(foreground)
                 .lineLimit(1)
                 .fixedSize()
                 .background {
@@ -669,38 +665,30 @@ private struct AnnouncementMarquee: View {
                     }
                 }
                 .offset(x: offset)
-                .frame(height: 32, alignment: .leading)
-                .clipped()
                 .onPreferenceChange(AnnouncementTextWidthKey.self) { width in
                     guard width > 0, abs(width - textWidth) > 1 else { return }
                     textWidth = width
-                    if width > geometry.size.width {
-                        offset = geometry.size.width
-                        withAnimation(.linear(duration: duration).repeatForever(autoreverses: false)) {
-                            offset = -width
-                        }
-                    } else {
-                        offset = 0
+                    offset = geometry.size.width
+                    withAnimation(.linear(duration: duration).repeatForever(autoreverses: false)) {
+                        offset = -width
                     }
                 }
+                .frame(height: 38, alignment: .leading)
+                .clipped()
         }
-        .frame(height: 32)
-        .clipped()
-        .background(Color.clear)
+        .frame(height: 38)
+        .padding(.horizontal, 14)
+        .background(backgroundColor)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(Color.primary.opacity(0.06)).frame(height: 0.5)
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(text)
-        .onAppear {
-            guard isRainbow else { return }
-            withAnimation(.linear(duration: 5).repeatForever(autoreverses: false)) {
-                rainbowPhase = 360
-            }
-        }
-        .id(text + (announcement.speed ?? "normal") + (announcement.textColor ?? ""))
+        .id(text + (announcement.speed ?? "normal"))
     }
 
     private static func color(_ value: String?, fallback: Color) -> Color {
-        guard var hex = value?.trimmingCharacters(in: .whitespacesAndNewlines), !hex.isEmpty,
-              hex.lowercased() != "rainbow", hex.lowercased() != "transparent" else { return fallback }
+        guard var hex = value?.trimmingCharacters(in: .whitespacesAndNewlines), !hex.isEmpty else { return fallback }
         if hex.hasPrefix("#") { hex.removeFirst() }
         guard hex.count == 6, let number = UInt64(hex, radix: 16) else { return fallback }
         return Color(
