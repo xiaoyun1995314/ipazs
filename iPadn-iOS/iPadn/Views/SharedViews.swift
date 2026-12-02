@@ -299,15 +299,6 @@ struct RootView: View {
     @State private var vectorTabBarUnavailable = false
     @State private var announcement: SourceAnnouncement?
 
-    /// Read the actual window inset so the banner clears the status bar and Dynamic Island.
-    private var announcementTopSafeArea: CGFloat {
-        UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .flatMap { $0.windows }
-            .first(where: { $0.isKeyWindow })?
-            .safeAreaInsets.top ?? 0
-    }
-
     private struct Destination {
         let id: TabID
         let title: LocalizedStringKey
@@ -424,19 +415,16 @@ struct RootView: View {
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            // Explicitly reserve the device's top safe-area height before the banner.
-            // This keeps it below the status bar / Dynamic Island even when a page's
-            // navigation container extends its content into that region.
+            // safeAreaInset already positions this content below the status bar / Dynamic Island.
+            // Do not add the safe-area height a second time: doing so pushes the banner into
+            // the navigation bar and can cover the page title and trailing toolbar buttons.
             if tabs.id == .search || tabs.id == .packages {
-                VStack(spacing: 0) {
-                    Color.clear.frame(height: announcementTopSafeArea)
-                    TimelineView(.periodic(from: Date(), by: 30)) { timeline in
-                        if let announcement, announcement.on == true,
-                           announcement.isVisible(at: timeline.date),
-                           let text = announcement.text?.trimmingCharacters(in: .whitespacesAndNewlines),
-                           !text.isEmpty {
-                            AnnouncementMarquee(announcement: announcement, text: text)
-                        }
+                TimelineView(.periodic(from: Date(), by: 30)) { timeline in
+                    if let announcement, announcement.on == true,
+                       announcement.isVisible(at: timeline.date),
+                       let text = announcement.text?.trimmingCharacters(in: .whitespacesAndNewlines),
+                       !text.isEmpty {
+                        AnnouncementMarquee(announcement: announcement, text: text)
                     }
                 }
                 .frame(maxWidth: .infinity)
