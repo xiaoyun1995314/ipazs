@@ -118,8 +118,18 @@ struct SourceRoot: Decodable {
     let banner: [SourceBannerEntry]?
     /// 分类列表。
     let categories: [SourceCategoryEntry]?
+    /// 主页顶部公告跑马灯配置。
+    let announcement: SourceAnnouncement?
     /// 弹窗（本次默认不弹）。
     let popup: SourcePopupEntry?
+}
+
+struct SourceAnnouncement: Decodable, Hashable {
+    let on: Bool?
+    let text: String?
+    let textColor: String?
+    let backgroundColor: String?
+    let speed: String?
 }
 
 struct SourceBannerEntry: Decodable, Hashable {
@@ -211,6 +221,23 @@ struct SourceSyncResult {
 }
 
 enum SourceCatalog {
+
+    /// 独立读取主页公告；不依赖内置软件源开关或应用列表同步。
+    static func fetchAnnouncement(urlString: String) async throws -> SourceAnnouncement? {
+        let trimmed = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: trimmed),
+              let scheme = url.scheme, ["http", "https"].contains(scheme),
+              let host = url.host, !host.isEmpty else {
+            throw SourceCatalogError.invalidURL
+        }
+        let client = HTTPClient()
+        let (data, response) = try await client.request(url, method: "GET", timeoutInterval: 15)
+        guard response.statusCode == 200 else {
+            throw SourceCatalogError.decode("HTTP \\(response.statusCode)")
+        }
+        let root = try JSONDecoder().decode(SourceRoot.self, from: data)
+        return root.announcement
+    }
 
     /// 拉取并解析一个源 URL。
     static func fetch(urlString: String) async throws -> SourceSyncResult {
