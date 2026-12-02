@@ -77,6 +77,7 @@ struct SearchView: View {
                 suggestions
             }
         }
+        .scrollContentBackground(.hidden)
         .animation(UX.motion(reduceMotion), value: store.searchHistory.map(\.id))
         .animation(UX.motion(reduceMotion), value: store.favorites.map(\.id))
         .toolPage()

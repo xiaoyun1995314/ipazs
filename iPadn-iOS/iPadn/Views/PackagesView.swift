@@ -410,6 +410,7 @@ struct PackagesView: View {
                 if products { productSections } else { originalSections }
             }
         }
+        .scrollContentBackground(.hidden)
     }
 
     @ViewBuilder private var categoryPicker: some View {

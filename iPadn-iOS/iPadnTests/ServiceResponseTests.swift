@@ -153,6 +153,29 @@ final class ServiceResponseTests: XCTestCase {
         XCTAssertTrue(report.contains("source=feed; http=503"))
         XCTAssertFalse(report.contains(secret))
     }
+
+    func testFreeMirrorsAreOfferedOnlyForOfficialReleaseAssetsWithSHA256() throws {
+        let original = try XCTUnwrap(URL(string: "https://github.com/xiaoyun1995314/ipazs/releases/download/v1.7.4/iPadn-1.7.4-unsigned.ipa"))
+        let digest = String(repeating: "a", count: 64)
+        let candidates = AppUpdateService.downloadCandidates(for: original, expectedSHA256: digest)
+        XCTAssertEqual(candidates.count, 3)
+        XCTAssertTrue(candidates.contains(original))
+        XCTAssertTrue(candidates.contains { $0.host == "ghfast.top" })
+        XCTAssertTrue(candidates.contains { $0.host == "ghproxy.net" })
+        XCTAssertTrue(candidates.allSatisfy { $0.scheme == "https" })
+    }
+
+    func testFreeMirrorsAreNotUsedWithoutTrustedDigestOrForOtherURLs() throws {
+        let digest = String(repeating: "a", count: 64)
+        let signed = try XCTUnwrap(URL(string: "https://github.com/xiaoyun1995314/ipazs/releases/download/v1.7.4/file.ipa?token=secret"))
+        let other = try XCTUnwrap(URL(string: "https://example.org/file.ipa"))
+        let original = try XCTUnwrap(URL(string: "https://github.com/xiaoyun1995314/ipazs/releases/download/v1.7.4/file.ipa"))
+        XCTAssertEqual(AppUpdateService.downloadCandidates(for: signed, expectedSHA256: digest), [signed])
+        XCTAssertEqual(AppUpdateService.downloadCandidates(for: other, expectedSHA256: digest), [other])
+        XCTAssertEqual(AppUpdateService.downloadCandidates(for: original), [original])
+        XCTAssertEqual(AppUpdateService.downloadCandidates(for: original, expectedSHA256: "not-a-digest"), [original])
+    }
+
 }
 
 private final class UpdateResponseProtocol: URLProtocol, @unchecked Sendable {

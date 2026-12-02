@@ -142,6 +142,7 @@ private struct AccountsListContent: View {
                 }
             }
         }
+        .scrollContentBackground(.hidden)
         .animation(UX.motion(reduceMotion), value: apple.accounts.map(\.id))
         .toolPage().rootTabBar("账号", headerScrolledAway: headerAway)
         .sheet(isPresented: $showingSigningCertificates) {

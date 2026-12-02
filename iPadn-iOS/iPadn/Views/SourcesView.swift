@@ -17,22 +17,10 @@ struct SourcesView: View {
     @State private var sourcesExpanded = false
 
     var body: some View {
-        ZStack {
-            // Keep the discovery page's own wallpaper layer, as in the
-            // known-good build. The app-wide wallpaper remains behind all
-            // other pages; this local layer prevents the discovery container
-            // from masking it on iPad.
-            Image("qjbj")
-                .resizable()
-                .scaledToFill()
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .clipped()
-                .ignoresSafeArea()
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-
+        GeometryReader { geometry in
             ScrollView {
                 VStack(spacing: 18) {
+                    Color.clear.frame(height: (geometry.size.height + geometry.safeAreaInsets.top + geometry.safeAreaInsets.bottom) / 3)
                     headerCard
                     sourcesSection
                     appsSection
@@ -43,28 +31,20 @@ struct SourcesView: View {
             .scrollContentBackground(.hidden)
             .background(Color.clear)
         }
-        .navigationTitle("发现软件")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { showingAdd = true } label: {
-                        Image(systemName: "plus")
-                    }
-                }
+        .background(Color.clear)
+        .navigationTitle("")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { showingAdd = true } label: { Image(systemName: "plus") }
             }
-            .sheet(isPresented: $showingAdd) {
-                addSourceSheet
-            }
-            .sheet(item: $browsing) { link in
-                WebBrowserView(url: link.url)
-            }
-            .sheet(isPresented: $showingBuiltinSettings) {
-                BuiltinSourceSettingsView()
-            }
-            .onAppear {
-                if !sources.sources.isEmpty {
-                    Task { await sources.syncAll() }
-                }
-            }
+        }
+        .sheet(isPresented: $showingAdd) { addSourceSheet }
+        .sheet(item: $browsing) { link in WebBrowserView(url: link.url) }
+        .sheet(isPresented: $showingBuiltinSettings) { BuiltinSourceSettingsView() }
+        .onAppear {
+            if !sources.sources.isEmpty { Task { await sources.syncAll() } }
+        }
     }
 
     // MARK: - 顶部统计卡片
@@ -192,10 +172,12 @@ struct SourcesView: View {
             }
             let list = sources.filteredApps
             if list.isEmpty {
-                Text(sources.searchText.isEmpty ? "正在同步应用…" : "没有匹配的应用")
-                    .font(.subheadline).foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 24)
+                if !sources.searchText.isEmpty {
+                    Text("没有匹配的应用")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 24)
+                }
             } else {
                 ForEach(list) { app in
                     SourceAppRow(app: app) { openLink(app) }
