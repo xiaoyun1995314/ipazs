@@ -414,22 +414,6 @@ struct RootView: View {
                 }
             }
         }
-        .safeAreaInset(edge: .top, spacing: 0) {
-            // safeAreaInset already positions this content below the status bar / Dynamic Island.
-            // Do not add the safe-area height a second time: doing so pushes the banner into
-            // the navigation bar and can cover the page title and trailing toolbar buttons.
-            if tabs.id == .search || tabs.id == .packages {
-                TimelineView(.periodic(from: Date(), by: 30)) { timeline in
-                    if let announcement, announcement.on == true,
-                       announcement.isVisible(at: timeline.date),
-                       let text = announcement.text?.trimmingCharacters(in: .whitespacesAndNewlines),
-                       !text.isEmpty {
-                        AnnouncementMarquee(announcement: announcement, text: text)
-                    }
-                }
-                .frame(maxWidth: .infinity)
-            }
-        }
         .preferredColorScheme(store.settings.appearance == "system" ? nil : store.settings.appearance == "dark" ? .dark : .light)
         .compatibleSelectionFeedback(trigger: tabs.id)
         .onAppear {
@@ -642,82 +626,13 @@ struct RootView: View {
     }
 }
 
-private struct AnnouncementMarquee: View {
-    let announcement: SourceAnnouncement
-    let text: String
-    @State private var offset: CGFloat = 0
-    @State private var textWidth: CGFloat = 0
-
-    private var duration: Double {
-        switch announcement.speed?.lowercased() {
-        case "slow": return 20
-        case "fast": return 7
-        default: return 12
-        }
-    }
-
-    private var foreground: Color { Self.color(announcement.textColor, fallback: .primary) }
-    private var backgroundColor: Color { Self.color(announcement.backgroundColor, fallback: Color(.secondarySystemGroupedBackground)) }
-
-    var body: some View {
-        GeometryReader { geometry in
-            Text(text)
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(foreground)
-                .lineLimit(1)
-                .fixedSize()
-                .background {
-                    GeometryReader { textGeometry in
-                        Color.clear.preference(key: AnnouncementTextWidthKey.self, value: textGeometry.size.width)
-                    }
-                }
-                .offset(x: offset)
-                .onPreferenceChange(AnnouncementTextWidthKey.self) { width in
-                    guard width > 0, abs(width - textWidth) > 1 else { return }
-                    textWidth = width
-                    offset = geometry.size.width
-                    withAnimation(.linear(duration: duration).repeatForever(autoreverses: false)) {
-                        offset = -width
-                    }
-                }
-                .frame(height: 44, alignment: .center)
-                .clipped()
-        }
-        .frame(height: 44)
-        .padding(.horizontal, 14)
-        .background(backgroundColor)
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(Color.primary.opacity(0.06)).frame(height: 0.5)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(text)
-        .id(text + (announcement.speed ?? "normal"))
-    }
-
-    private static func color(_ value: String?, fallback: Color) -> Color {
-        guard var hex = value?.trimmingCharacters(in: .whitespacesAndNewlines), !hex.isEmpty else { return fallback }
-        if hex.hasPrefix("#") { hex.removeFirst() }
-        guard hex.count == 6, let number = UInt64(hex, radix: 16) else { return fallback }
-        return Color(
-            .sRGB,
-            red: Double((number >> 16) & 0xFF) / 255,
-            green: Double((number >> 8) & 0xFF) / 255,
-            blue: Double(number & 0xFF) / 255,
-            opacity: 1
-        )
-    }
-}
-
-private struct AnnouncementTextWidthKey: PreferenceKey {
-    static var defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
-}
 
 private struct AccountsTabStack: View {
     @ObservedObject var nav: AccountNavigation
+    let announcement: SourceAnnouncement?
     var body: some View {
         NavigationStack(path: $nav.path) {
-            AccountsView()
+            AccountsView(announcement: announcement)
                 .accountNavigationDestinations()
         }
     }
