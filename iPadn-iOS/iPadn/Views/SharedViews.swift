@@ -606,7 +606,7 @@ struct RootView: View {
                 }
             }
         case .accounts:
-            AccountsTabStack(nav: store.accountNav)
+            AccountsTabStack(nav: store.accountNav, announcement: announcement)
         default:
             NavigationStack { page(id) }
         }
