@@ -7,7 +7,7 @@
 **Search, download and install the apps you own, on iPhone and iPad.**
 Works with iPhone, iPad, Apple TV and Mac apps, including older versions and apps removed from sale.
 
-✨ **New in v2.3.5: iOS 16/27 & iPadOS fixes · TestFlight Apple TV support & validation fixes · Customizable 177 Storefront regions · FairPlay/license/batch import fixes** · 📢 **Report feedback and issues on GitHub Issues**
+✨ **New in v2.4.5: Restored app-wide wallpaper · More reliable in-app update downloads with SHA-256 verification** · 📢 **Report feedback and issues on GitHub Issues**
 
 [![Latest release](https://img.shields.io/github/v/release/xiaoyun1995314/ipazs?label=latest&logo=github&logoColor=white&labelColor=2E3136&color=3A6EA5)](https://github.com/xiaoyun1995314/ipazs/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/xiaoyun1995314/ipazs/total?label=downloads&logo=icloud&logoColor=white&labelColor=2E3136&color=2D8A68)](https://github.com/xiaoyun1995314/ipazs/releases)
@@ -43,6 +43,13 @@ Works with iPhone, iPad, Apple TV and Mac apps, including older versions and app
 </p>
 
 ---
+
+
+## What’s new in 2.4.5
+
+- **Restored the app-wide wallpaper**: Brings back the shared full-screen background across Discover and the other main pages while preserving existing page layouts and readable card surfaces.
+- **Improved in-app update downloads**: Adds alternate download routes for ipazs update packages. When GitHub provides a SHA-256 digest, downloaded files are verified before use; a mismatched mirror file is rejected.
+- **Version**: 2.4.5 (Build 45). The IPA is unsigned and must be signed with your own signing tool before installation.
 
 ## What’s new in 2.3.5
 

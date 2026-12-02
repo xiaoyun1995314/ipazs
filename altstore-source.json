@@ -30,6 +30,15 @@
       ],
       "versions": [
         {
+          "version": "2.4.5",
+          "buildVersion": "45",
+          "date": "2026-12-02T00:00:00Z",
+          "localizedDescription": "## ipazs 2.4.5\\n\\n- 恢复发现页及其他主要页面的全局背景图，保留原有布局与卡片可读性。\\n- 优化 ipazs 自身更新包下载，支持备用线路；GitHub 提供 SHA-256 摘要时会校验下载文件完整性。\\n- 版本：2.4.5（Build 45）。安装包未签名，请使用自己的签名工具签名后安装。\\n",
+          "downloadURL": "https://github.com/xiaoyun1995314/ipazs/releases/download/v2.4.5/ipazs-2.4.5.ipa",
+          "size": 0,
+          "minOSVersion": "16.0"
+        },
+        {
           "version": "2.4.3",
           "buildVersion": "44",
           "date": "2026-11-29T18:20:00Z",
