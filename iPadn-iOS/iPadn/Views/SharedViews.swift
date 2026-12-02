@@ -298,6 +298,16 @@ struct RootView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var vectorTabBarUnavailable = false
     @State private var announcement: SourceAnnouncement?
+
+    /// Read the actual window inset so the banner clears the status bar and Dynamic Island.
+    private var announcementTopSafeArea: CGFloat {
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap { $0.windows }
+            .first(where: { $0.isKeyWindow })?
+            .safeAreaInsets.top ?? 0
+    }
+
     private struct Destination {
         let id: TabID
         let title: LocalizedStringKey
@@ -414,18 +424,22 @@ struct RootView: View {
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            // Keep the announcement below the system status area / Dynamic Island.
-            // The safe-area inset reserves real layout space, so navigation controls
-            // and page actions move down instead of being covered by a floating banner.
+            // Explicitly reserve the device's top safe-area height before the banner.
+            // This keeps it below the status bar / Dynamic Island even when a page's
+            // navigation container extends its content into that region.
             if tabs.id == .search || tabs.id == .packages {
-                TimelineView(.periodic(from: Date(), by: 30)) { timeline in
-                    if let announcement, announcement.on == true,
-                       announcement.isVisible(at: timeline.date),
-                       let text = announcement.text?.trimmingCharacters(in: .whitespacesAndNewlines),
-                       !text.isEmpty {
-                        AnnouncementMarquee(announcement: announcement, text: text)
+                VStack(spacing: 0) {
+                    Color.clear.frame(height: announcementTopSafeArea)
+                    TimelineView(.periodic(from: Date(), by: 30)) { timeline in
+                        if let announcement, announcement.on == true,
+                           announcement.isVisible(at: timeline.date),
+                           let text = announcement.text?.trimmingCharacters(in: .whitespacesAndNewlines),
+                           !text.isEmpty {
+                            AnnouncementMarquee(announcement: announcement, text: text)
+                        }
                     }
                 }
+                .frame(maxWidth: .infinity)
             }
         }
         .preferredColorScheme(store.settings.appearance == "system" ? nil : store.settings.appearance == "dark" ? .dark : .light)
@@ -678,10 +692,10 @@ private struct AnnouncementMarquee: View {
                         offset = -width
                     }
                 }
-                .frame(height: 38, alignment: .leading)
+                .frame(height: 44, alignment: .center)
                 .clipped()
         }
-        .frame(height: 38)
+        .frame(height: 44)
         .padding(.horizontal, 14)
         .background(backgroundColor)
         .overlay(alignment: .bottom) {
