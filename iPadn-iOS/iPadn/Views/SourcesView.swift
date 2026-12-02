@@ -27,7 +27,14 @@ struct SourcesView: View {
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
             }
-            .background(Color(.systemGroupedBackground))
+            .background {
+                Image("qjbj")
+                    .resizable()
+                    .scaledToFill()
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
             .navigationTitle("发现软件")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -83,11 +90,7 @@ struct SourcesView: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            LinearGradient(colors: [Color(.secondarySystemBackground), Color(.tertiarySystemBackground)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing),
-            in: RoundedRectangle(cornerRadius: 18, style: .continuous)
-        )
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
     private func statBlock(_ value: Int, _ label: String) -> some View {
@@ -294,7 +297,7 @@ private struct SourceRowLabel: View {
         }
         .contentShape(Rectangle())
         .padding(14)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     private func relative(_ date: Date) -> String {
@@ -344,7 +347,7 @@ private struct SourceAppRow: View {
         }
         .buttonStyle(.plain)
         .padding(12)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
 

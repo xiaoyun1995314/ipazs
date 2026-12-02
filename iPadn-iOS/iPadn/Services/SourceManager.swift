@@ -171,7 +171,7 @@ final class SourceManager: ObservableObject {
     func enqueue(_ app: SourceApp) {
         guard let store else { return }
         do {
-            try store.downloads.enqueueURL(app.downloadURL)
+            try store.downloads.enqueueURL(app.downloadURL, origin: "source")
             store.selectTab(.downloads)
             store.infoMessage = "已开始下载 \(app.name)"
         } catch {

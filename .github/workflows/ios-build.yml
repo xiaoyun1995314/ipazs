@@ -1,17 +1,16 @@
 name: Build ipazs
 on:
   push:
-    branches: [ main ]
+    branches: [ main, feature/global-qjbj-background ]
   workflow_dispatch:
 
-# 并发控制：新推送自动取消旧构建，避免一堆任务排队抢 runner
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 60
     defaults:
       run:
@@ -25,7 +24,7 @@ jobs:
         run: |
           sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
           xcodebuild -version
-          echo "Xcode 路径校验完成"
+          echo "Xcode path validated"
 
       - name: Setup Go
         uses: actions/setup-go@v5
@@ -45,7 +44,7 @@ jobs:
           set -o pipefail
           mkdir -p build
           bash scripts/build_unsigned_ipa.sh 2>&1 | tee build/build.log
-          echo "==================== 编译错误尾部日志 ===================="
+          echo "==================== build log tail ===================="
           tail -n 200 build/build.log
         env:
           CODE_SIGNING_ALLOWED: "NO"
@@ -55,6 +54,6 @@ jobs:
         id: ipa
         uses: actions/upload-artifact@v4
         with:
-          name: ipazs-unsigned
+          name: ipazs-unsigned-${{ github.sha }}
           path: iPadn-iOS/build/*.ipa
           retention-days: 14

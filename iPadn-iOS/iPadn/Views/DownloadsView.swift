@@ -108,10 +108,11 @@ struct DownloadsView: View {
     private var hasAnyDownloads: Bool { !manager.jobs.contains { !hidesOnDownloadPage($0) } }
     private var pendingDeleteCount: Int { pendingDeleteJobs.count }
     #endif
-    /// 下载页只显示网络下载任务；本地导入（origin=import）与已归入应用包页的
-    /// 插件（dylib/deb）、压缩包（zip）不在此显示。
+    /// 下载页保留普通下载任务；本地导入不显示，软件源下载的文件在成功归档后移入应用包页。
+    /// 插件（dylib/deb）和压缩包（zip）归档后也不在下载页重复显示。
     private func hidesOnDownloadPage(_ job: DownloadJob) -> Bool {
         if job.origin == "import" { return true }
+        if job.origin == "source", job.status == .completed, manager.fileURL(job) != nil { return true }
         let kind = PackageKind(rawValue: job.packageKind ?? "") ?? .unknown
         return kind.isPlugin || kind == .zip
     }
@@ -983,6 +984,9 @@ struct DownloadsView: View {
                     }
                 }
             }
+            // Let the app-wide qjbj artwork show through instead of List's opaque system canvas.
+            .scrollContentBackground(.hidden)
+            .background(Color.clear)
     }
 
     #if canImport(TestFlightKit)

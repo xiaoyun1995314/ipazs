@@ -715,7 +715,7 @@ final class DownloadManager: NSObject, ObservableObject {
         return false
     }
 
-    func enqueueURL(_ url: URL) throws {
+    func enqueueURL(_ url: URL, origin: String = "download") throws {
         guard url.scheme == "https",
               let host = url.host, !host.isEmpty, !Self.isLoopbackHost(host),
               url.user == nil, url.password == nil else {
@@ -727,7 +727,7 @@ final class DownloadManager: NSObject, ObservableObject {
         }
         let name = url.deletingPathExtension().lastPathComponent
         var next = jobs
-        next.insert(DownloadJob(app: StoreApp(id: UUID().uuidString, name: name.isEmpty ? AppText.text("导入安装包") : name), sourceURL: url), at: 0)
+        next.insert(DownloadJob(app: StoreApp(id: UUID().uuidString, name: name.isEmpty ? AppText.text("导入安装包") : name), sourceURL: url, origin: origin), at: 0)
         try saveNewJobs(next)
         requestNotifications(); schedule()
     }

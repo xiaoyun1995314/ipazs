@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 /// A published iPadn release on GitHub.
 struct AppRelease: Codable, Equatable {
@@ -14,9 +15,11 @@ struct AppRelease: Codable, Equatable {
     /// Standard unsigned IPA (includes Live Activity / widget extension).
     var package: URL?
     var packageSize: Int64
+    var packageSHA256: String?
     /// Lite unsigned IPA (extension stripped, needs only 1 App ID).
     var litePackage: URL?
     var litePackageSize: Int64
+    var litePackageSHA256: String?
     var published: Date?
 
     init(
@@ -27,6 +30,8 @@ struct AppRelease: Codable, Equatable {
         packageSize: Int64,
         litePackage: URL? = nil,
         litePackageSize: Int64 = 0,
+        packageSHA256: String? = nil,
+        litePackageSHA256: String? = nil,
         published: Date?
     ) {
         self.version = version
@@ -34,13 +39,15 @@ struct AppRelease: Codable, Equatable {
         self.page = page
         self.package = package
         self.packageSize = packageSize
+        self.packageSHA256 = packageSHA256
         self.litePackage = litePackage
         self.litePackageSize = litePackageSize
+        self.litePackageSHA256 = litePackageSHA256
         self.published = published
     }
 
     private enum CodingKeys: String, CodingKey {
-        case version, notes, page, package, packageSize, litePackage, litePackageSize, published
+        case version, notes, page, package, packageSize, packageSHA256, litePackage, litePackageSize, litePackageSHA256, published
     }
 
     init(from decoder: Decoder) throws {
@@ -50,8 +57,10 @@ struct AppRelease: Codable, Equatable {
         page = try c.decode(URL.self, forKey: .page)
         package = try c.decodeIfPresent(URL.self, forKey: .package)
         packageSize = try c.decodeIfPresent(Int64.self, forKey: .packageSize) ?? 0
+        packageSHA256 = try c.decodeIfPresent(String.self, forKey: .packageSHA256)
         litePackage = try c.decodeIfPresent(URL.self, forKey: .litePackage)
         litePackageSize = try c.decodeIfPresent(Int64.self, forKey: .litePackageSize) ?? 0
+        litePackageSHA256 = try c.decodeIfPresent(String.self, forKey: .litePackageSHA256)
         published = try c.decodeIfPresent(Date.self, forKey: .published)
     }
 
@@ -62,6 +71,13 @@ struct AppRelease: Codable, Equatable {
         switch variant {
         case .standard: return package ?? litePackage
         case .lite: return litePackage ?? package
+        }
+    }
+
+    func sha256(for variant: Variant) -> String? {
+        switch variant {
+        case .standard: return package != nil ? packageSHA256 : litePackageSHA256
+        case .lite: return litePackage != nil ? litePackageSHA256 : packageSHA256
         }
     }
 
@@ -153,6 +169,8 @@ enum AppUpdateService {
         let ipas = assets.filter { ($0["name"] as? String)?.lowercased().hasSuffix(".ipa") == true }
         let standard = ipas.first { !isLiteAssetName($0["name"] as? String ?? "") }
         let lite = ipas.first { isLiteAssetName($0["name"] as? String ?? "") }
+        let standardDigest = (standard?["digest"] as? String).flatMap { $0.lowercased().hasPrefix("sha256:") ? String($0.dropFirst(7)) : nil }
+        let liteDigest = (lite?["digest"] as? String).flatMap { $0.lowercased().hasPrefix("sha256:") ? String($0.dropFirst(7)) : nil }
         let published = (json["published_at"] as? String).flatMap { try? Date($0, strategy: .iso8601) }
         return AppRelease(
             version: version,
@@ -162,6 +180,8 @@ enum AppUpdateService {
             packageSize: (standard?["size"] as? NSNumber)?.int64Value ?? 0,
             litePackage: (lite?["browser_download_url"] as? String).flatMap(URL.init(string:)),
             litePackageSize: (lite?["size"] as? NSNumber)?.int64Value ?? 0,
+            packageSHA256: standardDigest,
+            litePackageSHA256: liteDigest,
             published: published
         )
     }
@@ -202,6 +222,43 @@ enum AppUpdateService {
         try? FileManager.default.removeItem(at: packageFolder)
     }
 
+    /// Public mirrors are untrusted transport only. Their bytes are accepted only
+    /// when GitHub's release API supplied an expected SHA-256 digest.
+    private static let publicGitHubMirrors = [
+        "https://ghfast.top/https://github.com/",
+        "https://ghproxy.net/https://github.com/"
+    ]
+
+    /// Return direct and public-proxy candidates for this repository's own assets.
+    /// Chinese-region device settings try mirrors first; elsewhere GitHub stays first.
+    static func downloadCandidates(for original: URL, expectedSHA256: String? = nil) -> [URL] {
+        guard original.scheme?.lowercased() == "https",
+              original.host?.lowercased() == "github.com",
+              original.user == nil, original.password == nil,
+              original.query == nil, original.fragment == nil,
+              let digest = expectedSHA256?.lowercased(),
+              digest.count == 64, digest.allSatisfy({ $0.isHexDigit }) else { return [original] }
+        let path = original.absoluteString
+        guard path.hasPrefix("https://github.com/\(repository)/releases/download/") else { return [original] }
+        let mirrors = publicGitHubMirrors.compactMap { URL(string: $0 + String(path.dropFirst("https://github.com/".count))) }
+        let isChinaRegion = Locale.current.region?.identifier == "CN"
+        return isChinaRegion ? mirrors + [original] : [original] + mirrors
+    }
+
+    /// Stream the file through CryptoKit so large IPA files are never loaded into memory.
+    private static func matchesSHA256(_ file: URL, expected: String) throws -> Bool {
+        let handle = try FileHandle(forReadingFrom: file)
+        defer { try? handle.close() }
+        var hasher = SHA256()
+        while true {
+            let chunk = try handle.read(upToCount: 1024 * 1024) ?? Data()
+            if chunk.isEmpty { break }
+            hasher.update(data: chunk)
+        }
+        let actual = hasher.finalize().map { String(format: "%02x", $0) }.joined()
+        return actual == expected.lowercased()
+    }
+
     /// Downloads the release's IPA and keeps it in `packageFolder`, pruning older release files.
     static func download(
         _ release: AppRelease,
@@ -214,16 +271,40 @@ enum AppUpdateService {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
-        let downloader = Downloader(target: folder.appendingPathComponent("iPadn.ipa"), progress: progress)
-        let session = URLSession(configuration: .ephemeral, delegate: downloader, delegateQueue: nil)
-        defer { session.finishTasksAndInvalidate() }
-        let downloaded: URL = try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { continuation in
-                downloader.start(session: session, url: url, continuation: continuation)
+        var downloaded: URL?
+        var lastError: Error = URLError(.badServerResponse)
+        let expectedDigest = release.sha256(for: variant)
+        for candidate in downloadCandidates(for: url, expectedSHA256: expectedDigest) {
+            try Task.checkCancellation()
+            let downloader = Downloader(target: folder.appendingPathComponent("iPadn.ipa"), progress: progress)
+            let configuration = URLSessionConfiguration.ephemeral
+            configuration.timeoutIntervalForRequest = 90
+            configuration.timeoutIntervalForResource = 24 * 3600
+            configuration.waitsForConnectivity = true
+            let session = URLSession(configuration: configuration, delegate: downloader, delegateQueue: nil)
+            do {
+                let file = try await withTaskCancellationHandler {
+                    try await withCheckedThrowingContinuation { continuation in
+                        downloader.start(session: session, url: candidate, continuation: continuation)
+                    }
+                } onCancel: {
+                    downloader.cancel(session: session)
+                }
+                session.finishTasksAndInvalidate()
+                if let expectedDigest, try !Self.matchesSHA256(file, expected: expectedDigest) {
+                    try? FileManager.default.removeItem(at: file)
+                    lastError = URLError(.cannotDecodeContentData)
+                    continue
+                }
+                downloaded = file
+                break
+            } catch {
+                session.invalidateAndCancel()
+                lastError = error
+                if Task.isCancelled { throw CancellationError() }
             }
-        } onCancel: {
-            downloader.cancel(session: session)
         }
+        guard let downloaded else { throw lastError }
         var kept = packageFolder
         try FileManager.default.createDirectory(at: kept, withIntermediateDirectories: true)
         // Remove stale packages from earlier versions while keeping sibling variant of current release.
