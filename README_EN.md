@@ -47,57 +47,45 @@ Works with iPhone, iPad, Apple TV and Mac apps, including older versions and app
 
 ## What’s new in 2.4.5
 
-- **Restored the app-wide wallpaper**: Brings back the shared full-screen background across Discover and the other main pages while preserving existing page layouts and readable card surfaces.
-- **Improved in-app update downloads**: Adds alternate download routes for ipazs update packages. When GitHub provides a SHA-256 digest, downloaded files are verified before use; a mismatched mirror file is rejected.
-- **Version**: 2.4.5 (Build 45). The IPA is unsigned and must be signed with your own signing tool before installation.
+This consolidated release includes the feature work, improvements and fixes delivered across the development cycle leading to 2.4.5.
 
-## What’s new in 2.3.5
+### App Store, purchases and discovery
+- **Complete purchase history and delisted-app recovery**: Syncs Apple's full account purchase history in addition to the standard purchase feed, with incremental refresh, persisted progress and a manual full-history sync option.
+- **177 storefront regions**: Search, enable, disable and reorder Apple storefront regions with localized names, English names, ISO country codes and flags.
+- **Discover and third-party sources**: Add, refresh and remove AltStore / SideStore-compatible sources, browse and search their apps together, and manage the built-in source separately. Direct IPA links are queued for download; web and supported signing-tool links open in the in-app browser.
+- **Store and account reliability**: Improves account switching, purchased-app artwork loading, storefront synchronization and cross-region error recovery.
 
-- **Fix iOS 16/27 Crashes & iPadOS Pro Mode Navigation**: Removes strong-linked `UnevenRoundedRectangle` and all `.onGeometryChange` calls to eliminate iOS 16.0–16.2 crashes, resolves an iOS 27.2 beta 2 App Detail version-history crash, and isolates active `NavigationStack`s in iPadOS full-screen & Pro mode to stop missing titles and leaked toolbars.
-- **TestFlight Apple TV Support, Validation & Hero Blur Fix**: Adds multi-platform switching (including Apple TV / tvOS) on TestFlight detail pages with per-platform indexing; displays monochrome client icons alongside the TestFlight icon across all lists/details and hides Install / skips Auto-Install for Apple TV IPAs; fixes false validation rejections on large/multi-variant games with streaming Mach-O prefix & FAT 32/64-bit `cryptid` inspection; eliminates the light top-edge blur artifact on TestFlight detail headers.
-- **Customizable 177 Storefront Regions**: Adds **Settings › Appearance & icon › Storefront Regions** covering all 177 Apple App Store regions with instant localized/English/ISO‑2 search, tap-to-toggle, drag-to-reorder, flag display, and Reset to Defaults.
-- **FairPlay, Login/License Retry & Batch Import Fixes**: Accepts instruction-verified high-entropy FairPlay plugin binaries (such as `_codecs_cn`), improves login `5020`/2FA messaging & `SAPSigner` diagnostics, auto-invalidates caches with short backoff retries after free-app license acquisition, and fixes multi-IPA batch import interruptions in **Packages** with live progress counts. See the [release notes](RELEASE_NOTES.md).
+### TestFlight
+- **Dedicated TestFlight hub**: Sign in with an Apple Account, sync testing apps, switch between supported platforms and browse testing, incompatible and previously tested builds.
+- **Downloads and background recovery**: Integrates TestFlight tasks into Downloads, supports background transfer, pause/resume, refreshed CDN links, automatic installation and live progress on the Dynamic Island and Lock Screen.
+- **Authentication and session fixes**: Improves GSA sign-in, session restoration, multi-phone SMS verification, 2FA handling, stale device-slot recovery and transient server retries.
+- **Apple TV handling**: Adds platform-aware TestFlight browsing and validation; Apple TV packages do not show unsupported install actions or enter auto-install.
 
-## What’s new in 2.3.4
+### Downloads, packages, signing and installation
+- **Unified task and package management**: Brings regular and TestFlight downloads together, with multi-select, batch actions, progress details and a shared undo flow.
+- **More dependable imports and installs**: Fixes multi-IPA batch import interruptions, supports direct installation of eligible local IPA files, improves Native Install and Wi-Fi pairing, and adds clearer progress and error guidance.
+- **Decryption and signing improvements**: Improves FairPlay plugin handling, certificate and provisioning-profile organization, plugin injection, custom app icons from Photos, signed-app names and icons, and exported IPA filenames.
+- **Validation and diagnostics**: Strengthens streaming Mach-O and FAT binary inspection, including 32-bit and 64-bit cryptid checks, to reduce false rejection of large or multi-variant apps. Adds clearer SDK, Xcode and signing diagnostics.
 
-- **TestFlight Sync, Background Resume, Auto-Install & Live Island**: Syncs active TestFlight downloads into **Downloads** with tab badges, background transfer + `resumeData` pause/resume, automatic CDN URL refresh, Pause All / Resume All, unified **Auto-Install**, and live Dynamic Island / Lock Screen percentages (fixing background stalls), while removing session-only "Installed" badges.
-- **Unified Lists, Monochrome TF Icon & Fluid Morph Animations**: Merges TestFlight into unified **Downloads** and **Packages** lists with a cohesive monochrome icon across **Decrypted**, **Wi‑Fi Transfer**, and **Settings › Storage** (persisted on `DecryptRecord`); upgrades `AppStoreActionButton` and Downloads/TestFlight controls for fluid spring morphing across Get → Loading → Ring → Pause/Resume Pill → Checkmark → Install.
-- **Fixed Repeated 2FA Prompts, Multi-Phone 2FA & 0-App Stalls**: Silently restores local TestFlight sessions & cookie jars on launch/switch without unexpected GSA 2FA pushes, adds a multi-phone SMS 2FA picker, fixes 2FA sheet races and transient `503` retries, caches 0-app catalogs for instant switching, and caps `TFDoh` probes to 2s in parallel.
-- **Packages Undo, Centered Alerts, Pairing UX & iOS 17.4+ Guards**: Adds 5-second atomic swipe Undo across all five **Packages** row types, migrates all destructive confirmations to centered native `.alert`, cleans up redundant Account entries, puts **Cancel Pairing** in the top-left toolbar with fixed 6-digit PIN notifications/layout, expands App Store billing/terms error guidance (`3038 / 5111 / 2022 / 3002 / 5062 / 5304`), and adds iOS 17.4+ guards and peer-LAN Bonjour isolation for Native Install. See the [release notes](RELEASE_NOTES.md).
+### Interface, compatibility and stability
+- **Navigation and layout**: Fixes iPad full-screen and Pro-mode navigation-stack isolation, missing titles and leaked toolbars; improves list interactions, swipe undo, alerts, pairing controls and animation transitions.
+- **System compatibility**: Restores iOS / iPadOS 16 compatibility and fixes reported crashes in older iOS 16 releases and newer beta system versions.
+- **Apple service error handling**: Improves recovery and guidance for purchase, download, account, terms and storefront errors, including session expiration and country mismatch responses.
+- **Localization and appearance**: Refines 11-language and right-to-left localization, Light/Dark appearance, icon presentation and contrast.
+- **Shared wallpaper**: Restores the app-wide background across Discover and other main pages while retaining readable cards and existing page layouts.
 
-## What’s new in 2.3.3
+### Announcement and source integration
+- **Remote announcements**: Supports backend enable/disable controls, scheduled visibility, configurable text colors, animated rainbow-gradient text and marquee scrolling.
+- **Account-page announcement card**: Displays the announcement above the built-in source on the Account home page, keeping it out of navigation bars and hiding it inside Account subpages.
+- **Source homepage improvements**: Supports managed announcement presentation and homepage friend links with icons and labels.
 
-- **Fixed Apple Download/Purchase Errors & Diagnostic Blind Spots**: Handles `1008` session expiration alongside `2034 / 2042`, auto-recovers `-128` (`CountryMismatch`) account storefronts (`resetAndRedirect?dsf=`), detects `buyProductFailure` App Store Terms prompts (`termsPage`), adds clear password-changed / account-disabled messages, logs redacted HTTP 200 Apple plist failures to `RequestFailureLog`, and includes strictly validated numeric codes on unmapped fallback alerts.
-- **Upgraded Downloads Multi-Select & Unified Undo**: Matches **Packages** in-place selection across regular and TestFlight items with a shared 5-second Undo stack restoring both tasks and files together.
-- **Quick SDK / Xcode Build Info & Swipe Mask Fix**: Displays compiled SDK & Xcode versions in Package & TestFlight details, and fixes the gray dimming mask when swiping rows in Pro mode **Packages** and **Decryption History**.
-- **Security, Performance & 11-Language Polish**: Hardens redaction, TestFlight cookie isolation, and `TFSINF` `cryptid` checks; removes main-thread disk I/O for smoother scrolling; completes 11-language/RTL localization and Light/Dark visual polish. See the [release notes](RELEASE_NOTES.md).
+### In-app updater
+- Adds alternate download routes for ipazs update packages.
+- Verifies downloaded files against SHA-256 when GitHub provides a digest, rejecting mismatched files.
 
-## What’s new in 2.3.2
+**Version**: 2.4.5 (Build 45) · **Minimum system**: iOS / iPadOS 16.
 
-- **Full Purchase History & Delisted App Recovery**: Adds Apple's `/commerce/account/purchases` history endpoint alongside DMAP so older and delisted apps (with multi-locale purchase dates) are no longer missing; runs initial full-history sync with **6 concurrent workers** and live year progress, persists state so subsequent refreshes only scan the current year incrementally in seconds, and adds a **Sync Full Purchase History** menu action.
-- **Fixed Purchased List Icons Staying Gray After Account Switch**: Removes the storefront-sync race that aborted `loadOwnedArtwork()` on account switch, scopes deduplication per storefront (`country|appId`), increases batch size to 50, and preserves cached icon URLs across merges.
-- **Fixed TestFlight Sign-In Error Classification & Stale Device Slots**: Automatically wipes and re-provisions stale cached `iphone` slots returning `rinfo=67437824` (with GSA fallback), and stops matching `"iphone"` as a multi-phone verification error.
-- **Fixed Dark Mode Update Badge Contrast**: Switches the Account › Settings update pill text from hardcoded white to `UX.onAccent` on `UX.tint`.
-
-## What’s new in 2.3.1
-
-- **Restored iOS / iPadOS 16 Compatibility (thanks [@tageniu](https://github.com/tageniu) for PR #108)**: Restores the **iOS 16.0** deployment target with weak-linked iOS 17+ frameworks (`Symbols`, `Translation`, `ActivityKit`), falls back to HMAC-SHA1 PKCS#12 MAC on iOS 16, registers `SigningCapability.swift` in `ipazs.xcodeproj`, and aligns `ipazsLiveActivity` availability checks across Xcode and `xtool`.
-- **Smooth Version History Scrolling & Instant Account Switching**: Extracts `VersionIconCache`, uses race-free chunked `URLSessionDataDelegate` range reads with prefix-filtered `RemoteZip` parsing off the main actor, flattens `AppDetailView` into a single `LazyVStack` to prevent fast-scroll stalls/blanking, isolates `AccountsView` & `NoticeCenter`, switches accounts cleanly in place on the Accounts tab, and replaces heavy material toast animations with a lightweight elevated capsule.
-- **Post-Failure Cross-Region Diagnosis & Account Switch (`2059` / `1010`)**: Only after an actual `2059`/`1010` failure (never pre-blocking working cross-region downloads), shows a concise region mismatch alert with **Switch & Retry** (when a matching signed-in account exists) or **Switch Account**.
-- **TestFlight / CI Reliability**: Expands `SAPSigner` cold-boot WebKit warm-up bounds.
-
-## What’s new in 2.3.0
-
-> **v2.2.1 → v2.3.0 Milestone Jump**: Since the last GitHub release (**v2.2.1**), ipazs accumulated **20+ consecutive local feature & architecture iterations** before tagging **v2.3.0**—headlined by a brand-new **TestFlight hub (Experimental)**, an in-app Standard/Lite update picker, localized titles, and our official Telegram community hub.
-
-- **🆕 TestFlight Hub, SINF Downloads & Unified Install (Experimental)**: Built a dedicated Store-styled **Account › TestFlight** page separating builds into **Testing**, **Incompatible**, and **Previously Tested**, with keyword filtering, localized app titles, and multi-account avatar switching. Supports live speed/ETA cards, injected SINF for zero-decrypt **Native Install** via `InstallCoordinator`, read-only projection into **Downloads** & Pro mode **Packages** (with `FairPlayCore` decryption resolution), and `TFNet` networking controls (Follow System / Force Direct / Force Proxy), automatic single direct bypass, DoH/fake-IP preflight diagnostics, and strictly redacted rotating logs.
-- **⬆️ In-App Update Variant Picker (`AppUpdateView`)**: Surface timely release alerts and pick **Standard** or **Lite** builds directly inside the update sheet with size and changelog preview.
-- **🌏 Localized Names & Polish**: Prefer localized app names across TestFlight, Store, Downloads, and Pro mode Packages, plus quick Bundle ID copy and responsive UI refinements.
-- **Feedback channel**: Report issues and bugs on GitHub Issues.
-- ⚠️ **Experimental Notice & Disclaimer**: TestFlight is newly developed and subject to Apple server behavior, active invite eligibility, and network rules—treat it as experimental and test with a secondary account first. See the [TestFlight Experimental](#testflight-experimental) guide.
-- Standard and lite packages remain available for iOS / iPadOS 16 and later.
-
-> For earlier releases, see [GitHub Releases](https://github.com/xiaoyun1995314/ipazs/releases) and [release notes](RELEASE_NOTES.md).
+The published IPA is unsigned. Sign it with your own signing tool before installation.
 
 ## What it does
 
