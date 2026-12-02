@@ -15,7 +15,7 @@
       "bundleIdentifier": "app.local.ipazs",
       "developerName": "mengangs",
       "subtitle": "Search, download and install the apps you own",
-      "localizedDescription": "Search, download and install the apps you own on iPhone and iPad: older versions, apps removed from sale, regional price comparison, TestFlight download and native install. Free, open source, ad-free, 11 languages.\n\n在 iPhone 和 iPad 上搜索、下载、安装你拥有的 App：历史版本、已下架应用、多地区比价、TestFlight 下载与原生安装。免费开源，没有广告。",
+      "localizedDescription": "ipazs 是一款面向 iPhone 和 iPad 的免费、开源、无广告应用管理与侧载工具，支持 App Store 应用搜索、已购记录与已下架应用找回、历史版本查询、多地区价格比较、第三方 AltStore / SideStore 软件源、TestFlight 测试应用下载，以及 IPA 下载、管理、解密、签名和安装。支持 iOS / iPadOS 16 及以上系统，提供 11 种界面语言。\n\n主要功能：\n• 搜索 App Store 应用、查看历史版本与多地区价格\n• 浏览购买历史，找回已下架或当前地区不可用的应用\n• 添加和管理 AltStore / SideStore 格式的第三方软件源\n• 独立管理 TestFlight 测试应用，支持下载与后台续传\n• 管理下载任务、导入 IPA，并通过本机配对进行原生安装\n• 在专业模式下检查、解密和签名 IPA，管理证书、描述文件及插件注入\n\nipazs 为免费开源项目，与 Apple Inc. 无关。部分 TestFlight、解密及安装功能受 Apple 服务端策略、账号资格和设备环境限制。安装包未签名，请使用自己的签名工具签名后安装。",
       "iconURL": "https://raw.githubusercontent.com/xiaoyun1995314/ipazs/main/docs/images/icon.png",
       "tintColor": "#111111",
       "category": "utilities",
@@ -33,7 +33,7 @@
           "version": "2.4.5",
           "buildVersion": "45",
           "date": "2026-12-02T08:33:20.654Z",
-          "localizedDescription": "## ipazs 2.4.5\\n\\n- 恢复发现页及其他主要页面的全局背景图，保留原有布局与卡片可读性。\\n- 优化 ipazs 自身更新包下载，支持备用线路；GitHub 提供 SHA-256 摘要时会校验下载文件完整性。\\n- 版本：2.4.5（Build 45）。安装包未签名，请使用自己的签名工具签名后安装。\\n",
+          "localizedDescription": "## ipazs 2.4.5（Build 45）\n\n本次更新整合了应用管理、TestFlight、下载与签名工作流的功能完善，并修复多项系统兼容性和界面问题。\n\n### 功能与体验\n- **App Store 购买记录与已下架应用**：完善购买历史浏览及已下架应用找回体验，扩展至 177 个商店地区，并支持自定义地区列表、搜索和排序。\n- **第三方软件源**：支持添加 AltStore / SideStore 格式的软件源，聚合浏览与搜索源内应用；支持刷新、删除和同步，并优化源内图标加载及链接打开方式。\n- **TestFlight 中心**：独立管理 TestFlight 应用与测试版本，完善账号登录、多平台信息展示、下载队列和后台续传；支持灵动岛与锁屏实时进度，并优化下载后的安装流程。\n- **下载与应用包管理**：完善下载任务管理、批量操作和 IPA 导入；支持从应用包列表直接安装符合条件的原始 IPA，并优化下载进度、任务状态和文件管理。\n- **IPA 解密与签名**：完善 FairPlay 解密、Mach-O / FAT 架构及 cryptid 检查；优化签名证书、描述文件、自定义图标和插件注入流程。\n- **本机安装与配对**：改进 Wi-Fi 本机配对、原生安装状态及实时进度反馈。\n- **界面与多语言**：优化 iPad 导航、标签栏、下载页及应用包页面；同步完善 11 种语言界面文本。\n\n### 修复与稳定性\n- 修复 iOS 16 及部分较新系统上的兼容性和崩溃问题。\n- 修复 TestFlight 大型或多变体应用下载时的产物校验问题。\n- 修复 FairPlay 解密误判、历史版本加载、批量导入及原生安装流程中的问题。\n- 恢复发现页及其他主要页面的全局背景图显示，同时保持页面布局与卡片可读性。\n- 优化 ipazs 自身更新包下载，增加备用下载线路；在 GitHub 提供 SHA-256 摘要时校验文件完整性。\n- 完善账号页公告卡片，支持后台开关与定时显示，并优化公告展示效果。\n\n**系统要求：** iOS / iPadOS 16.0 或更高版本。\n**安装说明：** IPA 为未签名安装包，请使用自己的签名工具签名后安装。",
           "downloadURL": "https://github.com/xiaoyun1995314/ipazs/releases/download/v2.4.5/ipazs-2.4.5.ipa",
           "size": 52544250,
           "minOSVersion": "16.0"
@@ -155,7 +155,7 @@
       },
       "version": "2.4.5",
       "versionDate": "2026-12-02T08:33:20.654Z",
-      "versionDescription": "## ipazs 2.4.5\\n\\n- 恢复发现页及其他主要页面的全局背景图，保留原有布局与卡片可读性。\\n- 优化 ipazs 自身更新包下载，支持备用线路；GitHub 提供 SHA-256 摘要时会校验下载文件完整性。\\n- 版本：2.4.5（Build 45）。安装包未签名，请使用自己的签名工具签名后安装。\\n",
+      "versionDescription": "## ipazs 2.4.5（Build 45）\n\n本次更新整合了应用管理、TestFlight、下载与签名工作流的功能完善，并修复多项系统兼容性和界面问题。\n\n### 功能与体验\n- **App Store 购买记录与已下架应用**：完善购买历史浏览及已下架应用找回体验，扩展至 177 个商店地区，并支持自定义地区列表、搜索和排序。\n- **第三方软件源**：支持添加 AltStore / SideStore 格式的软件源，聚合浏览与搜索源内应用；支持刷新、删除和同步，并优化源内图标加载及链接打开方式。\n- **TestFlight 中心**：独立管理 TestFlight 应用与测试版本，完善账号登录、多平台信息展示、下载队列和后台续传；支持灵动岛与锁屏实时进度，并优化下载后的安装流程。\n- **下载与应用包管理**：完善下载任务管理、批量操作和 IPA 导入；支持从应用包列表直接安装符合条件的原始 IPA，并优化下载进度、任务状态和文件管理。\n- **IPA 解密与签名**：完善 FairPlay 解密、Mach-O / FAT 架构及 cryptid 检查；优化签名证书、描述文件、自定义图标和插件注入流程。\n- **本机安装与配对**：改进 Wi-Fi 本机配对、原生安装状态及实时进度反馈。\n- **界面与多语言**：优化 iPad 导航、标签栏、下载页及应用包页面；同步完善 11 种语言界面文本。\n\n### 修复与稳定性\n- 修复 iOS 16 及部分较新系统上的兼容性和崩溃问题。\n- 修复 TestFlight 大型或多变体应用下载时的产物校验问题。\n- 修复 FairPlay 解密误判、历史版本加载、批量导入及原生安装流程中的问题。\n- 恢复发现页及其他主要页面的全局背景图显示，同时保持页面布局与卡片可读性。\n- 优化 ipazs 自身更新包下载，增加备用下载线路；在 GitHub 提供 SHA-256 摘要时校验文件完整性。\n- 完善账号页公告卡片，支持后台开关与定时显示，并优化公告展示效果。\n\n**系统要求：** iOS / iPadOS 16.0 或更高版本。\n**安装说明：** IPA 为未签名安装包，请使用自己的签名工具签名后安装。",
       "downloadURL": "https://github.com/xiaoyun1995314/ipazs/releases/download/v2.4.5/ipazs-2.4.5.ipa",
       "size": 52544250
     }
@@ -163,7 +163,7 @@
   "news": [],
   "version": "2.4.5",
   "versionDate": "2026-12-02T08:33:20.654Z",
-  "versionDescription": "## ipazs 2.4.5\\n\\n- 恢复发现页及其他主要页面的全局背景图，保留原有布局与卡片可读性。\\n- 优化 ipazs 自身更新包下载，支持备用线路；GitHub 提供 SHA-256 摘要时会校验下载文件完整性。\\n- 版本：2.4.5（Build 45）。安装包未签名，请使用自己的签名工具签名后安装。\\n",
+  "versionDescription": "## ipazs 2.4.5（Build 45）\n\n本次更新整合了应用管理、TestFlight、下载与签名工作流的功能完善，并修复多项系统兼容性和界面问题。\n\n### 功能与体验\n- **App Store 购买记录与已下架应用**：完善购买历史浏览及已下架应用找回体验，扩展至 177 个商店地区，并支持自定义地区列表、搜索和排序。\n- **第三方软件源**：支持添加 AltStore / SideStore 格式的软件源，聚合浏览与搜索源内应用；支持刷新、删除和同步，并优化源内图标加载及链接打开方式。\n- **TestFlight 中心**：独立管理 TestFlight 应用与测试版本，完善账号登录、多平台信息展示、下载队列和后台续传；支持灵动岛与锁屏实时进度，并优化下载后的安装流程。\n- **下载与应用包管理**：完善下载任务管理、批量操作和 IPA 导入；支持从应用包列表直接安装符合条件的原始 IPA，并优化下载进度、任务状态和文件管理。\n- **IPA 解密与签名**：完善 FairPlay 解密、Mach-O / FAT 架构及 cryptid 检查；优化签名证书、描述文件、自定义图标和插件注入流程。\n- **本机安装与配对**：改进 Wi-Fi 本机配对、原生安装状态及实时进度反馈。\n- **界面与多语言**：优化 iPad 导航、标签栏、下载页及应用包页面；同步完善 11 种语言界面文本。\n\n### 修复与稳定性\n- 修复 iOS 16 及部分较新系统上的兼容性和崩溃问题。\n- 修复 TestFlight 大型或多变体应用下载时的产物校验问题。\n- 修复 FairPlay 解密误判、历史版本加载、批量导入及原生安装流程中的问题。\n- 恢复发现页及其他主要页面的全局背景图显示，同时保持页面布局与卡片可读性。\n- 优化 ipazs 自身更新包下载，增加备用下载线路；在 GitHub 提供 SHA-256 摘要时校验文件完整性。\n- 完善账号页公告卡片，支持后台开关与定时显示，并优化公告展示效果。\n\n**系统要求：** iOS / iPadOS 16.0 或更高版本。\n**安装说明：** IPA 为未签名安装包，请使用自己的签名工具签名后安装。",
   "downloadURL": "https://github.com/xiaoyun1995314/ipazs/releases/download/v2.4.5/ipazs-2.4.5.ipa",
   "size": 52544250
 }
