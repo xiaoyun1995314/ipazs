@@ -221,6 +221,7 @@ struct SourceSyncResult {
 }
 
 enum SourceCatalog {
+    static let homepageAnnouncementURL = "https://xiaoyun1995314.github.io/my-source/appstore.json"
 
     /// 独立读取主页公告；不依赖内置软件源开关或应用列表同步。
     static func fetchAnnouncement(urlString: String) async throws -> SourceAnnouncement? {
