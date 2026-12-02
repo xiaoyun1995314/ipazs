@@ -118,7 +118,6 @@ private struct AccountsListContent: View {
                     }
                     .listRowSeparator(.hidden)
                 }
-                .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
             }
             Section {
