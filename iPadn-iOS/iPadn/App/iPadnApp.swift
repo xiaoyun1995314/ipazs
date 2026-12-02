@@ -50,12 +50,6 @@ enum AppContainer {
 final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
-        // Keep UIKit-backed SwiftUI List/Form canvases transparent so the single
-        // app-wide qjbj wallpaper remains visible on every tab and pushed page.
-        UITableView.appearance().backgroundColor = .clear
-        UITableViewCell.appearance().backgroundColor = .clear
-        UICollectionView.appearance().backgroundColor = .clear
-
         if !LocalResources.isPreview { UpdateCheckScheduler.register() }
         #if DEBUG
         if FairPlayLab.handleLaunchIfRequested() { return true }
@@ -114,18 +108,18 @@ struct iPadnApp: App {
     var body: some Scene {
         WindowGroup {
             ZStack {
-                // One shared wallpaper behind every tab and pushed page.
-                // Let SwiftUI extend the image itself into the safe areas so it
-                // always fills the actual window rather than a safe-area-sized frame.
-                Image("qjbj")
-                    .resizable()
-                    .scaledToFill()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .ignoresSafeArea()
-                    .clipped()
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
+                Image("qjbj").resizable().scaledToFill().ignoresSafeArea()
+                    .allowsHitTesting(false).accessibilityHidden(true)
                 appContent
+                    // Some legacy screens intentionally keep a system grouped
+                    // page fill. A very light, non-interactive image wash above
+                    // the page lets the global artwork remain visible without
+                    // changing the opaque card surfaces that protect readability.
+                    .overlay {
+                        Image("qjbj").resizable().scaledToFill().ignoresSafeArea()
+                            .opacity(0.22).blendMode(.softLight)
+                            .allowsHitTesting(false).accessibilityHidden(true)
+                    }
             }
                 .modifier(FairPlayAccessibilityProbe())
                 .environmentObject(store)

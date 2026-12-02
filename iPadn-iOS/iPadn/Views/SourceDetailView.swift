@@ -32,33 +32,21 @@ struct SourceDetailView: View {
     private var busy: Bool { sources.syncing.contains(sourceID) }
 
     var body: some View {
-        ZStack {
-            Image("qjbj")
-                .resizable()
-                .scaledToFill()
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .clipped()
-                .ignoresSafeArea()
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-
-            ScrollView {
-                VStack(spacing: 16) {
-                    statCard
-                    if let msg = extra?.message, !msg.isEmpty {
-                        announcementCard(msg)
-                    }
-                    if let banners = extra?.banners, !banners.isEmpty {
-                        bannerSection(banners)
-                    }
-                    appsSection
+        ScrollView {
+            VStack(spacing: 16) {
+                statCard
+                if let msg = extra?.message, !msg.isEmpty {
+                    announcementCard(msg)
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
+                if let banners = extra?.banners, !banners.isEmpty {
+                    bannerSection(banners)
+                }
+                appsSection
             }
-            .scrollContentBackground(.hidden)
-            .background(Color.clear)
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
         }
+        .background(Color.clear)
         .navigationTitle(source.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -96,13 +84,17 @@ struct SourceDetailView: View {
             statBlock("同步", source.lastSynced.map { relative($0) } ?? (busy ? "同步中…" : "未同步"))
         }
         .padding(18)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(
+            LinearGradient(colors: [Color.blue.opacity(0.85), Color.purple.opacity(0.85)],
+                           startPoint: .leading, endPoint: .trailing),
+            in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+        )
     }
 
     private func statBlock(_ label: String, _ value: String) -> some View {
         VStack(spacing: 4) {
-            Text(value).font(.title2.weight(.bold)).foregroundStyle(.primary)
-            Text(label).font(.caption).foregroundStyle(.secondary)
+            Text(value).font(.title2.weight(.bold)).foregroundStyle(.white)
+            Text(label).font(.caption).foregroundStyle(.white.opacity(0.85))
         }
         .frame(maxWidth: .infinity)
     }
@@ -122,7 +114,7 @@ struct SourceDetailView: View {
                 .frame(maxWidth: .infinity, alignment: .center)
         }
         .padding(16)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     // MARK: - 静态 banner
@@ -223,7 +215,7 @@ private struct BannerRow: View {
             }
             .contentShape(Rectangle())
             .padding(12)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(.plain)
     }
@@ -263,7 +255,7 @@ private struct SourceDetailAppRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     @ViewBuilder private var actionButton: some View {

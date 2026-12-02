@@ -77,7 +77,6 @@ struct SearchView: View {
                 suggestions
             }
         }
-        .scrollContentBackground(.hidden)
         .animation(UX.motion(reduceMotion), value: store.searchHistory.map(\.id))
         .animation(UX.motion(reduceMotion), value: store.favorites.map(\.id))
         .toolPage()
@@ -212,7 +211,7 @@ struct SearchView: View {
         }
         .foregroundStyle(.primary)
         .padding(.horizontal, 12).frame(minHeight: 32)
-        .background(.ultraThinMaterial, in: Capsule())
+        .background(Color(.secondarySystemGroupedBackground), in: Capsule())
         .overlay(Capsule().stroke(Color(.separator), lineWidth: 0.5))
     }
     private var regionPicker: some View {
@@ -239,7 +238,7 @@ struct SearchView: View {
             }
             .foregroundStyle(.primary)
             .padding(.horizontal, 12).frame(minHeight: 32)
-            .background(.ultraThinMaterial, in: Capsule())
+            .background(Color(.secondarySystemGroupedBackground), in: Capsule())
             .overlay(Capsule().stroke(Color(.separator), lineWidth: 0.5))
         }
         .buttonStyle(.plain)

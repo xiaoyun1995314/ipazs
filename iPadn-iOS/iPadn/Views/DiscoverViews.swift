@@ -116,7 +116,6 @@ struct ChartView: View {
                 }
             }
         }
-        .scrollContentBackground(.hidden)
         .task(id: "\(chart.rawValue)-\(genre.rawValue)-\(country)-\(platform.rawValue)") { await load() }
     }
 

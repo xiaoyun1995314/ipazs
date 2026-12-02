@@ -313,22 +313,16 @@ final class DownloadManager: NSObject, ObservableObject {
         let config = URLSessionConfiguration.background(withIdentifier: Self.sessionID)
         config.isDiscretionary = false
         config.sessionSendsLaunchEvents = true
-        // Permit several queued package downloads to share a host efficiently.
-        // This does not split a single file into unsafe parallel byte ranges.
-        config.httpMaximumConnectionsPerHost = 6
-        config.timeoutIntervalForRequest = 90
+        config.httpMaximumConnectionsPerHost = 3
+        config.timeoutIntervalForRequest = 60
         config.timeoutIntervalForResource = 24 * 3600
-        config.waitsForConnectivity = true
         return URLSession(configuration: config, delegate: self, delegateQueue: nil)
     }()
     private lazy var foregroundSession: URLSession = {
         let config = URLSessionConfiguration.default
-        // Permit several queued package downloads to share a host efficiently.
-        // This does not split a single file into unsafe parallel byte ranges.
-        config.httpMaximumConnectionsPerHost = 6
-        config.timeoutIntervalForRequest = 90
+        config.httpMaximumConnectionsPerHost = 3
+        config.timeoutIntervalForRequest = 60
         config.timeoutIntervalForResource = 24 * 3600
-        config.waitsForConnectivity = true
         return URLSession(configuration: config, delegate: self, delegateQueue: nil)
     }()
 
@@ -835,10 +829,6 @@ final class DownloadManager: NSObject, ObservableObject {
             }
             var request = URLRequest(url: url)
             request.setValue(HTTPClient.userAgent, forHTTPHeaderField: "User-Agent")
-            // Prefer responsive transfer scheduling while preserving the source URL
-            // and any signed redirects supplied by the original provider.
-            request.networkServiceType = .responsiveData
-            request.timeoutInterval = 90
             // Also holds while iPadn is suspended and cannot watch the network.
             request.allowsCellularAccess = !wifiOnly || cellularAllowed
             task = active.downloadTask(with: request)

@@ -290,15 +290,12 @@ struct TFVerificationSheet: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .padding(12)
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
                 .padding(.horizontal, 24)
                 .padding(.vertical, 16)
             }
-            .background {
-            Image("qjbj").resizable().scaledToFill().ignoresSafeArea()
-                .allowsHitTesting(false).accessibilityHidden(true)
-        }
+            .background(Color(.systemGroupedBackground).ignoresSafeArea())
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

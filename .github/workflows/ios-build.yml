@@ -1,7 +1,7 @@
 name: Build ipazs
 on:
   push:
-    branches: [ main, feature/global-qjbj-background, fix/fullscreen-qjbj-wallpaper ]
+    branches: [ main, feature/global-qjbj-background ]
   workflow_dispatch:
 
 concurrency:

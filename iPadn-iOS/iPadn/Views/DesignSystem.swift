@@ -714,11 +714,7 @@ struct EmptyState: View {
             if let actionTitle, let action {
                 Button(actionTitle, action: action).buttonStyle(CapsuleButtonStyle()).padding(.top, 8)
             }
-        }
-        .padding(.vertical, 28)
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, 12)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }.padding(.vertical, 28).frame(maxWidth: .infinity).padding(.horizontal, 12)
     }
 }
 
@@ -1288,7 +1284,7 @@ struct VerificationCodeField: View {
                     Text(index < characters.count ? String(characters[index]) : "")
                         .font(.title.monospacedDigit().weight(.semibold))
                         .frame(width: 44, height: 56)
-                        .background(.ultraThinMaterial,
+                        .background(Color(.secondarySystemGroupedBackground),
                                     in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
                             .stroke(current ? UX.tint : Color(.separator), lineWidth: current ? 2 : 0.5))
@@ -1308,10 +1304,17 @@ struct VerificationCodeField: View {
 struct ToolPageStyle: ViewModifier {
     func body(content: Content) -> some View {
         content.listStyle(.insetGrouped).scrollContentBackground(.hidden)
-            .listRowBackground(Color.clear)
-            // Keep every List transparent so the single app-window wallpaper
-            // remains visible and is not independently scaled or cropped per page.
-            .background(Color.clear)
+            // Attach the wallpaper to each actual List surface as well as the app window.
+            // This avoids opaque NavigationStack / TabView hosting surfaces masking the
+            // window-level image on iPhone, including empty-list states.
+            .background {
+                Image("qjbj")
+                    .resizable()
+                    .scaledToFill()
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
             .scrollDismissesKeyboard(.interactively)
             .compatibleListSectionSpacing(20)
             .compatibleVerticalContentMargin(.bottom, 20)
@@ -1649,7 +1652,7 @@ struct MenuChip: UIViewRepresentable {
                 Text(verbatim: title).font(.subheadline).foregroundStyle(.primary).lineLimit(1)
             }
             .padding(.horizontal, 14).frame(minHeight: 38)
-            .background(.ultraThinMaterial, in: Capsule())
+            .background(Color(.secondarySystemGroupedBackground), in: Capsule())
             .opacity(pressed ? 0.72 : 1)
             .scaleEffect(pressed && !reduceMotion ? 0.94 : 1)
             .animation(reduceMotion ? nil : .compatibleSnappy(duration: 0.14), value: pressed)

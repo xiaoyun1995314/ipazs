@@ -17,10 +17,9 @@ struct SourcesView: View {
     @State private var sourcesExpanded = false
 
     var body: some View {
-        GeometryReader { geometry in
+        NavigationStack {
             ScrollView {
                 VStack(spacing: 18) {
-                    Color.clear.frame(height: (geometry.size.height + geometry.safeAreaInsets.top + geometry.safeAreaInsets.bottom) / 3)
                     headerCard
                     sourcesSection
                     appsSection
@@ -28,22 +27,36 @@ struct SourcesView: View {
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
             }
-            .scrollContentBackground(.hidden)
-            .background(Color.clear)
-        }
-        .background(Color.clear)
-        .navigationTitle("")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button { showingAdd = true } label: { Image(systemName: "plus") }
+            .background {
+                Image("qjbj")
+                    .resizable()
+                    .scaledToFill()
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
             }
-        }
-        .sheet(isPresented: $showingAdd) { addSourceSheet }
-        .sheet(item: $browsing) { link in WebBrowserView(url: link.url) }
-        .sheet(isPresented: $showingBuiltinSettings) { BuiltinSourceSettingsView() }
-        .onAppear {
-            if !sources.sources.isEmpty { Task { await sources.syncAll() } }
+            .navigationTitle("发现软件")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { showingAdd = true } label: {
+                        Image(systemName: "plus")
+                    }
+                }
+            }
+            .sheet(isPresented: $showingAdd) {
+                addSourceSheet
+            }
+            .sheet(item: $browsing) { link in
+                WebBrowserView(url: link.url)
+            }
+            .sheet(isPresented: $showingBuiltinSettings) {
+                BuiltinSourceSettingsView()
+            }
+            .onAppear {
+                if !sources.sources.isEmpty {
+                    Task { await sources.syncAll() }
+                }
+            }
         }
     }
 
@@ -53,6 +66,7 @@ struct SourcesView: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
+                    Text("发现软件").font(.title2.weight(.bold))
                     Text("搜索所有已同步的软件源，也可以进入单个源浏览。")
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
@@ -172,12 +186,10 @@ struct SourcesView: View {
             }
             let list = sources.filteredApps
             if list.isEmpty {
-                if !sources.searchText.isEmpty {
-                    Text("没有匹配的应用")
-                        .font(.subheadline).foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 24)
-                }
+                Text(sources.searchText.isEmpty ? "正在同步应用…" : "没有匹配的应用")
+                    .font(.subheadline).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 24)
             } else {
                 ForEach(list) { app in
                     SourceAppRow(app: app) { openLink(app) }

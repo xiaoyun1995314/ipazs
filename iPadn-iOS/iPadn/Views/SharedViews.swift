@@ -357,12 +357,7 @@ struct RootView: View {
                             }
                         }
 
-                    }
-                    .listStyle(.sidebar)
-                    .scrollContentBackground(.hidden)
-                    .listRowBackground(Color.clear)
-                    .background(Color.clear)
-                    .navigationTitle("iPadn").navigationSplitViewColumnWidth(min: 220, ideal: 250, max: 300)
+                    }.navigationTitle("iPadn").navigationSplitViewColumnWidth(min: 220, ideal: 250, max: 300)
                 } detail: {
                     // Mount only the active section's NavigationStack inside NavigationSplitView's
                     // detail column. Stacking sibling NavigationStacks in a ZStack causes SwiftUI
@@ -415,11 +410,8 @@ struct RootView: View {
                         onVectorFallback: { vectorTabBarUnavailable = true }
                     )
                 }
-                .background(Color.clear)
             }
         }
-        // Keep the split/tab host transparent so the window wallpaper remains visible.
-        .background(Color.clear)
         .preferredColorScheme(store.settings.appearance == "system" ? nil : store.settings.appearance == "dark" ? .dark : .light)
         .compatibleSelectionFeedback(trigger: tabs.id)
         .onAppear {
@@ -578,37 +570,30 @@ struct RootView: View {
         }
     }
     @ViewBuilder private func pageStack(_ id: TabID) -> some View {
-        Group {
-            switch id {
-            case .packages:
-                NavigationStack(path: $packages.path) {
-                    PackagesView().navigationDestination(for: PackageRoute.self) { route in
-                        Group {
-                            switch route {
-                            case .source(let id): PackageSourceDetailView(jobID: id)
-                            case .record(let id): DecryptDetailView(recordID: id)
-                            case .file(let url): PackageSourceDetailView(file: url)
-                            case .unlinked(let url): UnlinkedPackageView(url: url)
-                            case .history: DecryptHistoryView()
-                            case .options: DecryptOptionsView()
-                            case .help: DecryptHelpView()
-                            case .log(let id): DecryptLogView(recordID: id)
-                            }
+        switch id {
+        case .packages:
+            NavigationStack(path: $packages.path) {
+                PackagesView().navigationDestination(for: PackageRoute.self) { route in
+                    Group {
+                        switch route {
+                        case .source(let id): PackageSourceDetailView(jobID: id)
+                        case .record(let id): DecryptDetailView(recordID: id)
+                        case .file(let url): PackageSourceDetailView(file: url)
+                        case .unlinked(let url): UnlinkedPackageView(url: url)
+                        case .history: DecryptHistoryView()
+                        case .options: DecryptOptionsView()
+                        case .help: DecryptHelpView()
+                        case .log(let id): DecryptLogView(recordID: id)
                         }
-                        .onAppear { packages.notePresented(route) }
                     }
+                    .onAppear { packages.notePresented(route) }
                 }
-            case .accounts:
-                AccountsTabStack(nav: store.accountNav)
-            default:
-                NavigationStack { page(id) }
             }
+        case .accounts:
+            AccountsTabStack(nav: store.accountNav)
+        default:
+            NavigationStack { page(id) }
         }
-        // The wallpaper is rendered exactly once behind the entire app window.
-        // Keeping NavigationStack transparent avoids a second, viewport-sized
-        // copy that looks like a framed/cropped wallpaper on individual tabs.
-        .background(Color.clear)
-        .toolbarBackground(.hidden, for: .navigationBar)
     }
     @ViewBuilder private func tabLabel(_ item: Destination) -> some View {
         Label(item.title, systemImage: item.symbol)
@@ -833,7 +818,7 @@ private struct RootNoticeOverlay: View {
                 // keeping rapid toast transitions locked at 120Hz.
                 .background {
                     RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .fill(.ultraThinMaterial)
+                        .fill(Color(.secondarySystemGroupedBackground).opacity(0.97))
                         .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
                 }
                 .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
@@ -1468,7 +1453,7 @@ private struct SheetNoticeOverlay: View {
                     .padding(.horizontal, 18).padding(.vertical, 11).frame(minHeight: 44)
                 }
                 .buttonStyle(.plain)
-                .background(.ultraThinMaterial,
+                .background(Color(.secondarySystemGroupedBackground).opacity(0.97),
                             in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
                     .strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.5))
