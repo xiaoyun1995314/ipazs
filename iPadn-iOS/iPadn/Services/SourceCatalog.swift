@@ -118,8 +118,38 @@ struct SourceRoot: Decodable {
     let banner: [SourceBannerEntry]?
     /// 分类列表。
     let categories: [SourceCategoryEntry]?
+    /// 主页顶部公告跑马灯配置。
+    let announcement: SourceAnnouncement?
     /// 弹窗（本次默认不弹）。
     let popup: SourcePopupEntry?
+}
+
+struct SourceAnnouncement: Decodable, Hashable {
+    let on: Bool?
+    let text: String?
+    let textColor: String?
+    let backgroundColor: String?
+    let speed: String?
+    /// 北京时间（UTC+8），格式 yyyy-MM-dd'T'HH:mm。
+    let startAt: String?
+    let endAt: String?
+
+    func isVisible(at date: Date = Date()) -> Bool {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 8 * 60 * 60)
+        formatter.dateFormat = "yyyy-MM-dd'T'HH:mm"
+
+        if let startAt, !startAt.isEmpty,
+           let startDate = formatter.date(from: startAt), date < startDate {
+            return false
+        }
+        if let endAt, !endAt.isEmpty,
+           let endDate = formatter.date(from: endAt), date >= endDate {
+            return false
+        }
+        return true
+    }
 }
 
 struct SourceBannerEntry: Decodable, Hashable {
@@ -211,6 +241,24 @@ struct SourceSyncResult {
 }
 
 enum SourceCatalog {
+    static let homepageAnnouncementURL = "https://xiaoyun1995314.github.io/my-source/appstore.json"
+
+    /// 独立读取主页公告；不依赖内置软件源开关或应用列表同步。
+    static func fetchAnnouncement(urlString: String) async throws -> SourceAnnouncement? {
+        let trimmed = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: trimmed),
+              let scheme = url.scheme, ["http", "https"].contains(scheme),
+              let host = url.host, !host.isEmpty else {
+            throw SourceCatalogError.invalidURL
+        }
+        let client = HTTPClient()
+        let (data, response) = try await client.request(url, method: "GET", timeoutInterval: 15)
+        guard response.statusCode == 200 else {
+            throw SourceCatalogError.decode("HTTP \\(response.statusCode)")
+        }
+        let root = try JSONDecoder().decode(SourceRoot.self, from: data)
+        return root.announcement
+    }
 
     /// 拉取并解析一个源 URL。
     static func fetch(urlString: String) async throws -> SourceSyncResult {

@@ -297,6 +297,8 @@ struct RootView: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var vectorTabBarUnavailable = false
+    @State private var announcement: SourceAnnouncement?
+
     private struct Destination {
         let id: TabID
         let title: LocalizedStringKey
@@ -426,6 +428,12 @@ struct RootView: View {
             guard loaded, !seededCompletedPackages else { return }
             completedPackageIDs = Set(downloads.jobs.filter { $0.status == .completed }.map(\.id))
             seededCompletedPackages = true
+        }
+        .task {
+            await refreshAnnouncement()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
+            Task { await refreshAnnouncement() }
         }
         .task {
             #if DEBUG
@@ -569,6 +577,14 @@ struct RootView: View {
             if reduceMotion { transaction.animation = nil; transaction.disablesAnimations = true }
         }
     }
+    @MainActor private func refreshAnnouncement() async {
+        do {
+            announcement = try await SourceCatalog.fetchAnnouncement(urlString: SourceCatalog.homepageAnnouncementURL)
+        } catch {
+            // Keep the last successful announcement if a foreground refresh fails.
+        }
+    }
+
     @ViewBuilder private func pageStack(_ id: TabID) -> some View {
         switch id {
         case .packages:
@@ -590,7 +606,7 @@ struct RootView: View {
                 }
             }
         case .accounts:
-            AccountsTabStack(nav: store.accountNav)
+            AccountsTabStack(nav: store.accountNav, announcement: announcement)
         default:
             NavigationStack { page(id) }
         }
@@ -610,11 +626,13 @@ struct RootView: View {
     }
 }
 
+
 private struct AccountsTabStack: View {
     @ObservedObject var nav: AccountNavigation
+    let announcement: SourceAnnouncement?
     var body: some View {
         NavigationStack(path: $nav.path) {
-            AccountsView()
+            AccountsView(announcement: announcement)
                 .accountNavigationDestinations()
         }
     }
