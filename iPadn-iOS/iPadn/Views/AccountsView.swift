@@ -3,9 +3,14 @@ import SwiftUI
 /// App Store-style account page: profile header, accounts, settings.
 struct AccountsView: View {
     @EnvironmentObject private var store: ToolStore
+    let announcement: SourceAnnouncement?
+
+    init(announcement: SourceAnnouncement? = nil) {
+        self.announcement = announcement
+    }
 
     var body: some View {
-        AccountsListContent(store: store)
+        AccountsListContent(store: store, announcement: announcement)
             .overlay { AccountRemovingOverlay(store: store) }
     }
 }
@@ -14,6 +19,7 @@ struct AccountsView: View {
 /// so switching accounts or background syncing never forces the entire `List` to rebuild.
 private struct AccountsListContent: View {
     let store: ToolStore
+    let announcement: SourceAnnouncement?
     @EnvironmentObject private var apple: AppleService
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var deleting: AppleAccount?
@@ -100,6 +106,21 @@ private struct AccountsListContent: View {
                          : "点按切换下载账号，侧滑移除。")
                 }
             }
+            if let announcement {
+                Section {
+                    TimelineView(.periodic(from: .now, by: 30)) { timeline in
+                        if announcement.on == true,
+                           announcement.isVisible(at: timeline.date),
+                           let text = announcement.text?.trimmingCharacters(in: .whitespacesAndNewlines),
+                           !text.isEmpty {
+                            AccountAnnouncementCard(announcement: announcement, text: text)
+                        }
+                    }
+                    .listRowSeparator(.hidden)
+                }
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+            }
             Section {
                 // 内置软件源开关：开=显示，关=隐藏，默认开启
                 BuiltinSourceToggleRow()
@@ -165,6 +186,103 @@ private struct AccountsListContent: View {
         return deleting?.id == apple.activeID
             ? "\(id)\n这是当前下载账号，移除后将退出登录。\n已下载的安装包会保留。"
             : "\(id)\n已下载的安装包会保留。"
+    }
+}
+
+/// 公告卡片只存在于账号主页；进入设置等子页面时，AccountsView 离开导航栈根页，卡片自然消失。
+private struct AccountAnnouncementCard: View {
+    let announcement: SourceAnnouncement
+    let text: String
+    @State private var textWidth: CGFloat = 0
+    @State private var offset: CGFloat = 0
+
+    private var isRainbow: Bool {
+        announcement.textColor?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "rainbow"
+    }
+
+    private var duration: Double {
+        switch announcement.speed?.lowercased() {
+        case "slow": return 20
+        case "fast": return 7
+        default: return 12
+        }
+    }
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isRainbow)) { timeline in
+            GeometryReader { geometry in
+                let phase = timeline.date.timeIntervalSinceReferenceDate
+                    .truncatingRemainder(dividingBy: 4) / 4
+                Text(text)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(foregroundStyle(phase: phase))
+                    .lineLimit(1)
+                    .fixedSize()
+                    .background {
+                        GeometryReader { textGeometry in
+                            Color.clear.preference(
+                                key: AccountAnnouncementTextWidthKey.self,
+                                value: textGeometry.size.width
+                            )
+                        }
+                    }
+                    .offset(x: textWidth > geometry.size.width ? offset : 0)
+                    .frame(height: 48, alignment: .center)
+                    .onPreferenceChange(AccountAnnouncementTextWidthKey.self) { width in
+                        guard width > 0, abs(width - textWidth) > 1 else { return }
+                        textWidth = width
+                        guard width > geometry.size.width else {
+                            offset = 0
+                            return
+                        }
+                        offset = geometry.size.width
+                        withAnimation(.linear(duration: duration).repeatForever(autoreverses: false)) {
+                            offset = -width
+                        }
+                    }
+            }
+            .frame(height: 48)
+            .clipped()
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(text)
+    }
+
+    private func foregroundStyle(phase: Double) -> AnyShapeStyle {
+        if isRainbow {
+            let colors: [Color] = [.red, .orange, .yellow, .green, .cyan, .blue, .purple, .red]
+            let shift = phase * 2
+            return AnyShapeStyle(
+                LinearGradient(
+                    colors: colors,
+                    startPoint: UnitPoint(x: -1 + shift, y: 0.5),
+                    endPoint: UnitPoint(x: shift, y: 0.5)
+                )
+            )
+        }
+        return AnyShapeStyle(Self.color(announcement.textColor, fallback: .primary))
+    }
+
+    private static func color(_ value: String?, fallback: Color) -> Color {
+        guard var hex = value?.trimmingCharacters(in: .whitespacesAndNewlines), !hex.isEmpty else {
+            return fallback
+        }
+        if hex.hasPrefix("#") { hex.removeFirst() }
+        guard hex.count == 6, let number = UInt64(hex, radix: 16) else { return fallback }
+        return Color(
+            .sRGB,
+            red: Double((number >> 16) & 0xFF) / 255,
+            green: Double((number >> 8) & 0xFF) / 255,
+            blue: Double(number & 0xFF) / 255,
+            opacity: 1
+        )
+    }
+}
+
+private struct AccountAnnouncementTextWidthKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = nextValue()
     }
 }
 
