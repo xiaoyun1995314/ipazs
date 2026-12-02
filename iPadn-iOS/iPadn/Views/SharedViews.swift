@@ -585,7 +585,7 @@ struct RootView: View {
     }
     @MainActor private func refreshAnnouncement() async {
         do {
-            announcement = try await SourceCatalog.fetchAnnouncement(urlString: store.settings.builtinSourceURL)
+            announcement = try await SourceCatalog.fetchAnnouncement(urlString: SourceCatalog.homepageAnnouncementURL)
         } catch {
             // Keep the last successful announcement if a foreground refresh fails.
         }
