@@ -293,6 +293,7 @@ struct RootView: View {
     @EnvironmentObject private var tabs: TabState
     @EnvironmentObject private var signer: SAPSigner
     @EnvironmentObject private var downloads: DownloadManager
+    @AppStorage("ipazs.liquidGlass.enabled") private var liquidGlassEnabled = false
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -401,7 +402,7 @@ struct RootView: View {
                         .tag(TabID.accounts)
                 }
                 .toolbarBackground(.visible, for: .tabBar)
-                .toolbarBackground(.ultraThinMaterial, for: .tabBar)
+                .toolbarBackground(liquidGlassEnabled ? .thinMaterial : .ultraThinMaterial, for: .tabBar)
                 .background {
                     TabReselectScroll(
                         selected: tabs.selection,
