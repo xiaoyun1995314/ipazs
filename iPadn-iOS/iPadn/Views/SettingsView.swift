@@ -22,7 +22,6 @@ struct SettingsView: View {
     }
     var page = Page.root
     @EnvironmentObject private var store: ToolStore
-    @AppStorage("ipazs.liquidGlass.enabled") private var liquidGlassEnabled = false
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
     @StateObject private var icons = AppIconService()
@@ -161,10 +160,6 @@ struct SettingsView: View {
             }
             if page == .appearance {
             Section {
-                Toggle("液态玻璃效果", isOn: $liquidGlassEnabled)
-                    .accessibilityIdentifier("settings.liquid-glass")
-                Text("仅影响导航栏、按钮和卡片；关闭后恢复普通样式，不改变页面背景和布局。")
-                    .font(.footnote).foregroundStyle(.secondary)
                 NavigationLink(value: AccountRoute.searchRegions) {
                     HStack {
                         Text("商店地区")

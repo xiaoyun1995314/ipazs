@@ -49,7 +49,6 @@ enum UX {
 
 /// Full-width primary action (App Store sign-in "继续" style).
 struct PrimaryButtonStyle: ButtonStyle {
-    @AppStorage("ipazs.liquidGlass.enabled") private var liquidGlassEnabled = false
     @Environment(\.isEnabled) private var enabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     func makeBody(configuration: Configuration) -> some View {
@@ -57,18 +56,8 @@ struct PrimaryButtonStyle: ButtonStyle {
             .font(.body.weight(.semibold))
             .foregroundStyle(configuration.role == .destructive ? Color.white : UX.onAccent)
             .padding(.horizontal, 16).padding(.vertical, 14)
-            .background {
-                let fill = (configuration.role == .destructive ? Color.red : UX.buttonTint)
-                    .opacity(configuration.isPressed ? 0.8 : (liquidGlassEnabled ? 0.78 : 1))
-                let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-                if liquidGlassEnabled {
-                    shape.fill(.ultraThinMaterial)
-                        .overlay(shape.fill(fill.opacity(0.34)))
-                        .overlay(shape.strokeBorder(Color.white.opacity(0.38), lineWidth: 0.8))
-                } else {
-                    shape.fill(fill)
-                }
-            }
+            .background((configuration.role == .destructive ? Color.red : UX.buttonTint).opacity(configuration.isPressed ? 0.8 : 1),
+                        in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .opacity(enabled ? 1 : 0.35)
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
             .animation(reduceMotion ? nil : .compatibleSnappy(duration: 0.15), value: configuration.isPressed)
@@ -92,7 +81,6 @@ private struct CapsuleAppearanceModifier: ViewModifier {
     let pressScale: CGFloat
     let pressOpacity: Double
     var managesPressAndEnabled = true
-    @AppStorage("ipazs.liquidGlass.enabled") private var liquidGlassEnabled = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
@@ -105,15 +93,7 @@ private struct CapsuleAppearanceModifier: ViewModifier {
             .fixedSize(horizontal: true, vertical: false)
             .foregroundStyle(filled ? UX.onAccent : UX.tint)
             .padding(.horizontal, 16).frame(minWidth: 74, minHeight: 30)
-            .background {
-                if liquidGlassEnabled {
-                    Capsule().fill(.ultraThinMaterial)
-                        .overlay(Capsule().fill(filled ? UX.tint.opacity(0.34) : Color.white.opacity(0.035)))
-                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.38), lineWidth: 0.8))
-                } else {
-                    Capsule().fill(filled ? UX.tint : Color(.tertiarySystemFill))
-                }
-            }
+            .background(filled ? AnyShapeStyle(UX.tint) : AnyShapeStyle(Color(.tertiarySystemFill)), in: Capsule())
             .opacity(managesPressAndEnabled ? (down ? pressOpacity : enabled || suppressesPress ? 1 : 0.4) : 1)
             .scaleEffect(managesPressAndEnabled && down && !reduceMotion ? pressScale : 1)
             .animation(managesPressAndEnabled && !reduceMotion ? .compatibleSnappy(duration: 0.14) : nil, value: down)
@@ -386,7 +366,6 @@ struct AppStoreActionButton: View {
     var accessibilityValueText: String? = nil
     let action: () -> Void
 
-    @AppStorage("ipazs.liquidGlass.enabled") private var liquidGlassEnabled = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.revealSuppressesPress) private var suppressesPress
@@ -438,14 +417,7 @@ struct AppStoreActionButton: View {
         ZStack {
             ZStack {
                 Capsule()
-                    .fill(liquidGlassEnabled ? AnyShapeStyle(.ultraThinMaterial) :
-                          (activeFilled ? AnyShapeStyle(UX.tint) : AnyShapeStyle(Color(.tertiarySystemFill))))
-                    .overlay {
-                        if liquidGlassEnabled {
-                            Capsule().fill(activeFilled ? UX.tint.opacity(0.34) : Color.white.opacity(0.035))
-                            Capsule().strokeBorder(Color.white.opacity(0.38), lineWidth: 0.8)
-                        }
-                    }
+                    .fill(activeFilled ? AnyShapeStyle(UX.tint) : AnyShapeStyle(Color(.tertiarySystemFill)))
                     .opacity(showPill ? 1 : 0)
                     .animation(
                         reduceMotion
@@ -1329,31 +1301,9 @@ struct VerificationCodeField: View {
     }
 }
 
-struct LiquidGlassCardSurface: View {
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-        shape.fill(.ultraThinMaterial)
-            .overlay(shape.fill(LinearGradient(
-                colors: [Color.white.opacity(0.16), Color.white.opacity(0.025)],
-                startPoint: .topLeading, endPoint: .bottomTrailing
-            )))
-            .overlay(shape.strokeBorder(Color.white.opacity(0.32), lineWidth: 0.8))
-    }
-}
-
 struct ToolPageStyle: ViewModifier {
-    @AppStorage("ipazs.liquidGlass.enabled") private var liquidGlassEnabled = false
     func body(content: Content) -> some View {
-        Group {
-            if liquidGlassEnabled {
-                content.listStyle(.insetGrouped)
-                    .listRowBackground(LiquidGlassCardSurface())
-                    .toolbarBackground(.ultraThinMaterial, for: .navigationBar)
-            } else {
-                content.listStyle(.insetGrouped)
-            }
-        }
-        .scrollContentBackground(.hidden)
+        content.listStyle(.insetGrouped).scrollContentBackground(.hidden)
             // Attach the wallpaper to each actual List surface as well as the app window.
             // This avoids opaque NavigationStack / TabView hosting surfaces masking the
             // window-level image on iPhone, including empty-list states.
