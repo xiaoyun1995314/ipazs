@@ -7,7 +7,7 @@
 **Search, download and install the apps you own, on iPhone and iPad.**
 Works with iPhone, iPad, Apple TV and Mac apps, including older versions and apps removed from sale.
 
-✨ **New in v2.4.6: Apple Account sign-in and two-factor authentication layout fix** · 📢 **Report feedback and issues on GitHub Issues**
+✨ **New in v2.4.7: independent APP and homepage announcements** · 📢 **Report feedback and issues on GitHub Issues**
 
 [![Latest release](https://img.shields.io/github/v/release/xiaoyun1995314/ipazs?label=latest&logo=github&logoColor=white&labelColor=2E3136&color=3A6EA5)](https://github.com/xiaoyun1995314/ipazs/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/xiaoyun1995314/ipazs/total?label=downloads&logo=icloud&logoColor=white&labelColor=2E3136&color=2D8A68)](https://github.com/xiaoyun1995314/ipazs/releases)
