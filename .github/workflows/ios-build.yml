@@ -1,7 +1,7 @@
 name: Build ipazs
 on:
   push:
-    branches: [ main, feature/global-qjbj-background ]
+    branches: [ main, feature/global-qjbj-background, fix/v245-first-login-layout ]
   workflow_dispatch:
 
 permissions:
