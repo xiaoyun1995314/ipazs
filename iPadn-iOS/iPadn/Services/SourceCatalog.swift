@@ -120,6 +120,8 @@ struct SourceRoot: Decodable {
     let categories: [SourceCategoryEntry]?
     /// 主页顶部公告跑马灯配置。
     let announcement: SourceAnnouncement?
+    /// ipazs APP 专属公告，与软件源主页公告分离。
+    let appAnnouncement: SourceAnnouncement?
     /// 弹窗（本次默认不弹）。
     let popup: SourcePopupEntry?
 }
@@ -257,7 +259,7 @@ enum SourceCatalog {
             throw SourceCatalogError.decode("HTTP \\(response.statusCode)")
         }
         let root = try JSONDecoder().decode(SourceRoot.self, from: data)
-        return root.announcement
+        return root.appAnnouncement
     }
 
     /// 拉取并解析一个源 URL。
