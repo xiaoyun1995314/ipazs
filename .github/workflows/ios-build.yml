@@ -1,5 +1,6 @@
 name: Build ipazs
 on:
+  # Include the isolated login-layout test branch so its IPA can be built without touching main.
   push:
     branches: [ main, feature/global-qjbj-background, fix/v245-first-login-layout ]
   workflow_dispatch:
