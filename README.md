@@ -7,7 +7,7 @@
 **在 iPhone 和 iPad 上搜索、下载、安装你拥有的 App。**
 支持 iPhone、iPad、Apple TV 与 Mac 应用，包括历史版本与已下架应用。
 
-✨ **v2.4.5 全局背景图恢复 · 更新包下载线路与完整性校验优化** · 📢 **反馈与问题请在 GitHub Issues 提交**
+✨ **v2.4.6 Apple ID 登录与双重验证页面布局修复** · 📢 **反馈与问题请在 GitHub Issues 提交**
 
 [![最新版本](https://img.shields.io/github/v/release/xiaoyun1995314/ipazs?label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC&logo=github&logoColor=white&labelColor=2E3136&color=3A6EA5)](https://github.com/xiaoyun1995314/ipazs/releases/latest)
 [![下载量](https://img.shields.io/github/downloads/xiaoyun1995314/ipazs/total?label=%E4%B8%8B%E8%BD%BD%E9%87%8F&logo=icloud&logoColor=white&labelColor=2E3136&color=2D8A68)](https://github.com/xiaoyun1995314/ipazs/releases)
@@ -38,6 +38,17 @@
   <img src="docs/images/zh/07-native-install.jpg" width="24%" alt="原生安装">
   <img src="docs/images/zh/08-languages.jpg" width="24%" alt="阿拉伯语界面">
 </p>
+---
+
+## 2.4.6 Apple ID 登录与双重验证布局修复
+
+- **修复登录弹窗导致页面整体下移**：修复 Apple ID 登录过程中双重验证弹窗出现瞬间，页面整体向下偏移的问题。
+- **修复登录后页面位置异常**：修复登录完成后部分页面安全区与内容位置异常，保持各页面布局稳定。
+- **保留原有背景与功能**：调整背景承载层级，避免影响页面布局；保留原有页面背景、导航和交互，不改动其他功能。
+- **版本信息**：2.4.6（Build 46）。
+
+IPA 为未签名安装包，请使用自己的签名工具签名后安装。
+
 ---
 
 ## 2.4.5 全局背景图恢复与更新下载优化

@@ -1,3 +1,33 @@
+## ipazs 2.4.6 (Build 46)
+
+This update fixes a page-position shift that could occur during Apple Account sign-in and two-factor authentication, keeping layouts and safe-area positioning stable before and after login while preserving existing backgrounds and features.
+
+### Login layout fix
+- Fixes the whole page shifting downward when the two-factor authentication prompt appears during Apple Account sign-in.
+- Fixes content and safe-area positioning issues on some pages after sign-in.
+- Prevents the global wallpaper container hierarchy from affecting page layout, without changing existing page backgrounds, navigation or other app behavior.
+
+**Version:** 2.4.6 (Build 46)  
+**Requirements:** iOS / iPadOS 16.0 or later.  
+**Installation:** The IPA is unsigned. Sign it with your own signing tool before installing.
+
+---
+
+## ipazs 2.4.6（Build 46）
+
+本次更新修复 Apple ID 登录及双重验证过程中可能出现的页面整体下移问题，稳定登录前后页面布局与安全区表现；保留现有背景显示和其他功能。
+
+### 🔧 登录布局修复
+- 修复 Apple ID 登录后进入双重验证时，弹窗出现瞬间页面整体向下偏移的问题。
+- 修复登录完成后部分页面安全区与内容位置异常的问题，避免页面因全局背景容器层级影响布局。
+- 保留原有页面背景、导航与交互功能，不改变其他业务逻辑。
+
+**版本：** 2.4.6（Build 46）  
+**系统要求：** iOS / iPadOS 16.0 或更高版本。  
+**安装说明：** IPA 为未签名安装包，请使用自己的签名工具签名后安装。
+
+---
+
 ## ipazs 2.4.5
 
 本次版本重点恢复全局背景图，并优化 ipazs 自身更新包的下载完整性。

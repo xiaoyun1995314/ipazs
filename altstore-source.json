@@ -30,6 +30,15 @@
       ],
       "versions": [
         {
+          "version": "2.4.6",
+          "buildVersion": "46",
+          "date": "2026-12-04T02:39:00+08:00",
+          "localizedDescription": "## ipazs 2.4.6（Build 46）\n\n本次更新修复 Apple ID 登录及双重验证过程中可能出现的页面整体下移问题，稳定登录前后页面布局与安全区表现；保留现有背景显示和其他功能。\n\n### 修复与优化\n- **修复双重验证弹窗导致页面下移**：Apple ID 登录时，双重验证弹窗出现瞬间不再带动整个页面向下偏移。\n- **修复登录后布局异常**：登录完成后各页面安全区与内容位置保持稳定。\n- **保持原有功能**：保留页面背景、导航及交互，不改动其他功能。\n\n**系统要求：** iOS / iPadOS 16.0 或更高版本。  \n**安装说明：** IPA 为未签名安装包，请使用自己的签名工具签名后安装。",
+          "downloadURL": "https://github.com/xiaoyun1995314/ipazs/releases/download/v2.4.6/ipazs-2.4.6.ipa",
+          "size": 0,
+          "minOSVersion": "16.0"
+        },
+        {
           "version": "2.4.5",
           "buildVersion": "45",
           "date": "2026-12-02T08:33:20.654Z",
@@ -153,11 +162,11 @@
           "NSLocalNetworkUsageDescription": "Loads signing resources and serves installation packages over this device's loopback address, and finds this device's installation service."
         }
       },
-      "version": "2.4.5",
-      "versionDate": "2026-12-02T08:33:20.654Z",
-      "versionDescription": "## ipazs 2.4.5（Build 45）\n\n本次更新整合了应用管理、TestFlight、下载与签名工作流的功能完善，并修复多项系统兼容性和界面问题。\n\n### 功能与体验\n- **App Store 购买记录与已下架应用**：完善购买历史浏览及已下架应用找回体验，扩展至 177 个商店地区，并支持自定义地区列表、搜索和排序。\n- **第三方软件源**：支持添加 AltStore / SideStore 格式的软件源，聚合浏览与搜索源内应用；支持刷新、删除和同步，并优化源内图标加载及链接打开方式。\n- **TestFlight 中心**：独立管理 TestFlight 应用与测试版本，完善账号登录、多平台信息展示、下载队列和后台续传；支持灵动岛与锁屏实时进度，并优化下载后的安装流程。\n- **下载与应用包管理**：完善下载任务管理、批量操作和 IPA 导入；支持从应用包列表直接安装符合条件的原始 IPA，并优化下载进度、任务状态和文件管理。\n- **IPA 解密与签名**：完善 FairPlay 解密、Mach-O / FAT 架构及 cryptid 检查；优化签名证书、描述文件、自定义图标和插件注入流程。\n- **本机安装与配对**：改进 Wi-Fi 本机配对、原生安装状态及实时进度反馈。\n- **界面与多语言**：优化 iPad 导航、标签栏、下载页及应用包页面；同步完善 11 种语言界面文本。\n\n### 修复与稳定性\n- 修复 iOS 16 及部分较新系统上的兼容性和崩溃问题。\n- 修复 TestFlight 大型或多变体应用下载时的产物校验问题。\n- 修复 FairPlay 解密误判、历史版本加载、批量导入及原生安装流程中的问题。\n- 恢复发现页及其他主要页面的全局背景图显示，同时保持页面布局与卡片可读性。\n- 优化 ipazs 自身更新包下载，增加备用下载线路；在 GitHub 提供 SHA-256 摘要时校验文件完整性。\n- 完善账号页公告卡片，支持后台开关与定时显示，并优化公告展示效果。\n\n**系统要求：** iOS / iPadOS 16.0 或更高版本。\n**安装说明：** IPA 为未签名安装包，请使用自己的签名工具签名后安装。\n\n安装包下载地址指向本仓库 GitHub Releases 的 2.4.5 正式资产；发布构建完成后会自动同步安装包文件大小。",
-      "downloadURL": "https://github.com/xiaoyun1995314/ipazs/releases/download/v2.4.5/ipazs-2.4.5.ipa",
-      "size": 52575600
+      "version": "2.4.6",
+      "versionDate": "2026-12-04T02:39:00+08:00",
+      "versionDescription": "## ipazs 2.4.6（Build 46）\n\n本次更新修复 Apple ID 登录及双重验证过程中可能出现的页面整体下移问题，稳定登录前后页面布局与安全区表现；保留现有背景显示和其他功能。\n\n### 修复与优化\n- **修复双重验证弹窗导致页面下移**：Apple ID 登录时，双重验证弹窗出现瞬间不再带动整个页面向下偏移。\n- **修复登录后布局异常**：登录完成后各页面安全区与内容位置保持稳定。\n- **保持原有功能**：保留页面背景、导航及交互，不改动其他功能。\n\n**系统要求：** iOS / iPadOS 16.0 或更高版本。  \n**安装说明：** IPA 为未签名安装包，请使用自己的签名工具签名后安装。",
+      "downloadURL": "https://github.com/xiaoyun1995314/ipazs/releases/download/v2.4.6/ipazs-2.4.6.ipa",
+      "size": 0
     }
   ],
   "news": [],
