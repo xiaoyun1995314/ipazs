@@ -1,3 +1,33 @@
+## ipazs 2.4.7 (Build 47)
+
+This update separates announcements displayed in the ipazs app from announcements on the 訫云 software-source homepage. Each can now be managed independently.
+
+### Independent announcement management
+- The app reads its own APP announcement configuration; the software-source homepage retains its separate homepage announcement configuration.
+- The admin panel manages each announcement independently, including enable/disable, content, text color, rainbow text, scrolling speed and scheduled display.
+- Existing homepage announcement behavior and configuration are preserved.
+
+**Version:** 2.4.7 (Build 47)  
+**Requirements:** iOS / iPadOS 16.0 or later.  
+**Installation:** The IPA is unsigned. Sign it with your own signing tool before installing.
+
+---
+
+## ipazs 2.4.7（Build 47）
+
+本次更新将 ipazs APP 公告与訫云软件源主页公告分开管理，两边可以独立设置。
+
+### 📢 公告独立管理
+- APP 读取独立的 APP 公告配置；訫云软件源主页继续使用独立的主页公告配置。
+- 后台分别管理两套公告，包括启用开关、公告内容、文字颜色、彩虹文字、滚动速度及定时显示。
+- 保留原有主页公告配置与显示方式，不影响主页现有公告。
+
+**版本：** 2.4.7（Build 47）  
+**系统要求：** iOS / iPadOS 16.0 或更高版本。  
+**安装说明：** IPA 为未签名安装包，请使用自己的签名工具签名后安装。
+
+---
+
 ## ipazs 2.4.6 (Build 46)
 
 This update fixes a page-position shift that could occur during Apple Account sign-in and two-factor authentication, keeping layouts and safe-area positioning stable before and after login while preserving existing backgrounds and features.
