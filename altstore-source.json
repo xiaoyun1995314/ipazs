@@ -180,17 +180,17 @@
           "NSLocalNetworkUsageDescription": "Loads signing resources and serves installation packages over this device's loopback address, and finds this device's installation service."
         }
       },
-      "version": "2.4.7",
+      "version": "2.4.8",
       "versionDate": "2026-12-06T01:36:46.159Z",
-      "versionDescription": "## ipazs 2.4.7（Build 47）\n\nAPP 公告与訫云软件源主页公告现已独立管理，可分别设置公告内容、显示开关、文字颜色、彩虹文字、滚动速度及定时显示；保留原有主页公告配置与显示方式。\n\n**系统要求：** iOS / iPadOS 16.0 或更高版本。  \n**安装说明：** IPA 为未签名安装包，请使用自己的签名工具签名后安装。",
-      "downloadURL": "https://github.com/xiaoyun1995314/ipazs/releases/download/v2.4.7/ipazs-2.4.7.ipa",
+      "versionDescription": "## ipazs 2.4.8（Build 48）\\n\\n优化第三方软件源图标加载与缓存：图标保存到本地磁盘，再次进入优先读取缓存；默认每 12 小时条件校验一次，图标更新后自动替换；网络异常时保留旧图标。\\n\\n**系统要求：** iOS / iPadOS 16.0 或更高版本。  \\n**安装说明：** IPA 为未签名安装包，请使用自己的签名工具签名后安装。",
+      "downloadURL": "https://github.com/xiaoyun1995314/ipazs/releases/download/v2.4.8/ipazs-2.4.8.ipa",
       "size": 52580672
     }
   ],
   "news": [],
-  "version": "2.4.7",
-  "versionDate": "2026-12-03T21:32:53.890Z",
-  "versionDescription": "## ipazs 2.4.7（Build 47）\n\nAPP 公告与訫云软件源主页公告现已独立管理，可分别设置公告内容、显示开关、文字颜色、彩虹文字、滚动速度及定时显示；保留原有主页公告配置与显示方式。\n\n**系统要求：** iOS / iPadOS 16.0 或更高版本。  \n**安装说明：** IPA 为未签名安装包，请使用自己的签名工具签名后安装。",
-  "downloadURL": "https://github.com/xiaoyun1995314/ipazs/releases/download/v2.4.7/ipazs-2.4.7.ipa",
-  "size": 52570120
+  "version": "2.4.8",
+  "versionDate": "2026-12-06T01:36:46.159Z",
+  "versionDescription": "## ipazs 2.4.8（Build 48）\\n\\n优化第三方软件源图标加载与缓存：图标保存到本地磁盘，再次进入优先读取缓存；默认每 12 小时条件校验一次，图标更新后自动替换；网络异常时保留旧图标。\\n\\n**系统要求：** iOS / iPadOS 16.0 或更高版本。  \\n**安装说明：** IPA 为未签名安装包，请使用自己的签名工具签名后安装。",
+  "downloadURL": "https://github.com/xiaoyun1995314/ipazs/releases/download/v2.4.8/ipazs-2.4.8.ipa",
+  "size": 52580672
 }
