@@ -174,7 +174,18 @@ enum IconCache {
     static func cost(of image: UIImage) -> Int {
         Int(image.size.width * image.scale * image.size.height * image.scale * 4)
     }
-    static func cached(_ url: URL, size: CGFloat) -> UIImage? { cache.object(forKey: key(url, size)) }
+    static func cached(_ url: URL, size: CGFloat) -> UIImage? {
+        let cacheKey = key(url, size)
+        if let image = cache.object(forKey: cacheKey) { return image }
+        guard !url.isFileURL else { return nil }
+        let paths = diskPaths(for: url)
+        guard let data = try? Data(contentsOf: paths.image),
+              let decoded = UIImage(data: data) else { return nil }
+        let side = pixels(for: size)
+        let image = decoded.preparingThumbnail(of: CGSize(width: side, height: side)) ?? decoded
+        cache.setObject(image, forKey: cacheKey, cost: cost(of: image))
+        return image
+    }
     static func load(_ url: URL, size: CGFloat) async -> UIImage? {
         if url.isFileURL, let image = cached(url, size: size) { return image }
         return await requests.load(url, side: pixels(for: size))
