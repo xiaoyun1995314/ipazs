@@ -31,9 +31,7 @@ struct AppIcon: View {
                 loaded = (source, cached)
             }
             guard let latest = await IconCache.load(source, size: size), !Task.isCancelled else { return }
-            if loaded?.url != source || loaded?.image !== latest {
-                withAnimation(.easeOut(duration: 0.2)) { loaded = (source, latest) }
-            }
+            withAnimation(.easeOut(duration: 0.2)) { loaded = (source, latest) }
         }
         .onDisappear { loaded = nil }
     }
