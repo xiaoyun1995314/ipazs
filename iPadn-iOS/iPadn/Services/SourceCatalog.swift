@@ -176,50 +176,13 @@ struct SourcePopupEntry: Decodable, Hashable {
     let rightText: String?
 }
 
-/// 兼容软件源中的整数/小数字节数，避免单条小数 size 导致整个软件源解码失败。
-struct FlexibleInt64: Decodable {
-    let value: Int64
-
-    init(from decoder: Decoder) throws {
-        let container = try decoder.singleValueContainer()
-        if let integer = try? container.decode(Int64.self) {
-            value = integer
-            return
-        }
-        if let number = try? container.decode(Double.self),
-           number.isFinite,
-           number >= 0,
-           number < 9_223_372_036_854_775_808.0 {
-            value = Int64(number.rounded(.down))
-            return
-        }
-        if let string = try? container.decode(String.self) {
-            if let integer = Int64(string) {
-                value = integer
-                return
-            }
-            if let number = Double(string),
-               number.isFinite,
-               number >= 0,
-               number < 9_223_372_036_854_775_808.0 {
-                value = Int64(number.rounded(.down))
-                return
-            }
-        }
-        throw DecodingError.typeMismatch(
-            Int64.self,
-            DecodingError.Context(codingPath: decoder.codingPath, debugDescription: "size 必须是有效的整数或数字")
-        )
-    }
-}
-
 struct SourceAppEntry: Decodable {
     let name: String?
     let bundleIdentifier: String?
     let bundleID: String?
     let version: String?
     let versionDate: String?
-    let size: FlexibleInt64?
+    let size: Int64?
     let downloadURL: String?
     let iconURL: String?
     let developerName: String?
@@ -242,7 +205,7 @@ struct SourceExtra: Hashable {
 
 struct SourceVersionEntry: Decodable {
     let version: String?
-    let size: FlexibleInt64?
+    let size: Int64?
     let downloadURL: String?
     let minOSVersion: String?
     let date: String?
@@ -326,7 +289,7 @@ enum SourceCatalog {
             let latest = entry.versions?.first
             let dlString = latest?.downloadURL ?? entry.downloadURL
             guard let dlString, let dlURL = URL(string: dlString, relativeTo: url) ?? URL(string: dlString) else { continue }
-            let size = latest?.size?.value ?? entry.size?.value ?? 0
+            let size = latest?.size ?? entry.size ?? 0
             let version = latest?.version ?? entry.version ?? ""
             let minOS = latest?.minOSVersion ?? entry.minOSVersion
             let appID = entry.appID ?? bundleID
