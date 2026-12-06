@@ -8,12 +8,10 @@ import os
 struct AppIcon: View {
     var url: URL?
     var size: CGFloat = 56
-    /// The image last loaded, with the address it came from.
     @State private var loaded: (url: URL, image: UIImage)?
     private var source: URL? { url.map { $0.isFileURL ? $0 : StoreService.sharpArtwork($0) } }
     var body: some View {
         let source = source
-        // An icon already in memory shows in the very first frame.
         let image = loaded.flatMap { $0.url == source ? $0.image : nil } ?? source.flatMap { IconCache.cached($0, size: size) }
         ZStack {
             placeholder
@@ -28,13 +26,14 @@ struct AppIcon: View {
         .accessibilityHidden(true)
         .task(id: source) {
             guard let source else { return }
-            // Kept here too, in case memory pressure later empties the cache.
-            if let cached = IconCache.cached(source, size: size) {
-                if loaded?.url != source { loaded = (source, cached) }
-                return
+            // Show memory/disk cache immediately, then let IconCache validate stale entries.
+            if let cached = IconCache.cached(source, size: size), loaded?.url != source {
+                loaded = (source, cached)
             }
-            guard let image = await IconCache.load(source, size: size), !Task.isCancelled else { return }
-            withAnimation(.easeOut(duration: 0.2)) { loaded = (source, image) }
+            guard let latest = await IconCache.load(source, size: size), !Task.isCancelled else { return }
+            if loaded?.url != source || loaded?.image !== latest {
+                withAnimation(.easeOut(duration: 0.2)) { loaded = (source, latest) }
+            }
         }
         .onDisappear { loaded = nil }
     }
@@ -46,53 +45,138 @@ struct AppIcon: View {
     }
 }
 
-/// Decoded app icons shared by every `AppIcon`, so a row scrolled back into
-/// view, or the same app on the next page, shows its icon at once instead of
-/// a placeholder while it loads again.
+/// Icon images are kept in memory and on disk. Disk entries are shown immediately;
+/// entries older than 12 hours are conditionally revalidated in the background.
 enum IconCache {
+    private struct DiskMetadata: Codable {
+        var checkedAt: Date
+        var etag: String?
+        var lastModified: String?
+    }
+
     private actor Requests {
         var pending: [String: Task<UIImage?, Never>] = [:]
+
         func load(_ url: URL, side: CGFloat) async -> UIImage? {
             let key = "\(Int(side))|\(url.absoluteString)"
             if let task = pending[key] { return await task.value }
+
             let task = Task.detached(priority: .utility) { () -> UIImage? in
-                let data: Data?
-                if url.isFileURL {
-                    data = try? Data(contentsOf: url)
-                } else {
-                    var request = URLRequest(url: url, cachePolicy: .useProtocolCachePolicy, timeoutInterval: 20)
-                    request.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15", forHTTPHeaderField: "User-Agent")
-                    if let (body, response) = try? await URLSession.shared.data(for: request),
-                       (response as? HTTPURLResponse)?.statusCode ?? 200 == 200 {
-                        data = body
-                    } else {
-                        data = nil
-                    }
+                func thumbnail(_ data: Data) -> UIImage? {
+                    guard let image = UIImage(data: data) else { return nil }
+                    return image.byPreparingThumbnail(ofSize: CGSize(width: side, height: side)) ?? image
                 }
-                guard let data, let image = UIImage(data: data) else { return nil }
-                return await image.byPreparingThumbnail(ofSize: CGSize(width: side, height: side)) ?? image
+
+                if url.isFileURL {
+                    guard let data = try? Data(contentsOf: url) else { return nil }
+                    return thumbnail(data)
+                }
+
+                let paths = IconCache.diskPaths(for: url)
+                let cachedData = try? Data(contentsOf: paths.image)
+                let cachedImage = cachedData.flatMap(thumbnail)
+                var metadata = (try? Data(contentsOf: paths.metadata)).flatMap {
+                    try? JSONDecoder().decode(DiskMetadata.self, from: $0)
+                }
+
+                // Fresh disk data is enough; no network request is needed.
+                if let cachedImage, let metadata,
+                   Date().timeIntervalSince(metadata.checkedAt) < 12 * 60 * 60 {
+                    return cachedImage
+                }
+
+                var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
+                request.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15", forHTTPHeaderField: "User-Agent")
+                if let etag = metadata?.etag { request.setValue(etag, forHTTPHeaderField: "If-None-Match") }
+                if let modified = metadata?.lastModified { request.setValue(modified, forHTTPHeaderField: "If-Modified-Since") }
+
+                guard let (body, response) = try? await URLSession.shared.data(for: request),
+                      let http = response as? HTTPURLResponse else {
+                    return cachedImage
+                }
+
+                if http.statusCode == 304, let cachedImage {
+                    metadata?.checkedAt = Date()
+                    if let metadata, let encoded = try? JSONEncoder().encode(metadata) {
+                        try? encoded.write(to: paths.metadata, options: .atomic)
+                    }
+                    return cachedImage
+                }
+
+                guard http.statusCode == 200, let newImage = thumbnail(body) else {
+                    return cachedImage
+                }
+
+                do {
+                    try FileManager.default.createDirectory(at: paths.directory, withIntermediateDirectories: true)
+                    try body.write(to: paths.image, options: .atomic)
+                    let updated = DiskMetadata(
+                        checkedAt: Date(),
+                        etag: http.value(forHTTPHeaderField: "ETag"),
+                        lastModified: http.value(forHTTPHeaderField: "Last-Modified")
+                    )
+                    if let encoded = try? JSONEncoder().encode(updated) {
+                        try encoded.write(to: paths.metadata, options: .atomic)
+                    }
+                    IconCache.trimDiskCache(in: paths.directory)
+                } catch {
+                    // A successful network image is still usable even if disk storage fails.
+                }
+                return newImage
             }
+
             pending[key] = task
             let image = await task.value
-            if let image { cache.setObject(image, forKey: key as NSString, cost: cost(of: image)) }
+            if let image { IconCache.cache.setObject(image, forKey: key as NSString, cost: IconCache.cost(of: image)) }
             pending.removeValue(forKey: key)
             return image
         }
     }
+
     private static let requests = Requests()
-    /// Bounded by memory, not count: hundreds of list icons fit.
     private static let cache: NSCache<NSString, UIImage> = {
-        let cache = NSCache<NSString, UIImage>(); cache.totalCostLimit = 80 * 1024 * 1024; return cache
+        let cache = NSCache<NSString, UIImage>()
+        cache.totalCostLimit = 80 * 1024 * 1024
+        return cache
     }()
-    /// List rows and the large detail icon keep separate, right-sized copies.
+
     private static func pixels(for size: CGFloat) -> CGFloat { size <= 64 ? 192 : 384 }
-    private static func key(_ url: URL, _ size: CGFloat) -> NSString { "\(Int(pixels(for: size)))|\(url.absoluteString)" as NSString }
+    private static func key(_ url: URL, _ size: CGFloat) -> NSString {
+        "\(Int(pixels(for: size)))|\(url.absoluteString)" as NSString
+    }
+    private static func diskPaths(for url: URL) -> (directory: URL, image: URL, metadata: URL) {
+        let directory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("XinyunIconCache", isDirectory: true)
+        // Stable FNV-1a hash avoids unsafe URL characters in file names.
+        var hash: UInt64 = 14695981039346656037
+        for byte in url.absoluteString.utf8 {
+            hash = (hash ^ UInt64(byte)) &* 1099511628211
+        }
+        let name = String(hash, radix: 16)
+        return (directory, directory.appendingPathComponent(name + ".img"), directory.appendingPathComponent(name + ".json"))
+    }
+    private static func trimDiskCache(in directory: URL) {
+        guard let files = try? FileManager.default.contentsOfDirectory(
+            at: directory, includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey],
+            options: [.skipsHiddenFiles]
+        ) else { return }
+        let entries = files.compactMap { url -> (URL, Int, Date)? in
+            guard let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]) else { return nil }
+            return (url, values.fileSize ?? 0, values.contentModificationDate ?? .distantPast)
+        }
+        var total = entries.reduce(0) { $0 + $1.1 }
+        guard total > 100 * 1024 * 1024 else { return }
+        for entry in entries.sorted(by: { $0.2 < $1.2 }) where total > 80 * 1024 * 1024 {
+            try? FileManager.default.removeItem(at: entry.0)
+            total -= entry.1
+        }
+    }
     static func cost(of image: UIImage) -> Int {
         Int(image.size.width * image.scale * image.size.height * image.scale * 4)
     }
     static func cached(_ url: URL, size: CGFloat) -> UIImage? { cache.object(forKey: key(url, size)) }
     static func load(_ url: URL, size: CGFloat) async -> UIImage? {
-        if let image = cached(url, size: size) { return image }
+        if url.isFileURL, let image = cached(url, size: size) { return image }
         return await requests.load(url, side: pixels(for: size))
     }
 }
