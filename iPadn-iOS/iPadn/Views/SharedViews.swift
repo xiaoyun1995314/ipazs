@@ -64,7 +64,7 @@ enum IconCache {
             let task = Task.detached(priority: .utility) { () -> UIImage? in
                 func thumbnail(_ data: Data) -> UIImage? {
                     guard let image = UIImage(data: data) else { return nil }
-                    return image.byPreparingThumbnail(ofSize: CGSize(width: side, height: side)) ?? image
+                    return image.preparingThumbnail(of: CGSize(width: side, height: side)) ?? image
                 }
 
                 if url.isFileURL {
