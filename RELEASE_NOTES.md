@@ -1,3 +1,35 @@
+## ipazs 2.4.8 (Build 48)
+
+This update improves third-party software-source icon loading with persistent on-device caching.
+
+### Icon loading and cache improvements
+- Stores downloaded source icons in the app's cache directory so previously viewed icons can appear immediately on subsequent visits.
+- Revalidates cached icons conditionally every 12 hours; updated server images replace the cached copy automatically.
+- Keeps the previous icon when the network is unavailable, avoiding blank icons during transient failures.
+- Adds cache-size cleanup and thumbnail decoding optimizations.
+
+**Version:** 2.4.8 (Build 48)  
+**Requirements:** iOS / iPadOS 16.0 or later.  
+**Installation:** The IPA is unsigned. Sign it with your own signing tool before installing.
+
+---
+
+## ipazs 2.4.8（Build 48）
+
+本次更新优化第三方软件源图标加载与缓存体验。
+
+### 图标加载与缓存优化
+- 将已下载的软件源图标保存到本地缓存目录，再次进入时优先立即显示缓存图标。
+- 默认每 12 小时进行一次条件请求校验；服务器图标更新后自动替换本地缓存。
+- 网络暂时不可用时保留旧图标，避免图标空白。
+- 增加缓存容量清理与缩略图解码优化。
+
+**版本：** 2.4.8（Build 48）  
+**系统要求：** iOS / iPadOS 16.0 或更高版本。  
+**安装说明：** IPA 为未签名安装包，请使用自己的签名工具签名后安装。
+
+---
+
 ## ipazs 2.4.7 (Build 47)
 
 This update separates announcements displayed in the ipazs app from announcements on the 訫云 software-source homepage. Each can now be managed independently.
