@@ -30,6 +30,15 @@
       ],
       "versions": [
         {
+          "version": "2.4.8",
+          "buildVersion": "48",
+          "date": "2026-12-06T01:24:29.827Z",
+          "localizedDescription": "## ipazs 2.4.8（Build 48）\\n\\n优化第三方软件源图标加载与缓存：图标保存到本地磁盘，再次进入优先读取缓存；默认每 12 小时条件校验一次，图标更新后自动替换；网络异常时保留旧图标。\\n\\n**系统要求：** iOS / iPadOS 16.0 或更高版本。  \\n**安装说明：** IPA 为未签名安装包，请使用自己的签名工具签名后安装。",
+          "downloadURL": "https://github.com/xiaoyun1995314/ipazs/releases/download/v2.4.8/ipazs-2.4.8.ipa",
+          "size": 0,
+          "minOSVersion": "16.0"
+        },
+        {
           "version": "2.4.7",
           "buildVersion": "47",
           "date": "2026-12-03T21:32:53.890Z",
