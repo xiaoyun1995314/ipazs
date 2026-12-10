@@ -191,7 +191,7 @@ struct SourcesView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 24)
             } else {
-                ForEach(list) { app in
+                ForEach(list, id: \.rowID) { app in
                     SourceAppRow(app: app) { openLink(app) }
                 }
             }
