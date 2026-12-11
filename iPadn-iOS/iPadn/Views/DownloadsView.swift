@@ -500,6 +500,12 @@ struct DownloadsView: View {
             && job.status == .completed
             && job.rawFormat == nil
             && packageRecord(job).map { DecryptOutcomeStyle($0) == .success && packages.currentOutput($0) != nil } == true
+        let packageKind = PackageKind(rawValue: job.packageKind ?? "") ?? .app
+        let canSign = job.status == .completed
+            && job.rawFormat == nil
+            && manager.fileURL(job) != nil
+            && !packageKind.isPlugin
+            && packageKind != .zip
         return DownloadTaskRow(
             snapshot: job,
             progress: manager.progress(for: job.id),
@@ -509,7 +515,11 @@ struct DownloadsView: View {
             editing: editing,
             inspecting: { inspecting = job },
             primary: { primary(job) },
-            updating: { downloadUpdate(job) }
+            updating: { downloadUpdate(job) },
+            signing: canSign ? {
+                SigningCenterRoute.shared.open(job)
+                store.selectTab(.packages)
+            } : nil
         )
     }
     private func packageRecord(_ job: DownloadJob) -> DecryptRecord? {
@@ -1623,6 +1633,8 @@ struct DownloadTaskRow: View {
     var inspecting: () -> Void
     var primary: () -> Void
     var updating: () -> Void = {}
+    /// Opens the existing completed IPA in the signing center without copying or downloading it again.
+    var signing: (() -> Void)? = nil
     /// The status seen last, so finishing in front of the user can be shown.
     @State private var seenStatus: DownloadStatus?
     /// Just finished: the ring closes into a check before Install appears.
@@ -1868,6 +1880,17 @@ struct DownloadTaskRow: View {
                 .transition(.opacity)
                 .accessibilityLabel("下载新版本 \(update.version)")
                 .accessibilityIdentifier("download.update." + job.app.id)
+            }
+            if let signing {
+                Button(action: signing) {
+                    Label("去签名", systemImage: "signature")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(UX.tint)
+                        .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(RevealRowButtonStyle())
+                .accessibilityIdentifier("download.sign." + job.app.id)
             }
             if let error = job.error {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
