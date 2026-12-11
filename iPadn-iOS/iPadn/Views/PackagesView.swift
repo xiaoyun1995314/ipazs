@@ -228,7 +228,7 @@ struct PackagesView: View {
         library
             .toolPage()
             .navigationTitle(isSigningCenterEmbedded ? "签名中心" : "应用包")
-            .navigationBarTitleDisplayMode(.large)
+            .navigationBarTitleDisplayMode(isSigningCenterEmbedded ? .inline : .large)
             .toolbar { libraryToolbar }
             .packageFilePresenter($presentation)
             #if canImport(TestFlightKit)
