@@ -58,7 +58,7 @@ struct SigningCertificatesView: View {
             if mode == nil || mode == .signed { signedSection }
         }
             .toolPage()
-            .navigationTitle(mode?.title ?? "签名证书")
+            .navigationTitle(embedded ? "签名中心" : (mode?.title ?? "签名证书"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if !embedded {
