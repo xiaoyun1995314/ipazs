@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import ZIPFoundation
 
 struct PackagesView: View {
@@ -217,6 +218,12 @@ struct PackagesView: View {
         #endif
     }
     private var selectableItems: [SelectionItem] {
+        if isZIPLibrary {
+            return filteredZips.map { .job($0.id) }
+        }
+        if isPluginLibrary {
+            return filteredPlugins.map { .job($0.id) }
+        }
         if products {
             return outputs.compactMap { !service.isRunning ? .output($0.id) : nil }
                 + filteredOrphans.compactMap { !service.isRunning ? .orphan($0) : nil }
@@ -254,7 +261,7 @@ struct PackagesView: View {
                 pendingImport = []
                 if !urls.isEmpty { importFiles(urls) }
             }) {
-                PackageDocumentPicker { result in
+                PackageDocumentPicker(contentTypes: isZIPLibrary ? [.zip] : (isPluginLibrary ? [.data] : [.data, .archive])) { result in
                     switch result {
                     case .success(let urls): pendingImport = urls
                     case .failure(let error): importIssue = error.localizedDescription
@@ -1677,17 +1684,39 @@ struct PackagesView: View {
 
     private func importFiles(_ urls: [URL]) {
         guard !urls.isEmpty else { return }
+        let temporary = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().path
+        let supportedURLs: [URL]
+        if isZIPLibrary {
+            supportedURLs = urls.filter { $0.pathExtension.lowercased() == "zip" }
+        } else if isPluginLibrary {
+            supportedURLs = urls.filter { ["dylib", "deb"].contains($0.pathExtension.lowercased()) }
+        } else {
+            supportedURLs = urls
+        }
+        for rejected in urls where !supportedURLs.contains(rejected) {
+            if rejected.resolvingSymlinksInPath().path.hasPrefix(temporary) {
+                try? FileManager.default.removeItem(at: rejected)
+            }
+        }
+        guard !supportedURLs.isEmpty else {
+            importIssue = isZIPLibrary ? "ZIP库只接受 .zip 文件。" : (isPluginLibrary ? "插件库只接受 .dylib 或 .deb 文件。" : "没有可导入的文件。")
+            return
+        }
+        if supportedURLs.count != urls.count {
+            importIssue = isZIPLibrary ? "已跳过非 ZIP 文件。" : (isPluginLibrary ? "已跳过非 dylib / deb 文件。" : nil)
+        } else {
+            importIssue = nil
+        }
         importing = true
-        importTotal = urls.count
+        importTotal = supportedURLs.count
         importProcessed = 0
         importSucceeded = 0
-        importAllowsAutoOpen = urls.count == 1
+        importAllowsAutoOpen = supportedURLs.count == 1
         products = false
         term = ""
-        importIssue = nil
         let temporary = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().path
         Task { @MainActor in
-            for url in urls {
+            for url in supportedURLs {
                 let before = Set(manager.jobs.map(\.id))
                 do {
                     try await manager.importFile(url)
