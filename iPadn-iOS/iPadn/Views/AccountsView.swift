@@ -136,7 +136,7 @@ private struct AccountsListContent: View {
                     showingSigningCertificates = true
                     UX.feedback()
                 } label: {
-                    Label("签名证书", systemImage: "key.fill")
+                    Label("签名中心", systemImage: "signature")
                         .font(.body.weight(.bold))
                 }
                 .accessibilityIdentifier("accounts.signing-certificates")
@@ -164,10 +164,12 @@ private struct AccountsListContent: View {
         .animation(UX.motion(reduceMotion), value: apple.accounts.map(\.id))
         .toolPage().rootTabBar("账号", headerScrolledAway: headerAway)
         .sheet(isPresented: $showingSigningCertificates) {
-            SigningCertificatesView()
-                .sheetNotice()
-                .environmentObject(store)
-                .environmentObject(store.downloads)
+            NavigationStack {
+                SigningCenterView()
+            }
+            .sheetNotice()
+            .environmentObject(store)
+            .environmentObject(store.downloads)
         }
         .actionConfirmation(isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), title: "移除账号？", message: removalMessage, confirmTitle: "移除账号") {
             guard let id = deleting?.id else { return }
