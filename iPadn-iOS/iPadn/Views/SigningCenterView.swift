@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// 顶部分类对应签名中心中的独立工作区。
 enum SigningCenterSection: String, CaseIterable, Identifiable {
