@@ -279,14 +279,14 @@ struct SigningCertificatesView: View {
         let app = signedApps[file.url]
         let displayName = app?.name.isEmpty == false ? app!.name : file.url.deletingPathExtension().lastPathComponent
         let subtitle = app?.version.isEmpty == false ? "版本 " + app!.version : file.detail
-        return HStack(alignment: .center, spacing: 12) {
-            AppIcon(url: signedIcons[file.url], size: 44)
+        return HStack(alignment: .center, spacing: 14) {
+            AppIcon(url: signedIcons[file.url], size: 64)
             VStack(alignment: .leading, spacing: 3) {
                 Text(verbatim: displayName)
                     .font(.body.weight(.medium))
-                    .lineLimit(1)
+                    .lineLimit(2)
                 Text(verbatim: subtitle)
-                    .font(.caption)
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
@@ -313,6 +313,7 @@ struct SigningCertificatesView: View {
             }
             .disabled(installingSigned != nil)
         }
+        .padding(.vertical, 4)
         .confirmationDialog("删除这个签名包？", isPresented: Binding(
             get: { deletingSigned == file.url },
             set: { if !$0 { deletingSigned = nil } }
