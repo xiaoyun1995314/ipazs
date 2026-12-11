@@ -447,7 +447,7 @@ struct PackagesView: View {
             .listRowBackground(Color.clear)
         } else {
             Section {
-                ForEach(filteredZips, id: \\.id) { job in
+                ForEach(filteredZips, id: \.id) { job in
                     zipRow(job)
                 }
             } footer: {
@@ -478,7 +478,7 @@ struct PackagesView: View {
             .listRowBackground(Color.clear)
         } else {
             Section {
-                ForEach(filteredPlugins, id: \\.id) { job in
+                ForEach(filteredPlugins, id: \.id) { job in
                     pluginRow(job)
                 }
             } footer: {
