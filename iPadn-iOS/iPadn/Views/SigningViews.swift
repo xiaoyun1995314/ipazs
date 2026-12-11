@@ -41,6 +41,8 @@ struct SigningCertificatesView: View {
     @State private var deletingProfile: SigningProfile?
     @State private var presentation: PackageFilePresentation?
     @State private var signedFiles: [SignedFile] = []
+    @State private var signedApps: [URL: StoreApp] = [:]
+    @State private var signedIcons: [URL: URL] = [:]
 
     private enum ImportKind { case p12, profile }
 
@@ -250,14 +252,19 @@ struct SigningCertificatesView: View {
     }
 
     private func signedRow(_ file: SignedFile) -> some View {
+        let app = signedApps[file.url]
+        let displayName = app?.name.isEmpty == false ? app!.name : file.url.deletingPathExtension().lastPathComponent
+        let subtitle = app?.version.isEmpty == false ? "版本 " + app!.version : file.detail
         HStack(alignment: .center, spacing: 12) {
+            AppIcon(url: signedIcons[file.url], size: 44)
             VStack(alignment: .leading, spacing: 3) {
-                Text(verbatim: file.url.deletingPathExtension().lastPathComponent)
+                Text(verbatim: displayName)
                     .font(.body.weight(.medium))
                     .lineLimit(1)
-                Text(verbatim: file.detail)
+                Text(verbatim: subtitle)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
             Spacer()
             if installingSigned == file.url {
@@ -426,6 +433,34 @@ struct SigningCertificatesView: View {
             return SignedFile(url: url, size: size, modified: modified)
         }
         signedFiles = built.sorted { $0.modified > $1.modified }
+
+        // Keep the same friendly app names and extracted icons previously shown
+        // in Downloads, while the signed IPA library now lives in this section.
+        let urls = Set(built.map(\.url))
+        let cached = signedApps.filter { urls.contains($0.key) }
+        let cachedIcons = signedIcons.filter { urls.contains($0.key) }
+        signedApps = cached
+        signedIcons = cachedIcons
+        for url in urls where cached[url] == nil {
+            Task.detached(priority: .utility) {
+                let app = try? PackageService.inspect(url, preferInfoPlistName: true)
+                let iconFolder = LocalResources.support.appendingPathComponent("SignedIcons", isDirectory: true)
+                let byteCount = Int64((try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value ?? 0)
+                let key = "\(PackageService.safeName(url.deletingPathExtension().lastPathComponent))-\(byteCount).png"
+                let iconTarget = iconFolder.appendingPathComponent(key)
+                var iconURL: URL? = FileManager.default.fileExists(atPath: iconTarget.path) ? iconTarget : nil
+                if iconURL == nil, let png = try? PackageIconService.png(from: url) {
+                    try? FileManager.default.createDirectory(at: iconFolder, withIntermediateDirectories: true)
+                    if (try? png.write(to: iconTarget, options: .atomic)) != nil {
+                        iconURL = iconTarget
+                    }
+                }
+                await MainActor.run {
+                    if let app { signedApps[url] = app }
+                    if let iconURL { signedIcons[url] = iconURL }
+                }
+            }
+        }
     }
 }
 
