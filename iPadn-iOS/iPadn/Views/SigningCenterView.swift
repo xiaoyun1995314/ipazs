@@ -4,20 +4,20 @@ import UIKit
 /// 顶部分类对应签名中心中的独立工作区。
 enum SigningCenterSection: String, CaseIterable, Identifiable {
     case ipa
+    case signed
+    case plugins
     case zip
     case certificates
-    case plugins
-    case signed
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .ipa: return "IPA签名"
-        case .zip: return "ZIP库"
-        case .certificates: return "证书管理"
-        case .plugins: return "插件注入"
+        case .ipa: return "IPA项目"
         case .signed: return "已签名"
+        case .plugins: return "插件"
+        case .zip: return "ZIP"
+        case .certificates: return "证书管理"
         }
     }
 }
@@ -57,14 +57,14 @@ struct SigningCenterView: View {
                 switch section {
                 case .ipa:
                     PackagesView(isSigningCenterEmbedded: true)
+                case .signed:
+                    SigningCertificatesView(mode: .signed, embedded: true)
+                case .plugins:
+                    PackagesView(isPluginLibrary: true)
                 case .zip:
                     PackagesView(isZIPLibrary: true)
                 case .certificates:
                     SigningCertificatesView(mode: .certificates, embedded: true)
-                case .plugins:
-                    PackagesView(isPluginLibrary: true)
-                case .signed:
-                    SigningCertificatesView(mode: .signed, embedded: true)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
