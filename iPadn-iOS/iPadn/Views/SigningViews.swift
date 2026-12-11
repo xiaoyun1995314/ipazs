@@ -104,7 +104,6 @@ struct SigningCertificatesView: View {
             .packageFilePresenter($presentation)
             .sheetNotice()
             .onAppear { refreshSigned() }
-        }
     }
 
     // MARK: 证书 section
