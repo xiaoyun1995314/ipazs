@@ -139,7 +139,7 @@ private struct AccountsListContent: View {
                     Label("签名中心", systemImage: "signature")
                         .font(.body.weight(.bold))
                 }
-                .accessibilityIdentifier("accounts.signing-certificates")
+                .accessibilityIdentifier("accounts.signing-center")
                 NavigationLink(value: AccountRoute.settings(.root)) {
                     AccountSettingsRow(store: store)
                         .font(.body.weight(.bold))
