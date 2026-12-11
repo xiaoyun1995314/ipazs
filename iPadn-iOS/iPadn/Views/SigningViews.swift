@@ -25,8 +25,11 @@ struct SigningCertificatesView: View {
     var embedded = false
     @EnvironmentObject private var store: ToolStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
     @ObservedObject private var signing = SigningStore.shared
 
+    @State private var installingSigned: URL?
+    @State private var deletingSigned: URL?
     @State private var importKind: ImportKind = .p12
     @State private var importing = false
     /// 待输入密码的 p12 原始数据（fileImporter 读到）。
@@ -232,7 +235,7 @@ struct SigningCertificatesView: View {
         Section {
             if signedFiles.isEmpty {
                 EmptyState(title: "暂无已签名的包",
-                           message: "签名完成后，产物会保存在这里，可直接分享或安装。",
+                           message: "签名完成后，产物会保存在这里，可直接安装、分享或导出。",
                            symbol: "checkmark.seal")
             } else {
                 ForEach(signedFiles) { file in
@@ -241,13 +244,15 @@ struct SigningCertificatesView: View {
             }
         } header: {
             Text("已签名的包")
+        } footer: {
+            Text("签名产物集中保存在本机；安装、分享、导出和删除都可在这里完成。")
         }
     }
 
     private func signedRow(_ file: SignedFile) -> some View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(verbatim: file.url.lastPathComponent)
+                Text(verbatim: file.url.deletingPathExtension().lastPathComponent)
                     .font(.body.weight(.medium))
                     .lineLimit(1)
                 Text(verbatim: file.detail)
@@ -255,6 +260,13 @@ struct SigningCertificatesView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
+            if installingSigned == file.url {
+                ProgressView().frame(width: 30, height: 30)
+            } else {
+                Button("安装") { installSigned(file) }
+                    .font(.subheadline.weight(.semibold))
+                    .disabled(installingSigned != nil)
+            }
             Menu {
                 Button("分享", systemImage: "square.and.arrow.up") {
                     export(file.url, kind: .share)
@@ -263,11 +275,54 @@ struct SigningCertificatesView: View {
                     export(file.url, kind: .save)
                 }
                 Button("删除", systemImage: "trash", role: .destructive) {
-                    try? FileManager.default.removeItem(at: file.url)
-                    refreshSigned()
+                    deletingSigned = file.url
                 }
             } label: {
                 Image(systemName: "ellipsis.circle")
+            }
+            .disabled(installingSigned != nil)
+        }
+        .confirmationDialog("删除这个签名包？", isPresented: Binding(
+            get: { deletingSigned == file.url },
+            set: { if !$0 { deletingSigned = nil } }
+        ), titleVisibility: .visible) {
+            Button("删除", role: .destructive) {
+                do {
+                    try FileManager.default.removeItem(at: file.url)
+                    refreshSigned()
+                } catch {
+                    store.errorMessage = error.localizedDescription
+                }
+                deletingSigned = nil
+            }
+            Button("取消", role: .cancel) { deletingSigned = nil }
+        } message: {
+            Text("只删除本机保存的签名产物，不会影响原始 IPA。")
+        }
+    }
+
+    private func installSigned(_ file: SignedFile) {
+        guard installingSigned == nil else { return }
+        installingSigned = file.url
+        Task { @MainActor in
+            defer { installingSigned = nil }
+            do {
+                guard let app = try? PackageService.inspect(file.url, preferInfoPlistName: true) else {
+                    throw NSError(domain: "SigningCenter", code: 1,
+                                  userInfo: [NSLocalizedDescriptionKey: "无法读取 IPA 的应用信息"])
+                }
+                let job = DownloadJob(app: StoreApp(
+                    id: app.id,
+                    name: app.name,
+                    bundleID: app.bundleID,
+                    version: app.version
+                ), status: .completed)
+                let url = try await store.installation.automaticInstallURL(job: job, file: file.url)
+                try Task.checkCancellation()
+                store.infoMessage = AppText.text("安装已发起")
+                openURL(url)
+            } catch {
+                store.errorMessage = error.localizedDescription
             }
         }
     }
