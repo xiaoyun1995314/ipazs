@@ -42,32 +42,39 @@ struct SigningCenterView: View {
     @State private var section: SigningCenterSection = .ipa
 
     var body: some View {
-        Group {
-            switch section {
-            case .ipa:
-                PackagesView(isSigningCenterEmbedded: true)
-            case .certificates:
-                SigningCertificatesView(mode: .certificates, embedded: true)
-            case .profiles:
-                SigningCertificatesView(mode: .profiles, embedded: true)
-            case .plugins:
-                SigningPluginsView {
-                    section = .ipa
+        VStack(spacing: 0) {
+            // Keep the selector as a fixed sibling of the scrolling workspace.
+            // It must not participate in the List/Form scroll view's safe-area inset.
+            categoryBar
+                .fixedSize(horizontal: false, vertical: true)
+                .background(Color(.systemBackground))
+                .overlay(alignment: .bottom) {
+                    Divider().opacity(0.35)
                 }
-            case .signed:
-                SigningCertificatesView(mode: .signed, embedded: true)
+                .zIndex(2)
+
+            Group {
+                switch section {
+                case .ipa:
+                    PackagesView(isSigningCenterEmbedded: true)
+                case .certificates:
+                    SigningCertificatesView(mode: .certificates, embedded: true)
+                case .profiles:
+                    SigningCertificatesView(mode: .profiles, embedded: true)
+                case .plugins:
+                    SigningPluginsView {
+                        section = .ipa
+                    }
+                case .signed:
+                    SigningCertificatesView(mode: .signed, embedded: true)
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .zIndex(0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        // Reserve a dedicated safe-area strip for the category selector. Keeping
-        // it outside the child List/Form prevents the scrolling page from covering
-        // the selector during the first layout pass on iPhone.
-        .safeAreaInset(edge: .top, spacing: 0) {
-            categoryBar
-                .frame(minHeight: 48)
-                .background(Color(.systemBackground))
-                .zIndex(10)
-        }
+        .background(Color(.systemBackground))
+        .toolbarBackground(.visible, for: .navigationBar)
         .navigationTitle("签名中心")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { consumePendingJob() }
