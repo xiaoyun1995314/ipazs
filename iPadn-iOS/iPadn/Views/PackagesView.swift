@@ -3,6 +3,9 @@ import ZIPFoundation
 
 struct PackagesView: View {
     /// true when the package library is embedded as the IPA workspace in SigningCenterView.
+    /// When true, this view is presented as the dedicated ZIP workspace.
+    var isZIPLibrary = false
+    /// true when the package library is embedded as the IPA workspace in SigningCenterView.
     var isSigningCenterEmbedded = false
     @EnvironmentObject private var store: ToolStore
     @EnvironmentObject private var manager: DownloadManager
@@ -200,15 +203,16 @@ struct PackagesView: View {
     private var tfCount: Int { 0 }
     #endif
 
-    private var originalCount: Int { allOriginals.count + standalone.count + tfCount }
+    private var originalCount: Int { appJobs.count + standalone.count + tfCount }
     private var outputCount: Int { allOutputs.count + orphanedOutputs.count }
     private var allEmpty: Bool { originalCount == 0 && outputCount == 0 && !service.isRunning && !importing && importedIDs.isEmpty }
     private var hasVisibleItems: Bool {
+        if isZIPLibrary { return !filteredZips.isEmpty }
         if products { return !(outputs.isEmpty && filteredOrphans.isEmpty) }
         #if canImport(TestFlightKit)
-        return !(originals.isEmpty && filteredStandalone.isEmpty && filteredTFItems.isEmpty && filteredZips.isEmpty)
+        return !(originals.isEmpty && filteredStandalone.isEmpty && filteredTFItems.isEmpty)
         #else
-        return !(originals.isEmpty && filteredStandalone.isEmpty && filteredZips.isEmpty)
+        return !(originals.isEmpty && filteredStandalone.isEmpty)
         #endif
     }
     private var selectableItems: [SelectionItem] {
@@ -227,8 +231,8 @@ struct PackagesView: View {
     var body: some View {
         library
             .toolPage()
-            .navigationTitle(isSigningCenterEmbedded ? "签名中心" : "应用包")
-            .navigationBarTitleDisplayMode(isSigningCenterEmbedded ? .inline : .large)
+            .navigationTitle(isZIPLibrary ? "ZIP库" : (isSigningCenterEmbedded ? "签名中心" : "应用包"))
+            .navigationBarTitleDisplayMode(isZIPLibrary || isSigningCenterEmbedded ? .inline : .large)
             .toolbar { libraryToolbar }
             .packageFilePresenter($presentation)
             #if canImport(TestFlightKit)
@@ -360,56 +364,91 @@ struct PackagesView: View {
                     }
                 }
             }
-            if allEmpty && term.isEmpty {
-                Section {
-                    VStack(spacing: 4) {
-                        EmptyState(
-                            title: "添加你的第一个 IPA",
-                            message: "导入安装包，或在下载完成后到这里处理和管理。",
-                            symbol: "shippingbox",
-                            actionTitle: "导入 IPA"
-                        ) { picking = true }
-                        Button("前往下载") { store.selectTab(.downloads) }
-                            .font(.subheadline.weight(.medium))
-                            .buttonStyle(.borderless)
-                            .frame(minHeight: 44)
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-                .listRowBackground(Color.clear)
+            if isZIPLibrary {
+                zipLibrarySections
             } else {
-                Section {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("应用包 - 需长按可签名 - 点击可以解密")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                        HStack(alignment: .firstTextBaseline, spacing: 2) {
-                            Text("本软件--大部分功能需要")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                            Text("长按")
-                                .font(.footnote.weight(.heavy))
-                                .foregroundStyle(.primary)
-                            Text("或者点击")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
+                if allEmpty && term.isEmpty {
+                    Section {
+                        VStack(spacing: 4) {
+                            EmptyState(
+                                title: "添加你的第一个 IPA",
+                                message: "导入安装包，或在下载完成后到这里处理和管理。",
+                                symbol: "shippingbox",
+                                actionTitle: "导入 IPA"
+                            ) { picking = true }
+                            Button("前往下载") { store.selectTab(.downloads) }
+                                .font(.subheadline.weight(.medium))
+                                .buttonStyle(.borderless)
+                                .frame(minHeight: 44)
                         }
+                        .frame(maxWidth: .infinity)
                     }
-                    .padding(.vertical, 4)
+                    .listRowBackground(Color.clear)
+                } else {
+                    Section {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("应用包 - 需长按可签名 - 点击可以解密")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                            HStack(alignment: .firstTextBaseline, spacing: 2) {
+                                Text("本软件--大部分功能需要")
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                                Text("长按")
+                                    .font(.footnote.weight(.heavy))
+                                    .foregroundStyle(.primary)
+                                Text("或者点击")
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+    
+                    Section {
+                        SearchInput(text: $term, placeholder: "搜索名称、版本或 Bundle ID", capsule: true)
+                        categoryPicker
+                    }
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+    
+                    if products { productSections } else { originalSections }
                 }
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
-                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+            }
+        }
+    }
 
-                Section {
-                    SearchInput(text: $term, placeholder: "搜索名称、版本或 Bundle ID", capsule: true)
-                    categoryPicker
+    @ViewBuilder private var zipLibrarySections: some View {
+        Section {
+            SearchInput(text: $term, placeholder: "搜索 ZIP 名称", capsule: true)
+        }
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+
+        if filteredZips.isEmpty {
+            Section {
+                EmptyState(
+                    title: term.isEmpty ? "ZIP库还是空的" : "没有匹配的 ZIP",
+                    message: term.isEmpty ? "导入 ZIP 压缩包，解压后会自动识别并归类其中的 IPA 和插件。" : "试试换个关键词，或清除搜索条件。",
+                    symbol: "doc.zipper",
+                    actionTitle: term.isEmpty ? "导入 ZIP" : "清除搜索"
+                ) {
+                    if term.isEmpty { picking = true } else { term = "" }
                 }
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
-                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
-
-                if products { productSections } else { originalSections }
+            }
+            .listRowBackground(Color.clear)
+        } else {
+            Section {
+                ForEach(filteredZips, id: \\.id) { job in
+                    zipRow(job)
+                }
+            } footer: {
+                Text("长按 ZIP 可选择「解压并归类」；解压后会自动识别 IPA 和插件文件。")
             }
         }
     }
@@ -681,42 +720,7 @@ struct PackagesView: View {
                     Text("原始 IPA 是处理来源，可能已加密，也可能本来就未加密。")
                 }
             }
-            if !filteredPlugins.isEmpty {
-                Section {
-                    if pluginsExpanded {
-                        ForEach(filteredPlugins, id: \.id) { job in
-                            pluginRow(job)
-                        }
-                    }
-                } header: {
-                    groupToggleRow(expanded: $pluginsExpanded, count: filteredPlugins.count,
-                                    title: "插件库", symbol: "puzzlepiece.extension")
-                } footer: {
-                    Text("动态库 / Deb 插件保存在此，后续签名时可勾选注入到应用。")
-                }
-            }
-            if !filteredZips.isEmpty {
-                Section {
-                    if zipsExpanded {
-                        ForEach(filteredZips, id: \.id) { job in
-                            zipRow(job)
-                        }
-                    }
-                } header: {
-                    groupToggleRow(expanded: $zipsExpanded, count: filteredZips.count,
-                                    title: "压缩包库", symbol: "doc.zipper")
-                } footer: {
-                    HStack(alignment: .firstTextBaseline, spacing: 2) {
-                        Text("普通 zip 压缩包保存在此；")
-                        Text("长按")
-                            .font(.footnote.weight(.heavy))
-                            .foregroundStyle(.primary)
-                        Text("「解压」后自动识别其中的 IPA / 插件并归类。")
-                    }
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                }
-            }
+
         }
     }
 
