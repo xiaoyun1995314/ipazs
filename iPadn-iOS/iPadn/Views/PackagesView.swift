@@ -2,8 +2,9 @@ import SwiftUI
 import ZIPFoundation
 
 struct PackagesView: View {
-    /// When true, this view is presented as the dedicated ZIP workspace.
+    /// Dedicated ZIP and plugin library workspaces reuse the original package actions.
     var isZIPLibrary = false
+    var isPluginLibrary = false
     /// true when the package library is embedded as the IPA workspace in SigningCenterView.
     var isSigningCenterEmbedded = false
     @EnvironmentObject private var store: ToolStore
@@ -207,6 +208,7 @@ struct PackagesView: View {
     private var allEmpty: Bool { originalCount == 0 && outputCount == 0 && !service.isRunning && !importing && importedIDs.isEmpty }
     private var hasVisibleItems: Bool {
         if isZIPLibrary { return !filteredZips.isEmpty }
+        if isPluginLibrary { return !filteredPlugins.isEmpty }
         if products { return !(outputs.isEmpty && filteredOrphans.isEmpty) }
         #if canImport(TestFlightKit)
         return !(originals.isEmpty && filteredStandalone.isEmpty && filteredTFItems.isEmpty)
@@ -230,8 +232,8 @@ struct PackagesView: View {
     var body: some View {
         library
             .toolPage()
-            .navigationTitle(isZIPLibrary ? "ZIP库" : (isSigningCenterEmbedded ? "签名中心" : "应用包"))
-            .navigationBarTitleDisplayMode(isZIPLibrary || isSigningCenterEmbedded ? .inline : .large)
+            .navigationTitle(isZIPLibrary ? "ZIP库" : (isPluginLibrary ? "插件库" : (isSigningCenterEmbedded ? "签名中心" : "应用包")))
+            .navigationBarTitleDisplayMode(isZIPLibrary || isPluginLibrary || isSigningCenterEmbedded ? .inline : .large)
             .toolbar { libraryToolbar }
             .packageFilePresenter($presentation)
             #if canImport(TestFlightKit)
@@ -342,7 +344,7 @@ struct PackagesView: View {
 
     private var library: some View {
         List {
-            DecryptLiveSummary()
+            if !isZIPLibrary && !isPluginLibrary { DecryptLiveSummary() }
             if importing || !importedIDs.isEmpty { importProgress }
             if let importIssue {
                 Section {
@@ -365,6 +367,8 @@ struct PackagesView: View {
             }
             if isZIPLibrary {
                 zipLibrarySections
+            } else if isPluginLibrary {
+                pluginLibrarySections
             } else {
                 if allEmpty && term.isEmpty {
                     Section {
@@ -448,6 +452,37 @@ struct PackagesView: View {
                 }
             } footer: {
                 Text("长按 ZIP 可选择「解压并归类」；解压后会自动识别 IPA 和插件文件。")
+            }
+        }
+    }
+
+    @ViewBuilder private var pluginLibrarySections: some View {
+        Section {
+            SearchInput(text: $term, placeholder: "搜索插件名称", capsule: true)
+        }
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+
+        if filteredPlugins.isEmpty {
+            Section {
+                EmptyState(
+                    title: term.isEmpty ? "插件库还是空的" : "没有匹配的插件",
+                    message: term.isEmpty ? "导入 dylib 或 deb 插件，之后可在 IPA 签名时选择注入。" : "试试换个关键词，或清除搜索条件。",
+                    symbol: "puzzlepiece.extension",
+                    actionTitle: term.isEmpty ? "导入插件" : "清除搜索"
+                ) {
+                    if term.isEmpty { picking = true } else { term = "" }
+                }
+            }
+            .listRowBackground(Color.clear)
+        } else {
+            Section {
+                ForEach(filteredPlugins, id: \\.id) { job in
+                    pluginRow(job)
+                }
+            } footer: {
+                Text("dylib / deb 插件保存在此。签名 IPA 时可选择支持的插件进行注入。")
             }
         }
     }
