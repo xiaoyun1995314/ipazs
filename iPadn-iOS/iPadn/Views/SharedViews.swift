@@ -406,7 +406,7 @@ struct RootView: View {
     private let purchasedDestination = Destination(id: .purchased, title: "已购", symbol: "bag.fill", kind: .tabPurchased)
     private let accountsDestination = Destination(id: .accounts, title: "账号", symbol: "person.crop.circle.fill", kind: .tabAccount)
 
-    /// 底部标签：搜索 / 发现 / 下载 / 应用包 / 账号；已购改为搜索页内入口。
+    /// 底部标签：搜索 / 发现 / 下载 / 签名中心 / 账号；已购改为搜索页内入口。
     private var destinations: [Destination] {
         [searchDestination, sourcesDestination, downloadsDestination, packagesDestination, accountsDestination]
     }
