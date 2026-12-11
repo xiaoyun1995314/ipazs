@@ -2,6 +2,8 @@ import SwiftUI
 import ZIPFoundation
 
 struct PackagesView: View {
+    /// true when the package library is embedded as the IPA workspace in SigningCenterView.
+    var isSigningCenterEmbedded = false
     @EnvironmentObject private var store: ToolStore
     @EnvironmentObject private var manager: DownloadManager
     @Environment(\.scenePhase) private var scenePhase
@@ -225,7 +227,7 @@ struct PackagesView: View {
     var body: some View {
         library
             .toolPage()
-            .navigationTitle("应用包")
+            .navigationTitle(isSigningCenterEmbedded ? "签名中心" : "应用包")
             .navigationBarTitleDisplayMode(.large)
             .toolbar { libraryToolbar }
             .packageFilePresenter($presentation)
