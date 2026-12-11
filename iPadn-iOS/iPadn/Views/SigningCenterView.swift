@@ -22,9 +22,23 @@ enum SigningCenterSection: String, CaseIterable, Identifiable {
     }
 }
 
+/// One-shot handoff from DownloadsView: the original completed IPA job is reused directly.
+@MainActor
+final class SigningCenterRoute: ObservableObject {
+    static let shared = SigningCenterRoute()
+    @Published var pendingJob: DownloadJob?
+
+    func open(_ job: DownloadJob) {
+        pendingJob = job
+    }
+}
+
 /// Replaces the old bottom “应用包” destination while retaining its package,
 /// download, decrypt, import, and export workflows inside the IPA workspace.
 struct SigningCenterView: View {
+    @EnvironmentObject private var store: ToolStore
+    @ObservedObject private var route = SigningCenterRoute.shared
+    @State private var signingJob: DownloadJob?
     @State private var section: SigningCenterSection = .ipa
 
     var body: some View {
@@ -50,6 +64,19 @@ struct SigningCenterView: View {
         }
         .navigationTitle("签名中心")
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear { consumePendingJob() }
+        .onChange(of: route.pendingJob?.id) { _ in consumePendingJob() }
+        .sheet(item: $signingJob) { job in
+            SigningSignView(job: job)
+                .sheetNotice()
+        }
+    }
+
+    private func consumePendingJob() {
+        guard let job = route.pendingJob else { return }
+        route.pendingJob = nil
+        section = .ipa
+        signingJob = job
     }
 
     private var categoryBar: some View {
