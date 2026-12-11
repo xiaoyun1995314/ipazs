@@ -20,6 +20,9 @@ import PhotosUI
 /// 签名证书管理：导入 p12（弹密码框）、导入 mobileprovision、选中、删除；
 /// 下方列出已签名产物，可分享 / 保存 / 删除。
 struct SigningCertificatesView: View {
+    /// nil 保留旧的完整证书管理页；签名中心按顶栏分类显示单独内容。
+    var mode: SigningCenterSection? = nil
+    var embedded = false
     @EnvironmentObject private var store: ToolStore
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var signing = SigningStore.shared
@@ -39,18 +42,29 @@ struct SigningCertificatesView: View {
     private enum ImportKind { case p12, profile }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                certificateSection
-                profileSection
-                signedSection
+        Group {
+            if embedded {
+                content
+            } else {
+                NavigationStack { content }
             }
+        }
+    }
+
+    private var content: some View {
+        Form {
+            if mode == nil || mode == .certificates { certificateSection }
+            if mode == nil || mode == .profiles { profileSection }
+            if mode == nil || mode == .signed { signedSection }
+        }
             .toolPage()
-            .navigationTitle("签名证书")
+            .navigationTitle(mode?.title ?? "签名证书")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { dismiss() }
+                if !embedded {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("完成") { dismiss() }
+                    }
                 }
             }
             .sheet(isPresented: $importing) {
