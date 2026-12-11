@@ -45,7 +45,7 @@ struct SigningCertificatesView: View {
     @State private var signedIcons: [URL: URL] = [:]
     @State private var credentialTab: CredentialTab = .certificates
 
-    private enum CredentialTab {
+    private enum CredentialTab: Hashable {
         case certificates
         case profiles
     }
