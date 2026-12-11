@@ -1,7 +1,5 @@
 name: Build ipazs
 on:
-  push:
-    branches: [ main, feature/global-qjbj-background, 公告, 签名安装开发 ]
   workflow_dispatch:
 
 permissions:
