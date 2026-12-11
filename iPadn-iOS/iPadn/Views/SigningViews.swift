@@ -43,6 +43,12 @@ struct SigningCertificatesView: View {
     @State private var signedFiles: [SignedFile] = []
     @State private var signedApps: [URL: StoreApp] = [:]
     @State private var signedIcons: [URL: URL] = [:]
+    @State private var credentialTab: CredentialTab = .certificates
+
+    private enum CredentialTab {
+        case certificates
+        case profiles
+    }
 
     private enum ImportKind { case p12, profile }
 
@@ -58,9 +64,27 @@ struct SigningCertificatesView: View {
 
     private var content: some View {
         Form {
-            if mode == nil || mode == .certificates { certificateSection }
-            if mode == nil || mode == .profiles { profileSection }
-            if mode == nil || mode == .signed { signedSection }
+            if mode == nil {
+                certificateSection
+                profileSection
+                signedSection
+            } else if mode == .certificates {
+                Section {
+                    Picker("管理项目", selection: $credentialTab) {
+                        Text("证书").tag(CredentialTab.certificates)
+                        Text("描述文件").tag(CredentialTab.profiles)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                }
+                if credentialTab == .certificates {
+                    certificateSection
+                } else {
+                    profileSection
+                }
+            } else if mode == .signed {
+                signedSection
+            }
         }
             .toolPage()
             .navigationTitle(embedded ? "签名中心" : (mode?.title ?? "签名证书"))
