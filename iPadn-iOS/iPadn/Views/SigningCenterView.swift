@@ -62,9 +62,7 @@ struct SigningCenterView: View {
                 case .certificates:
                     SigningCertificatesView(mode: .certificates, embedded: true)
                 case .plugins:
-                    SigningPluginsView {
-                        section = .ipa
-                    }
+                    PackagesView(isPluginLibrary: true)
                 case .signed:
                     SigningCertificatesView(mode: .signed, embedded: true)
                 }
@@ -125,67 +123,4 @@ struct SigningCenterView: View {
     }
 }
 
-/// The injection workspace lists usable dylib plugins. Actual injection is
-/// performed against a selected IPA from the IPA signing workflow.
-private struct SigningPluginsView: View {
-    @EnvironmentObject private var manager: DownloadManager
-    let onChooseIPA: () -> Void
 
-    private var plugins: [DownloadJob] {
-        manager.jobs.filter { job in
-            guard job.rawFormat == nil, job.status == .completed,
-                  manager.fileURL(job) != nil else { return false }
-            return PackageKind(rawValue: job.packageKind ?? "") == .dylib
-        }.sorted {
-            $0.app.name.localizedStandardCompare($1.app.name) == .orderedAscending
-        }
-    }
-
-    var body: some View {
-        List {
-            Section {
-                if plugins.isEmpty {
-                    EmptyState(
-                        title: "暂无可注入插件",
-                        message: "先在下载或应用包中导入并完成 dylib 插件，再回到这里使用。",
-                        symbol: "puzzlepiece.extension"
-                    )
-                } else {
-                    ForEach(plugins) { plugin in
-                        HStack(spacing: 12) {
-                            AppIcon(url: manager.packageIconURL(plugin) ?? plugin.app.iconURL, size: 42)
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(verbatim: PackageStage.displayName(plugin.app.name))
-                                    .font(.body.weight(.medium))
-                                Text([plugin.conciseVersionLabel, plugin.app.bundleID]
-                                    .filter { !$0.isEmpty }
-                                    .joined(separator: " · "))
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(2)
-                            }
-                            Spacer(minLength: 0)
-                            Image(systemName: "checkmark.seal.fill")
-                                .foregroundStyle(.tint)
-                        }
-                        .padding(.vertical, 3)
-                    }
-                }
-            } header: {
-                Text("可用注入插件")
-            } footer: {
-                Text("选择 IPA 后，在签名操作页勾选需要注入的 dylib。插件会随目标 IPA 一起签名，不会单独安装。")
-            }
-
-            Section {
-                Button(action: onChooseIPA) {
-                    Label("选择 IPA，开始插件注入", systemImage: "signature")
-                        .font(.body.weight(.semibold))
-                }
-                .disabled(plugins.isEmpty)
-            }
-        }
-        .listStyle(.insetGrouped)
-        .toolPage()
-    }
-}
