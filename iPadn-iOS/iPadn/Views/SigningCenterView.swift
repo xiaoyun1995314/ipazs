@@ -5,7 +5,6 @@ import UIKit
 enum SigningCenterSection: String, CaseIterable, Identifiable {
     case ipa
     case certificates
-    case profiles
     case plugins
     case signed
 
@@ -15,7 +14,6 @@ enum SigningCenterSection: String, CaseIterable, Identifiable {
         switch self {
         case .ipa: return "IPA签名"
         case .certificates: return "证书管理"
-        case .profiles: return "描述文件"
         case .plugins: return "插件注入"
         case .signed: return "已签名"
         }
@@ -59,8 +57,6 @@ struct SigningCenterView: View {
                     PackagesView(isSigningCenterEmbedded: true)
                 case .certificates:
                     SigningCertificatesView(mode: .certificates, embedded: true)
-                case .profiles:
-                    SigningCertificatesView(mode: .profiles, embedded: true)
                 case .plugins:
                     SigningPluginsView {
                         section = .ipa
