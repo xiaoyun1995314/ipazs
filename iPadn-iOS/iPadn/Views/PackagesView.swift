@@ -2,7 +2,6 @@ import SwiftUI
 import ZIPFoundation
 
 struct PackagesView: View {
-    /// true when the package library is embedded as the IPA workspace in SigningCenterView.
     /// When true, this view is presented as the dedicated ZIP workspace.
     var isZIPLibrary = false
     /// true when the package library is embedded as the IPA workspace in SigningCenterView.
@@ -672,7 +671,7 @@ struct PackagesView: View {
             }
             return entries
         }()
-        if unifiedOriginals.isEmpty && currentStandalone.isEmpty && filteredPlugins.isEmpty && filteredZips.isEmpty {
+        if unifiedOriginals.isEmpty && currentStandalone.isEmpty {
             Section {
                 if term.isEmpty {
                     EmptyState(
