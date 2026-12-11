@@ -42,25 +42,31 @@ struct SigningCenterView: View {
     @State private var section: SigningCenterSection = .ipa
 
     var body: some View {
-        VStack(spacing: 0) {
-            categoryBar
-            Group {
-                switch section {
-                case .ipa:
-                    PackagesView(isSigningCenterEmbedded: true)
-                case .certificates:
-                    SigningCertificatesView(mode: .certificates, embedded: true)
-                case .profiles:
-                    SigningCertificatesView(mode: .profiles, embedded: true)
-                case .plugins:
-                    SigningPluginsView {
-                        section = .ipa
-                    }
-                case .signed:
-                    SigningCertificatesView(mode: .signed, embedded: true)
+        Group {
+            switch section {
+            case .ipa:
+                PackagesView(isSigningCenterEmbedded: true)
+            case .certificates:
+                SigningCertificatesView(mode: .certificates, embedded: true)
+            case .profiles:
+                SigningCertificatesView(mode: .profiles, embedded: true)
+            case .plugins:
+                SigningPluginsView {
+                    section = .ipa
                 }
+            case .signed:
+                SigningCertificatesView(mode: .signed, embedded: true)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // Reserve a dedicated safe-area strip for the category selector. Keeping
+        // it outside the child List/Form prevents the scrolling page from covering
+        // the selector during the first layout pass on iPhone.
+        .safeAreaInset(edge: .top, spacing: 0) {
+            categoryBar
+                .frame(minHeight: 48)
+                .background(Color(.systemBackground))
+                .zIndex(10)
         }
         .navigationTitle("签名中心")
         .navigationBarTitleDisplayMode(.inline)
@@ -106,7 +112,9 @@ struct SigningCenterView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
         }
-        .background(Color(.secondarySystemGroupedBackground))
+        .frame(maxWidth: .infinity)
+        .background(Color(.systemBackground))
+        .contentShape(Rectangle())
     }
 }
 
