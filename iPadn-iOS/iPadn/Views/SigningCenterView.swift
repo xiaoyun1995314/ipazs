@@ -79,7 +79,7 @@ struct SigningCenterView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
         }
-        .background(.bar)
+        .background(Color(.secondarySystemGroupedBackground))
     }
 }
 
