@@ -475,7 +475,7 @@ struct PackagesView: View {
             Section {
                 EmptyState(
                     title: term.isEmpty ? "插件库还是空的" : "没有匹配的插件",
-                    message: term.isEmpty ? "导入 dylib 或 deb 插件，之后可在 IPA 签名时选择注入。" : "试试换个关键词，或清除搜索条件。",
+                    message: term.isEmpty ? "导入 dylib、framework、so 或 deb 插件，之后可在 IPA 签名时选择支持的动态库注入。" : "试试换个关键词，或清除搜索条件。",
                     symbol: "puzzlepiece.extension",
                     actionTitle: term.isEmpty ? "导入插件" : "清除搜索"
                 ) {
@@ -489,7 +489,7 @@ struct PackagesView: View {
                     pluginRow(job)
                 }
             } footer: {
-                Text("dylib / deb 插件保存在此。签名 IPA 时可选择支持的插件进行注入。")
+                Text("dylib / framework / so / deb 插件保存在此；目前签名时可选择支持的动态库，deb 暂不支持直接注入。")
             }
         }
     }
@@ -1689,7 +1689,7 @@ struct PackagesView: View {
         if isZIPLibrary {
             supportedURLs = urls.filter { $0.pathExtension.lowercased() == "zip" }
         } else if isPluginLibrary {
-            supportedURLs = urls.filter { ["dylib", "deb"].contains($0.pathExtension.lowercased()) }
+            supportedURLs = urls.filter { ["dylib", "deb", "framework", "so"].contains($0.pathExtension.lowercased()) }
         } else {
             supportedURLs = urls
         }
@@ -1699,11 +1699,11 @@ struct PackagesView: View {
             }
         }
         guard !supportedURLs.isEmpty else {
-            importIssue = isZIPLibrary ? "ZIP库只接受 .zip 文件。" : (isPluginLibrary ? "插件库只接受 .dylib 或 .deb 文件。" : "没有可导入的文件。")
+            importIssue = isZIPLibrary ? "ZIP库只接受 .zip 文件。" : (isPluginLibrary ? "插件库只接受 .dylib、.framework、.so 或 .deb 文件。" : "没有可导入的文件。")
             return
         }
         if supportedURLs.count != urls.count {
-            importIssue = isZIPLibrary ? "已跳过非 ZIP 文件。" : (isPluginLibrary ? "已跳过非 dylib / deb 文件。" : nil)
+            importIssue = isZIPLibrary ? "已跳过非 ZIP 文件。" : (isPluginLibrary ? "已跳过非插件文件。" : nil)
         } else {
             importIssue = nil
         }
