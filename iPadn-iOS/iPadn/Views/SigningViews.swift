@@ -279,7 +279,7 @@ struct SigningCertificatesView: View {
         let app = signedApps[file.url]
         let displayName = app?.name.isEmpty == false ? app!.name : file.url.deletingPathExtension().lastPathComponent
         let subtitle = app?.version.isEmpty == false ? "版本 " + app!.version : file.detail
-        HStack(alignment: .center, spacing: 12) {
+        return HStack(alignment: .center, spacing: 12) {
             AppIcon(url: signedIcons[file.url], size: 44)
             VStack(alignment: .leading, spacing: 3) {
                 Text(verbatim: displayName)
