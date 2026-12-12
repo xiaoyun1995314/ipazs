@@ -248,6 +248,8 @@ struct DownloadJob: Codable, Identifiable {
     var packageKind: String?
     /// 插件库归属文件夹；nil 表示默认库，兼容旧任务数据。
     var pluginFolder: String?
+    /// True after a downloaded plugin's destination has been explicitly confirmed.
+    var pluginFolderConfirmed: Bool?
     // Mac App Store package that must be processed by StoreAgent on device;
     // its dpInfo lives in MacPackageSecrets until processing succeeds.
     var protectedMacPackage: Bool?
