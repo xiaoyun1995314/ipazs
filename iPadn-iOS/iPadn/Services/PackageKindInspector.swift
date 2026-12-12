@@ -55,12 +55,9 @@ enum PackageKindInspector {
             }
         }
 
-        // ZIP / IPA：魔数 PK\x03\x04（或空包 PK\x05\x06）。
+        // ZIP 始终作为独立压缩包归档，不扫描内部内容来改变分类，也不自动解压或导入插件。
+        // 只有 IPA 扩展名才进入 IPA 解析流程；普通 ZIP 内即使包含 deb / dylib / Framework，也保留在 ZIP 库。
         if header.starts(with: Data("PK".utf8)) {
-            if zipContainsPayload(url) { return .app }
-            // zip 内若打包了 deb / dylib / framework / 越狱插件目录，归为插件。
-            if let kind = zipPluginKind(url) { return kind }
-            // 单文件 dylib 不会进这里；zip 内既无 Payload 也无插件，归为普通压缩包。
             return .zip
         }
 
@@ -99,17 +96,7 @@ enum PackageKindInspector {
         return archive.entries.contains { $0.hasPayloadApp }
     }
 
-    /// zip 内打包的插件种类：含 deb 条目归 .deb，其余动态库类归 .dylib；无插件返回 nil。
-    private static func zipPluginKind(_ url: URL) -> PackageKind? {
-        guard let archive = ZipDirectory(url: url) else { return nil }
-        var hasDylib = false
-        for entry in archive.entries {
-            let lower = entry.name.lowercased()
-            if lower.hasSuffix(".deb") { return .deb }
-            if entry.hasPluginContent { hasDylib = true }
-        }
-        return hasDylib ? .dylib : nil
-    }
+
 }
 
 private extension ZipEntry {
