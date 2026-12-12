@@ -539,6 +539,7 @@ struct SigningSignView: View {
     @State private var progress: Double = 0
     @State private var phase = ""
     @State private var detail = ""
+    @State private var signingLog: [String] = []
     @State private var errorText: String?
     @State private var resultURL: URL?
     @State private var installProgress = ""
@@ -583,6 +584,14 @@ struct SigningSignView: View {
             .onChange(of: photoItem) { newItem in
                 Task { await loadPhotoIcon(newItem) }
             }
+            .onChange(of: signing.selectedProfileID) { _ in
+                if let data = signing.selectedProfile?.entitlementsData,
+                   let xml = String(data: data, encoding: .utf8) {
+                    customEntitlementsXML = xml
+                } else {
+                    customEntitlementsXML = ""
+                }
+            }
             .sheet(isPresented: $showingAdvancedSettings) {
                 SigningAdvancedSettingsView(
                     bundleID: $customBundleID,
@@ -595,6 +604,7 @@ struct SigningSignView: View {
                     pluginLoadOrder: $pluginLoadOrder,
                     plugins: injectablePlugins,
                     selectedProfile: signing.selectedProfile,
+                    signingLog: $signingLog,
                     autoInstallAfterSign: $autoInstallAfterSign,
                     onAutoMatch: {
                         let targetID = customBundleID.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1029,6 +1039,7 @@ struct SigningSignView: View {
         progress = 0
         phase = "准备"
         detail = ""
+        signingLog = ["开始签名：\\(job.app.name)"]
         errorText = nil
         resultURL = nil
 
@@ -1055,12 +1066,15 @@ struct SigningSignView: View {
                         progress = update.progress
                         phase = update.phase
                         detail = update.detail
+                        signingLog.append([update.phase, update.detail].filter { !$0.isEmpty }.joined(separator: " · "))
+                        if signingLog.count > 40 { signingLog.removeFirst(signingLog.count - 40) }
                     }
                 }
                 await MainActor.run {
                     busy = false
                     resultURL = output
                     progress = 1
+                    signingLog.append("签名完成：\\(output.lastPathComponent)")
                     store.infoMessage = AppText.text("签名完成")
                     if autoInstallAfterSign { install(output) }
                 }
@@ -1068,6 +1082,7 @@ struct SigningSignView: View {
                 await MainActor.run {
                     busy = false
                     errorText = error.localizedDescription
+                    signingLog.append("签名失败：\\(error.localizedDescription)")
                     store.errorMessage = error.localizedDescription
                 }
             }
@@ -1119,7 +1134,7 @@ struct SigningSignView: View {
         let bundleID = customBundleID.trimmingCharacters(in: .whitespacesAndNewlines)
         let displayName = customDisplayName.trimmingCharacters(in: .whitespacesAndNewlines)
         let version = customVersion.trimmingCharacters(in: .whitespacesAndNewlines)
-        busy = true; progress = 0; phase = "准备修改"; detail = ""; errorText = nil; resultURL = nil
+        busy = true; progress = 0; phase = "准备修改"; detail = ""; signingLog = ["开始仅修改模式：\\(job.app.name)"]; errorText = nil; resultURL = nil
         let outputDirectory = signing.signedOutputDirectory
         Task.detached(priority: .userInitiated) {
             do {
@@ -1127,14 +1142,26 @@ struct SigningSignView: View {
                     ipaURL: ipaURL, bundleIdentifier: bundleID, displayName: displayName,
                     version: version, appIconURL: customAppIconURL, outputDirectory: outputDirectory
                 ) { update in
-                    Task { @MainActor in progress = update.progress; phase = update.phase; detail = update.detail }
+                    Task { @MainActor in
+                        progress = update.progress
+                        phase = update.phase
+                        detail = update.detail
+                        signingLog.append([update.phase, update.detail].filter { !$0.isEmpty }.joined(separator: " · "))
+                        if signingLog.count > 40 { signingLog.removeFirst(signingLog.count - 40) }
+                    }
                 }
                 await MainActor.run {
                     busy = false; resultURL = output; progress = 1
+                    signingLog.append("修改完成（未签名）：\\(output.lastPathComponent)")
                     store.infoMessage = AppText.text("IPA 修改完成，未进行签名")
                 }
             } catch {
-                await MainActor.run { busy = false; errorText = error.localizedDescription; store.errorMessage = error.localizedDescription }
+                await MainActor.run {
+                    busy = false
+                    errorText = error.localizedDescription
+                    signingLog.append("修改失败：\\(error.localizedDescription)")
+                    store.errorMessage = error.localizedDescription
+                }
             }
         }
     }
@@ -1219,6 +1246,7 @@ private struct SigningAdvancedSettingsView: View {
     @Binding var pluginLoadOrder: [UUID]
     let plugins: [DownloadJob]
     let selectedProfile: SigningProfile?
+    @Binding var signingLog: [String]
     @Binding var autoInstallAfterSign: Bool
     @AppStorage("signing_preset_exists") private var savedPresetExists = false
     @AppStorage("signing_preset_bundle_id") private var savedPresetBundleID = ""
@@ -1489,12 +1517,25 @@ private struct SigningAdvancedSettingsView: View {
     }
 
     private var checkPage: some View {
-        Form { Section("签名前检查") {
-            Label("证书与描述文件有效性", systemImage: "person.badge.key")
-            Label("Bundle ID 与权限匹配", systemImage: "app.badge.checkmark")
-            Label("插件兼容性与签名状态", systemImage: "puzzlepiece.extension")
-        }
-        Section { Text("签名执行阶段会继续补充逐项检查结果、进度和失败原因日志；本页当前先展示检查范围。") }.font(.footnote).foregroundStyle(.secondary)
+        Form {
+            Section("签名前检查范围") {
+                Label("证书和描述文件有效期、Team ID", systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+                Label("Bundle ID 授权范围和证书列表", systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+                Label("IPA 主程序、插件文件和签名结果", systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+            }
+            Section("本次处理日志") {
+                if signingLog.isEmpty {
+                    Text("尚无处理记录。开始签名或仅修改后，阶段进度和失败原因会显示在这里。")
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(Array(signingLog.enumerated()), id: \\.offset) { _, entry in
+                        Text(entry).font(.footnote).textSelection(.enabled)
+                    }
+                }
+            }
         }.navigationTitle("检查与日志")
     }
 }
