@@ -134,18 +134,103 @@ enum PackageContents {
         }
         return destination
     }
+    /// Creates an isolated working copy. The original IPA is never modified.
+    static func makeWorkingCopy(_ file: URL) throws -> URL {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("PackageContents", isDirectory: true)
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let destination = folder.appendingPathComponent("Edited-" + safeIPAName(file.lastPathComponent))
+        do { try FileManager.default.copyItem(at: file, to: destination) }
+        catch { try? FileManager.default.removeItem(at: folder); throw error }
+        return destination
+    }
+
+    private static func safeIPAName(_ name: String) -> String {
+        let base = (name as NSString).deletingPathExtension
+        let safe = PackageService.safeName(base)
+        return safe + ".ipa"
+    }
+
+    /// Replaces or adds one archive entry in the working IPA.
+    static func write(_ data: Data, to path: String, in file: URL) throws {
+        guard PackageService.isSafeArchivePath(path), !path.hasSuffix("/") else {
+            throw ToolError.message(AppText.text("文件路径无效"))
+        }
+        let archive = try Archive(url: file, accessMode: .update)
+        if let existing = archive[path] { try archive.remove(existing) }
+        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("PackageEntry-" + UUID().uuidString, isDirectory: true)
+        let source = scratch.appendingPathComponent(path)
+        try FileManager.default.createDirectory(at: source.deletingLastPathComponent(), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        try data.write(to: source, options: .atomic)
+        try archive.addEntry(with: path, relativeTo: scratch, compressionMethod: .deflate)
+    }
+
+    static func remove(_ path: String, from file: URL) throws {
+        guard PackageService.isSafeArchivePath(path) else { throw ToolError.message(AppText.text("文件路径无效")) }
+        let archive = try Archive(url: file, accessMode: .update)
+        let prefix = path.hasSuffix("/") ? path : path + "/"
+        let targets = archive.filter { $0.path == path || $0.path.hasPrefix(prefix) }
+        guard !targets.isEmpty else { throw ToolError.message(AppText.text("找不到这个文件")) }
+        for entry in targets { try archive.remove(entry) }
+    }
+
+    static func rename(_ path: String, to newPath: String, in file: URL) throws {
+        guard PackageService.isSafeArchivePath(path), PackageService.isSafeArchivePath(newPath),
+              !newPath.hasSuffix("/") else { throw ToolError.message(AppText.text("文件名无效")) }
+        let archive = try Archive(url: file, accessMode: .update)
+        guard let entry = archive[path], entry.type == .file else { throw ToolError.message(AppText.text("找不到这个文件")) }
+        guard archive[newPath] == nil else { throw ToolError.message(AppText.text("目标文件已存在")) }
+        var data = Data()
+        let checksum = try archive.extract(entry, consumer: { data.append($0) })
+        guard checksum == entry.checksum else { throw ToolError.message(AppText.text("文件校验失败")) }
+        try archive.remove(entry)
+        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("PackageEntry-" + UUID().uuidString, isDirectory: true)
+        let source = scratch.appendingPathComponent(newPath)
+        try FileManager.default.createDirectory(at: source.deletingLastPathComponent(), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        try data.write(to: source, options: .atomic)
+        try archive.addEntry(with: newPath, relativeTo: scratch, compressionMethod: .deflate)
+    }
+
+    static func textForEditing(_ path: String, from file: URL) throws -> String {
+        let archive = try Archive(url: file, accessMode: .read)
+        guard PackageService.isSafeArchivePath(path), let entry = archive[path], entry.type == .file,
+              entry.uncompressedSize <= 2 * 1024 * 1024 else {
+            throw ToolError.message(AppText.text("文件不存在或超过 2 MB，无法直接编辑"))
+        }
+        var data = Data()
+        let checksum = try archive.extract(entry, consumer: { data.append($0) })
+        guard checksum == entry.checksum else { throw ToolError.message(AppText.text("文件校验失败")) }
+        if let plist = try? PropertyListSerialization.propertyList(from: data, format: nil),
+           let xml = try? PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0),
+           let text = String(data: xml, encoding: .utf8) { return text }
+        guard let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .utf16) else {
+            throw ToolError.message(AppText.text("该文件不是可编辑的文本格式"))
+        }
+        return text
+    }
+
 }
 
-/// Browse what's inside a downloaded package and take single files out.
+/// Browse, edit and export files inside a working copy of an IPA.
 struct PackageContentsView: View {
     let file: URL
     var folder = ""
-    /// Shared by every level, so the archive is read once.
     var preloaded: [PackageItem]?
+    var isWorkingCopy = false
+    @State private var workingFile: URL?
     @State private var items: [PackageItem]?
     @State private var failure: String?
     @State private var query = ""
-    private var title: String { folder.isEmpty ? AppText.text("安装包内容") : (folder as NSString).lastPathComponent }
+    @State private var newFileName = ""
+    @State private var showingNewFile = false
+    @State private var showingImporter = false
+    @State private var sharing: SharedFile?
+    private var activeFile: URL { workingFile ?? file }
+    private var title: String { folder.isEmpty ? AppText.text("文件管理") : (folder as NSString).lastPathComponent }
+
     var body: some View {
         let all = items ?? preloaded
         List {
@@ -158,15 +243,28 @@ struct PackageContentsView: View {
                 Section {
                     ForEach(shown) { item in
                         if item.isFolder {
-                            NavigationLink { PackageContentsView(file: file, folder: item.path, preloaded: all) } label: {
+                            NavigationLink {
+                                PackageContentsView(file: activeFile, folder: item.path, preloaded: all, isWorkingCopy: true)
+                            } label: {
                                 Label(item.name, systemImage: "folder").lineLimit(1)
                             }
                         } else {
-                            NavigationLink { PackageFileView(file: file, item: item) } label: {
+                            NavigationLink { PackageFileView(file: activeFile, item: item) } label: {
                                 HStack {
                                     Label(item.name, systemImage: Self.symbol(item.name)).lineLimit(1)
                                     Spacer(minLength: 8)
                                     Text(Int64(clamping: item.size).byteLabel).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                }
+                            }
+                            .contextMenu {
+                                Button("重命名", systemImage: "pencil") {
+                                    newFileName = item.name
+                                    renameTarget = item
+                                    showingRename = true
+                                }
+                                Button("删除文件", systemImage: "trash", role: .destructive) {
+                                    deleteTarget = item
+                                    showingDelete = true
                                 }
                             }
                         }
@@ -178,19 +276,86 @@ struct PackageContentsView: View {
                 Section { HStack { ProgressView(); Text("正在读取…").foregroundStyle(.secondary) } }
             }
         }
-        .toolPage().navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+        .toolPage()
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $query, prompt: "搜索文件名")
+        .toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Menu {
+                    Button("添加文件", systemImage: "doc.badge.plus") { showingImporter = true }
+                    Button("导出修改后的 IPA", systemImage: "square.and.arrow.up") {
+                        sharing = SharedFile(url: activeFile)
+                    }.disabled(workingFile == nil)
+                } label: { Image(systemName: "ellipsis.circle") }
+            }
+        }
+        .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+            importFiles(result)
+        }
+        .alert("重命名文件", isPresented: $showingRename) {
+            TextField("文件名", text: $newFileName)
+            Button("保存") { performRename() }
+            Button("取消", role: .cancel) {}
+        } message: { Text("修改只会写入当前工作副本。") }
+        .alert("删除文件？", isPresented: $showingDelete) {
+            Button("删除", role: .destructive) { performDelete() }
+            Button("取消", role: .cancel) {}
+        } message: { Text("原始 IPA 不会被修改。") }
+        .sheet(item: $sharing) { ShareSheet(items: [$0.url]) }
         .task {
-            guard items == nil, preloaded == nil else { return }
-            let url = file
-            do { items = try await Task.detached(priority: .userInitiated) { try PackageContents.items(url) }.value }
-            catch { failure = AppText.text("无法读取安装包内容。") }
+            guard items == nil else { return }
+            do {
+                if isWorkingCopy { workingFile = file }
+                else { workingFile = try PackageContents.makeWorkingCopy(file) }
+                let url = activeFile
+                items = try await Task.detached(priority: .userInitiated) { try PackageContents.items(url) }.value
+            } catch { failure = AppText.text("无法读取安装包内容：") + error.localizedDescription }
         }
     }
+
+    @State private var renameTarget: PackageItem?
+    @State private var deleteTarget: PackageItem?
+    @State private var showingRename = false
+    @State private var showingDelete = false
+
+    private func importFiles(_ result: Result<[URL], Error>) {
+        do {
+            for source in try result.get() {
+                let accessed = source.startAccessingSecurityScopedResource()
+                defer { if accessed { source.stopAccessingSecurityScopedResource() } }
+                let data = try Data(contentsOf: source)
+                let destination = folder.isEmpty ? source.lastPathComponent : folder + "/" + source.lastPathComponent
+                try PackageContents.write(data, to: destination, in: activeFile)
+            }
+            reloadItems()
+        } catch { failure = error.localizedDescription }
+    }
+
+    private func performRename() {
+        guard let item = renameTarget else { return }
+        let clean = PackageService.safeName(newFileName)
+        let parent = (item.path as NSString).deletingLastPathComponent
+        let destination = parent.isEmpty ? clean : parent + "/" + clean
+        do { try PackageContents.rename(item.path, to: destination, in: activeFile); reloadItems() }
+        catch { failure = error.localizedDescription }
+    }
+
+    private func performDelete() {
+        guard let item = deleteTarget else { return }
+        do { try PackageContents.remove(item.path, from: activeFile); reloadItems() }
+        catch { failure = error.localizedDescription }
+    }
+
+    private func reloadItems() {
+        do { items = try PackageContents.items(activeFile); failure = nil }
+        catch { failure = error.localizedDescription }
+    }
+
     static func symbol(_ name: String) -> String {
         switch (name as NSString).pathExtension.lowercased() {
         case "png", "jpg", "jpeg", "gif", "heic", "pdf": return "photo"
-        case "plist", "json", "xml", "strings", "txt", "md": return "doc.text"
+        case "plist", "json", "xml", "strings", "txt", "md", "entitlements": return "doc.text"
         case "car": return "paintpalette"
         case "dylib", "framework", "": return "gearshape"
         default: return "doc"
@@ -198,8 +363,7 @@ struct PackageContentsView: View {
     }
 }
 
-/// One file: its details, a preview for text and images, and a way to take
-/// it out of the package.
+/// File details, text editor, replacement and extraction.
 private struct PackageFileView: View {
     let file: URL
     let item: PackageItem
@@ -209,9 +373,13 @@ private struct PackageFileView: View {
     @State private var busy = false
     @State private var failure: String?
     @State private var sharing: SharedFile?
+    @State private var editingText = false
+    @State private var draftText = ""
+    @State private var replacing = false
     private var kind: String { (item.name as NSString).pathExtension.lowercased() }
-    private var previewsText: Bool { ["plist", "json", "xml", "strings", "txt", "md", "entitlements"].contains(kind) && item.size <= 1024 * 1024 }
+    private var previewsText: Bool { ["plist", "json", "xml", "strings", "txt", "md", "entitlements"].contains(kind) && item.size <= 2 * 1024 * 1024 }
     private var previewsImage: Bool { ["png", "jpg", "jpeg", "gif", "heic"].contains(kind) && item.size <= 20 * 1024 * 1024 }
+
     var body: some View {
         Form {
             Section {
@@ -223,26 +391,57 @@ private struct PackageFileView: View {
             if let image {
                 Section("预览") { Image(uiImage: image).resizable().scaledToFit().frame(maxHeight: 280).frame(maxWidth: .infinity) }
             } else if let text {
-                Section("预览") { Text(text).font(.caption.monospaced()).textSelection(.enabled) }
+                Section("预览") { Text(text).font(.caption.monospaced()).textSelection(.enabled).lineLimit(30) }
             }
             if let failure { Section { InlineIssue(message: failure) } }
+            Section("编辑") {
+                if previewsText {
+                    Button("编辑文本内容", systemImage: "pencil") { openTextEditor() }.disabled(busy)
+                }
+                Button("替换文件", systemImage: "arrow.triangle.2.circlepath") { replacing = true }.disabled(busy)
+                Button("删除文件", systemImage: "trash", role: .destructive) {
+                    do { try PackageContents.remove(item.path, from: file); failure = "文件已从工作副本删除。" }
+                    catch { failure = error.localizedDescription }
+                }.disabled(busy)
+                Button("导出修改后的 IPA", systemImage: "square.and.arrow.up") { sharing = SharedFile(url: file) }
+            } footer: {
+                Text("所有修改只写入当前 IPA 的临时工作副本，原始安装包保持不变。导出修改后的 IPA 后，再进行签名或安装。")
+            }
             Section {
                 Button {
                     Task { if let url = await extract() { sharing = SharedFile(url: url) } }
                 } label: {
-                    HStack { Label("提取并分享", systemImage: "square.and.arrow.up"); if busy { Spacer(); ProgressView() } }
-                }
-                .disabled(busy)
-                .accessibilityIdentifier("pro.extract")
-            } footer: { Text("文件会复制到临时位置，不会改动安装包。") }
+                    HStack { Label("提取并分享此文件", systemImage: "square.and.arrow.up"); if busy { Spacer(); ProgressView() } }
+                }.disabled(busy)
+            }
         }
         .toolPage().navigationTitle(item.name).navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $editingText) {
+            NavigationStack {
+                TextEditor(text: $draftText)
+                    .font(.system(.body, design: .monospaced))
+                    .navigationTitle("编辑 \(item.name)")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) { Button("取消") { editingText = false } }
+                        ToolbarItem(placement: .confirmationAction) { Button("保存") { saveText() } }
+                    }
+            }
+        }
+        .fileImporter(isPresented: $replacing, allowedContentTypes: [.item]) { result in
+            do {
+                let source = try result.get()
+                let accessed = source.startAccessingSecurityScopedResource()
+                defer { if accessed { source.stopAccessingSecurityScopedResource() } }
+                try PackageContents.write(Data(contentsOf: source), to: item.path, in: file)
+                failure = "文件已替换到工作副本。"
+                extracted = nil
+            } catch { failure = error.localizedDescription }
+        }
         .sheet(item: $sharing) { ShareSheet(items: [$0.url]) }
         .task {
             guard previewsText || previewsImage, let url = await extract() else { return }
             let wantsImage = previewsImage
-            // Read and prepared off the main thread; long text is cut short so
-            // the page stays responsive.
             let preview = await Task.detached(priority: .userInitiated) { () -> (UIImage?, String?) in
                 guard let data = try? Data(contentsOf: url) else { return (nil, nil) }
                 if wantsImage {
@@ -251,11 +450,27 @@ private struct PackageFileView: View {
                     let size = CGSize(width: full.size.width * scale, height: full.size.height * scale)
                     return (await full.byPreparingThumbnail(ofSize: size) ?? full, nil)
                 }
-                return (nil, Self.readable(data).map(Self.shortened))
+                return (nil, Self.shortened(Self.readable(data) ?? ""))
             }.value
             image = preview.0; text = preview.1
         }
     }
+
+    private func openTextEditor() {
+        do { draftText = try PackageContents.textForEditing(item.path, from: file); editingText = true }
+        catch { failure = error.localizedDescription }
+    }
+
+    private func saveText() {
+        do {
+            try PackageContents.write(Data(draftText.utf8), to: item.path, in: file)
+            text = Self.shortened(draftText)
+            editingText = false
+            extracted = nil
+            failure = "已保存到当前 IPA 工作副本。"
+        } catch { failure = error.localizedDescription }
+    }
+
     private func extract() async -> URL? {
         if let extracted { return extracted }
         busy = true; defer { busy = false }
@@ -266,12 +481,12 @@ private struct PackageFileView: View {
             return url
         } catch { failure = error.localizedDescription; return nil }
     }
+
     nonisolated static func shortened(_ text: String) -> String {
         let limit = 20_000
         guard text.count > limit else { return text }
-        return String(text.prefix(limit)) + AppText.text("\n\n…（仅显示前 \(limit) 个字符，完整内容请提取后查看）")
+        return String(text.prefix(limit)) + AppText.text("\n\n…（仅显示前 \(limit) 个字符）")
     }
-    /// Text as is; property lists (often binary) as XML.
     nonisolated static func readable(_ data: Data) -> String? {
         if let plist = try? PropertyListSerialization.propertyList(from: data, format: nil),
            let xml = try? PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0) {
