@@ -2229,6 +2229,11 @@ private struct SigningFileManagerView: View {
         }
         .task { await refresh() }
         .refreshable { await refresh() }
+        .onChange(of: sourceIPAURL) { newURL in
+            // 父级切换或文件修改后，必须同步当前工作副本，避免继续读取旧 IPA。
+            workingIPAURL = newURL
+            Task { await refresh() }
+        }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.data], allowsMultipleSelection: false) { result in
             switch result {
             case .success(let urls):
