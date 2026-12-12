@@ -334,7 +334,7 @@ struct PackageContentsView: View {
                         packageRow(item, all: all)
                     }
                 } header: {
-                    Text(query.isEmpty ? "\\(visibleItems.count) 项" : "找到 \\(visibleItems.count) 个文件")
+                    Text(query.isEmpty ? "\(visibleItems.count) 项" : "找到 \(visibleItems.count) 个文件")
                 }
             } else {
                 Section { HStack { ProgressView(); Text("正在读取…").foregroundStyle(.secondary) } }
