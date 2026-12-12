@@ -539,9 +539,53 @@ final class DownloadManager: NSObject, ObservableObject {
             if FileManager.default.fileExists(atPath: LocalResources.stagingURL(job.id).path) { process(job.id) }
             else { fail(job.id, error: ToolError.message(AppText.text("下载文件丢失，请重试"))) }
         }
+        await recoverIPAsMisfiledAsZIP()
         discoverLocalFiles()
         reconcileCompletedLocalizedNames()
         persist(); schedule()
+    }
+
+    /// Earlier builds could mistake an IPA (a ZIP container) for a regular ZIP.
+    /// Inspect legacy .zip files by their IPA structure and move only confirmed
+    /// Payload/*.app archives back into the IPA collection. Ordinary ZIPs and
+    /// plugin archives are left untouched.
+    private func recoverIPAsMisfiledAsZIP() async {
+        let packageDirectory = LocalResources.packages
+        let candidates = await Task.detached(priority: .utility) { () -> [(oldName: String, newName: String, app: StoreApp)] in
+            let fm = FileManager.default
+            let files = (try? fm.contentsOfDirectory(at: packageDirectory, includingPropertiesForKeys: [.isRegularFileKey])) ?? []
+            var recovered: [(String, String, StoreApp)] = []
+            for file in files where file.pathExtension.lowercased() == "zip" {
+                guard (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
+                      let app = try? PackageService.inspect(file) else { continue }
+                let target = file.deletingPathExtension().appendingPathExtension("ipa")
+                guard !fm.fileExists(atPath: target.path) else { continue }
+                do {
+                    try fm.moveItem(at: file, to: target)
+                    recovered.append((file.lastPathComponent, target.lastPathComponent, app))
+                } catch { continue }
+            }
+            return recovered
+        }.value
+
+        guard !candidates.isEmpty else { return }
+        for item in candidates {
+            if let index = jobs.firstIndex(where: { $0.localFilename == item.oldName }) {
+                jobs[index].localFilename = item.newName
+                jobs[index].app = jobs[index].completing(with: item.app)
+                jobs[index].packageKind = PackageKind.app.rawValue
+                jobs[index].rawFormat = nil
+                jobs[index].status = .completed
+            } else {
+                var app = item.app
+                app.category = ""
+                jobs.append(DownloadJob(app: app, status: .completed,
+                                        downloaded: app.size, expected: app.size,
+                                        packageKind: PackageKind.app.rawValue,
+                                        localFilename: item.newName, origin: "import"))
+            }
+        }
+        persist()
     }
 
     /// Heals previously completed jobs whose `app.name` was overwritten by an ASCII Info.plist
