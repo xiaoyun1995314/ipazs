@@ -1067,7 +1067,7 @@ struct SigningSignView: View {
             startModificationOnly()
             return
         }
-        guard let ipaURL = manager.fileURL(job),
+        guard let ipaURL = signingInputURL,
               let certificate = signing.selectedCertificate,
               let profile = signing.selectedProfile else {
             errorText = AppText.text("缺少证书或描述文件，请先在「签名证书」中导入并选中。")
