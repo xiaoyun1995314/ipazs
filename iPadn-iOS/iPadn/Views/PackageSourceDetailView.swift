@@ -327,7 +327,7 @@ struct PackageSourceDetailView: View {
                 Label("安装包信息", systemImage: "info.circle")
             }
             NavigationLink { PackageContentsView(file: url) } label: {
-                Label("浏览安装包内容", systemImage: "folder")
+                Label("文件管理", systemImage: "folder")
             }
             Text(verbatim: url.lastPathComponent)
                 .font(.footnote.monospaced())
