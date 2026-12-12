@@ -124,6 +124,11 @@ enum SigningEngine {
             try applyInjections(request.injections, to: appURL, onUpdate: onUpdate)
         }
 
+        // App Extension 需要在各自 .appex 内嵌入描述文件；Zsign 默认只写主 App 的 profile。
+        if request.embedProvision {
+            try embedProvisionInExtensions(appURL: appURL, profileURL: request.profileURL)
+        }
+
         // 自定义图标：把选中 PNG 缩放覆盖 AppIcon.appiconset 内所有尺寸。
         if let iconURL = request.appIconURL {
             onUpdate(SigningProgress(phase: "替换图标", progress: 0.40, detail: iconURL.lastPathComponent))
@@ -426,10 +431,53 @@ enum SigningEngine {
                       SigningGateway.isSigned(executablePath: nestedExecutableURL.path) else {
                     throw SigningEngineError.signFailed("嵌套组件签名校验失败：\(itemURL.lastPathComponent)")
                 }
+                if ext == "appex", requireProvision {
+                    let extensionProfile = itemURL.appendingPathComponent("embedded.mobileprovision")
+                    guard FileManager.default.fileExists(atPath: extensionProfile.path) else {
+                        throw SigningEngineError.signFailed("扩展缺少内嵌描述文件：\(itemURL.lastPathComponent)")
+                    }
+                }
             } else if ext == "dylib" {
                 guard SigningGateway.isSigned(executablePath: itemURL.path) else {
                     throw SigningEngineError.signFailed("动态库签名校验失败：\(itemURL.lastPathComponent)")
                 }
+            }
+        }
+    }
+
+    /// 将已通过 Bundle ID 授权检查的描述文件复制到每个 App Extension。
+    /// Zsign 递归签署 .appex，但其默认逻辑只在主 .app 写入 embedded.mobileprovision。
+    private static func embedProvisionInExtensions(appURL: URL, profileURL: URL) throws {
+        let fm = FileManager.default
+        let profileData: Data
+        do {
+            profileData = try Data(contentsOf: profileURL)
+        } catch {
+            throw SigningEngineError.signFailed("读取描述文件失败：\(error.localizedDescription)")
+        }
+        guard !profileData.isEmpty else {
+            throw SigningEngineError.signFailed("描述文件内容为空，无法嵌入 App Extension")
+        }
+        guard let enumerator = fm.enumerator(
+            at: appURL,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        ) else {
+            throw SigningEngineError.signFailed("无法扫描 App Extension")
+        }
+        for case let extensionURL as URL in enumerator where extensionURL.pathExtension.lowercased() == "appex" {
+            let infoURL = extensionURL.appendingPathComponent("Info.plist")
+            guard let infoData = try? Data(contentsOf: infoURL),
+                  let info = (try? PropertyListSerialization.propertyList(from: infoData, format: nil)) as? [String: Any],
+                  let identifier = info["CFBundleIdentifier"] as? String,
+                  !identifier.isEmpty else {
+                throw SigningEngineError.signFailed("无法读取扩展 Bundle ID：\(extensionURL.lastPathComponent)")
+            }
+            let destination = extensionURL.appendingPathComponent("embedded.mobileprovision")
+            do {
+                try profileData.write(to: destination, options: .atomic)
+            } catch {
+                throw SigningEngineError.signFailed("无法为扩展 \(identifier) 写入描述文件：\(error.localizedDescription)")
             }
         }
     }
