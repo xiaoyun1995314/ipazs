@@ -71,7 +71,7 @@ if include not in osdep_source:
     marker = '#include "qemu/osdep.h"'
     if osdep_source.count(marker) != 1:
         raise SystemExit("Unexpected Unicorn qemu/util/osdep.c include layout")
-    osdep.write_text(osdep_source.replace(marker, marker + "\\n" + include, 1))
+    osdep.write_text(osdep_source.replace(marker, marker + "\n" + include, 1))
 PY
 
 SDKROOT="$(xcrun --sdk iphoneos --show-sdk-path)"
