@@ -431,7 +431,7 @@ struct PackageContentsView: View {
                 HStack {
                     if selectionMode {
                         Image(systemName: selectedPaths.contains(item.path) ? "checkmark.circle.fill" : "circle")
-                            .foregroundStyle(selectedPaths.contains(item.path) ? .tint : .secondary)
+                            .foregroundStyle(selectedPaths.contains(item.path) ? Color.accentColor : Color.secondary)
                     }
                     Label(item.name, systemImage: "folder").lineLimit(1)
                 }
