@@ -544,6 +544,7 @@ struct SigningSignView: View {
     @State private var signingLog: [String] = []
     @State private var errorText: String?
     @State private var resultURL: URL?
+    @State private var batchOutputCount = 0
     @State private var installProgress = ""
     @State private var installing = false
     @State private var presentation: PackageFilePresentation?
@@ -951,6 +952,10 @@ struct SigningSignView: View {
                     Text(processingMode == .sign ? "签名完成" : "修改完成（未签名）")
                         .font(.headline)
                 }
+                if batchOutputCount > 1 {
+                    Text("本次批量签名已完成 \(batchOutputCount) 个 IPA，全部产物已保存到「已签名」分类。")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
                 if let resultURL {
                     Text(verbatim: resultURL.lastPathComponent)
                         .font(.caption)
@@ -1132,6 +1137,7 @@ struct SigningSignView: View {
         signingLog = [batchSigningEnabled ? "开始批量签名：\(requests.count) 个 IPA" : "开始签名：\(job.app.name)"]
         errorText = nil
         resultURL = nil
+        batchOutputCount = 0
 
         Task.detached(priority: .userInitiated) {
             do {
@@ -1155,6 +1161,7 @@ struct SigningSignView: View {
                 await MainActor.run {
                     busy = false
                     resultURL = outputs.last
+                    batchOutputCount = batchSigningEnabled ? outputs.count : 0
                     progress = 1
                     for output in outputs {
                         signingLog.append("签名完成：\(output.lastPathComponent)")
@@ -1600,10 +1607,12 @@ private struct SigningAdvancedSettingsView: View {
                     .foregroundStyle(.green)
                 Label("主程序、嵌套 App/App Extension/Framework 和 dylib 签名结果验证", systemImage: "checkmark.circle.fill")
                     .foregroundStyle(.green)
-                Label("多 IPA 批量任务与扩展 target 独立签名", systemImage: "clock")
+                Label("多 IPA 批量签名", systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+                Label("扩展 target 独立签名", systemImage: "clock")
             }
             Section {
-                Text("已接通自动匹配、IPA 结构与最低系统版本读取、签名前证书/描述文件及权限范围预检，以及签名后主程序和嵌套组件验证。多 IPA 批量签名和扩展 target 独立签名仍未接通。")
+                Text("已接通自动匹配、IPA 结构与最低系统版本读取、签名前证书/描述文件及权限范围预检、签名后主程序和嵌套组件验证，以及顺序批量签名。扩展 target 独立签名仍未接通。")
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }.navigationTitle("签名处理")
