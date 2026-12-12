@@ -631,6 +631,7 @@ enum SigningEngine {
                 guard !executableName.contains("/"), !executableName.contains("..") else { continue }
                 let binary = framework.appendingPathComponent(executableName)
                 guard fileManager.fileExists(atPath: binary.path), hasMachOMagic(at: binary) else { continue }
+                try? fileManager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: binary.path)
                 artifacts.append(SigningInjection(fileURL: framework, isFramework: true, weak: false))
             }
         }
@@ -647,6 +648,7 @@ enum SigningEngine {
                       hasMachOMagic(at: dylib),
                       seenNames.insert(dylib.lastPathComponent.lowercased()).inserted,
                       shouldInjectDebDylib(dylib, targetBundleID: targetBundleID) else { continue }
+                try? fileManager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dylib.path)
                 artifacts.append(SigningInjection(fileURL: dylib, isFramework: false, weak: false))
             }
         }
