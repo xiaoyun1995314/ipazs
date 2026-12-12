@@ -1180,13 +1180,13 @@ enum SigningEngine {
     private static func pack(_ source: URL, to destination: URL) throws {
         let fm = FileManager.default
         try? fm.removeItem(at: destination)
-        let archive = try Archive(url: destination, accessMode: .create)
+        let archive = try ZIPFoundation.Archive(url: destination, accessMode: .create)
         try addFiles(in: source, relativeTo: source, archive: archive, fm: fm)
     }
 
     private static func addFiles(in dir: URL,
                                  relativeTo root: URL,
-                                 archive: Archive,
+                                 archive: ZIPFoundation.Archive,
                                  fm: FileManager) throws {
         let children = try fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.isDirectoryKey], options: [])
         for child in children {

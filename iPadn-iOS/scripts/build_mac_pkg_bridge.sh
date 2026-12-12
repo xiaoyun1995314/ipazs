@@ -49,6 +49,18 @@ source = source.replace('set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FL
 if "-mcx16" in source:
     raise SystemExit("Unicorn host-only -mcx16 flag was not fully removed")
 path.write_text(source)
+
+# Apple Clang already defines __int128_t as a builtin type. The pinned
+# Unicorn fallback typedef conflicts with that definition on arm64 iOS.
+header = path.parent / "qemu/include/qemu/int128.h"
+header_source = header.read_text()
+old_typedef = "typedef Int128 __int128_t;"
+if header_source.count(old_typedef) != 1:
+    raise SystemExit("Unexpected Unicorn int128.h typedef layout")
+header.write_text(header_source.replace(
+    old_typedef,
+    "/* __int128_t is provided by Apple Clang on arm64. */"
+))
 PY
 
 SDKROOT="$(xcrun --sdk iphoneos --show-sdk-path)"
