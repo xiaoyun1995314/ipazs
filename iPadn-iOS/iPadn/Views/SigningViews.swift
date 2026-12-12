@@ -574,13 +574,13 @@ struct SigningSignView: View {
         return result
     }
 
-    /// 可注入的动态库插件（deb 引擎暂不解包，置灰不可选）。
+    /// 可注入的动态库、Framework、SO 与 Deb 插件。
     private var injectablePlugins: [DownloadJob] {
         manager.jobs.filter { candidate in
             guard candidate.rawFormat == nil, candidate.status == .completed,
                   manager.fileURL(candidate) != nil else { return false }
             let kind = PackageKind(rawValue: candidate.packageKind ?? "") ?? .app
-            return kind == .dylib
+            return kind.isPlugin
         }
     }
 
@@ -1525,7 +1525,7 @@ private struct SigningAdvancedSettingsView: View {
             }
             Section("选择要注入的插件") {
                 if plugins.isEmpty {
-                    Text("下载页或插件库中暂无可注入的 dylib、Framework 或 SO 文件。")
+                    Text("下载页或插件库中暂无可注入的 dylib、Framework、SO 或 Deb 文件。")
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(plugins) { plugin in
@@ -1556,7 +1556,7 @@ private struct SigningAdvancedSettingsView: View {
                 }
             }
             Section {
-                Text("此处选择与签名页插件列表同步。Dylib 和 SO 作为动态库注入；Framework 会按 Frameworks 目录结构复制并加入加载路径。Deb 仍未接入注入引擎。")
+                Text("此处选择与签名页插件列表同步。Dylib 和 SO 作为动态库注入；Framework 会按 Frameworks 目录结构复制并加入加载路径；Deb 会提取 MobileSubstrate、Frameworks 和 Application Support 白名单目录中的插件。不会执行 Deb 安装脚本，也会跳过符号链接和特殊文件。依赖 Substrate/ElleKit 的插件仍需要目标应用内有兼容运行时。")
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }.navigationTitle("插件注入")

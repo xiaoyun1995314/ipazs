@@ -9,6 +9,7 @@
 
 import Foundation
 import ZIPFoundation
+import SWCompression
 import ImageIO
 import CoreGraphics
 
@@ -18,12 +19,14 @@ struct SigningInjection: Identifiable, Hashable, Sendable {
     let fileURL: URL
     let isFramework: Bool
     let weak: Bool
+    let isResourceBundle: Bool
 
-    /// 单文件 dylib 用；framework 包由调用方按目录判定。
-    init(fileURL: URL, isFramework: Bool = false, weak: Bool = true) {
+    /// 单文件 dylib、Framework 或 Deb 解包后的资源 bundle。
+    init(fileURL: URL, isFramework: Bool = false, weak: Bool = true, isResourceBundle: Bool = false) {
         self.fileURL = fileURL
         self.isFramework = isFramework
         self.weak = weak
+        self.isResourceBundle = isResourceBundle
     }
 }
 
@@ -128,9 +131,13 @@ enum SigningEngine {
         // 签名前检查主应用和扩展的 Bundle ID 授权，避免只签好主程序却留下不可安装的 appex。
         try validateProvisionCoverage(appURL: appURL, request: request)
 
-        // 注入插件（主 bundle）。
-        if !request.injections.isEmpty {
-            try applyInjections(request.injections, to: appURL, onUpdate: onUpdate)
+        // Deb 使用 SWCompression 处理 TAR/XZ/GZip/BZip2；只提取白名单目录中的插件文件。
+        let preparedInjections = try prepareInjections(request.injections,
+                                                       workRoot: tempRoot,
+                                                       appURL: appURL,
+                                                       targetBundleID: request.bundleIdentifier)
+        if !preparedInjections.isEmpty {
+            try applyInjections(preparedInjections, to: appURL, onUpdate: onUpdate)
         }
 
         // App Extension 需要在各自 .appex 内嵌入描述文件；Zsign 默认只写主 App 的 profile。
@@ -476,6 +483,278 @@ enum SigningEngine {
         }
     }
 
+
+    // MARK: - Deb 插件解析
+
+    /// 将用户选中的 dylib / Framework / Deb 统一展开为可注入文件。
+    /// Deb 只提取已知越狱插件目录，不执行 maintainer scripts，也不提取符号链接或特殊文件。
+    private static func prepareInjections(_ injections: [SigningInjection],
+                                          workRoot: URL,
+                                          appURL: URL,
+                                          targetBundleID requestedBundleID: String) throws -> [SigningInjection] {
+        let bundleID: String
+        let trimmed = requestedBundleID.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty {
+            bundleID = trimmed
+        } else {
+            let infoURL = appURL.appendingPathComponent("Info.plist")
+            let info = (try? Data(contentsOf: infoURL))
+                .flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any] }
+            bundleID = info?["CFBundleIdentifier"] as? String ?? ""
+        }
+
+        var result: [SigningInjection] = []
+        for injection in injections {
+            if injection.fileURL.pathExtension.lowercased() == "deb" {
+                result.append(contentsOf: try extractDebArtifacts(at: injection.fileURL,
+                                                                  workRoot: workRoot,
+                                                                  targetBundleID: bundleID))
+            } else {
+                result.append(injection)
+            }
+        }
+        return result
+    }
+
+    private static func extractDebArtifacts(at debURL: URL,
+                                             workRoot: URL,
+                                             targetBundleID: String) throws -> [SigningInjection] {
+        let debData: Data
+        do {
+            debData = try Data(contentsOf: debURL, options: [.mappedIfSafe])
+        } catch {
+            throw SigningEngineError.injectionFailed("读取 Deb 失败：\(error.localizedDescription)")
+        }
+        guard debData.count >= 8, debData.count <= 128 * 1024 * 1024 else {
+            throw SigningEngineError.injectionFailed("Deb 文件为空或超过 128 MB 安全处理上限")
+        }
+
+        let (memberName, compressedTar) = try dataTarMember(from: debData)
+        let lowerName = memberName.lowercased()
+        let tarData: Data
+        do {
+            if lowerName == "data.tar" {
+                tarData = compressedTar
+            } else if lowerName.hasSuffix(".tar.gz") {
+                tarData = try GzipArchive.unarchive(archive: compressedTar)
+            } else if lowerName.hasSuffix(".tar.xz") {
+                tarData = try XZArchive.unarchive(archive: compressedTar)
+            } else if lowerName.hasSuffix(".tar.bz2") {
+                tarData = try BZip2.decompress(data: compressedTar)
+            } else if lowerName.hasSuffix(".tar.lzma") {
+                tarData = try LZMA.decompress(data: compressedTar)
+            } else {
+                throw SigningEngineError.injectionFailed("暂不支持 Deb 数据归档格式：\(memberName)")
+            }
+        } catch let error as SigningEngineError {
+            throw error
+        } catch {
+            throw SigningEngineError.injectionFailed("解压 \(memberName) 失败：\(error.localizedDescription)")
+        }
+        guard !tarData.isEmpty, tarData.count <= 256 * 1024 * 1024 else {
+            throw SigningEngineError.injectionFailed("Deb 解压后数据为空或超过 256 MB 安全处理上限")
+        }
+
+        let entries: [TarEntry]
+        do {
+            entries = try TarContainer.open(container: tarData)
+        } catch {
+            throw SigningEngineError.injectionFailed("TAR 目录损坏：\(error.localizedDescription)")
+        }
+        guard entries.count <= 50_000 else {
+            throw SigningEngineError.injectionFailed("Deb 文件条目过多，已停止提取")
+        }
+
+        let extractionRoot = workRoot.appendingPathComponent("Deb-\(UUID().uuidString)", isDirectory: true)
+        let fileManager = FileManager.default
+        try fileManager.createDirectory(at: extractionRoot, withIntermediateDirectories: true)
+        let allowedRoots = [
+            "Library/Frameworks",
+            "var/jb/Library/Frameworks",
+            "Library/MobileSubstrate/DynamicLibraries",
+            "var/jb/Library/MobileSubstrate/DynamicLibraries",
+            "Library/Application Support",
+            "var/jb/Library/Application Support"
+        ]
+        var totalExtracted = 0
+
+        for entry in entries {
+            let components = entry.info.name
+                .split(separator: "/", omittingEmptySubsequences: true)
+                .map(String.init)
+            guard !components.isEmpty,
+                  !components.contains(".."),
+                  !components.contains(".") else { continue }
+            let relativePath = components.joined(separator: "/")
+            guard allowedRoots.contains(where: { relativePath == $0 || relativePath.hasPrefix($0 + "/") }) else {
+                continue
+            }
+            let destination = extractionRoot.appendingPathComponent(relativePath)
+            switch entry.info.type {
+            case .directory:
+                try fileManager.createDirectory(at: destination, withIntermediateDirectories: true)
+            case .regular:
+                guard let content = entry.data else { continue }
+                guard content.count <= 64 * 1024 * 1024,
+                      totalExtracted <= 256 * 1024 * 1024 - content.count else {
+                    throw SigningEngineError.injectionFailed("Deb 插件文件超过安全提取大小限制")
+                }
+                totalExtracted += content.count
+                try fileManager.createDirectory(at: destination.deletingLastPathComponent(),
+                                                withIntermediateDirectories: true)
+                try content.write(to: destination, options: .atomic)
+            default:
+                // 不解包 symlink、hardlink、设备节点、FIFO 或未知类型。
+                continue
+            }
+        }
+
+        var artifacts: [SigningInjection] = []
+        var seenNames = Set<String>()
+
+        let frameworkRoots = allowedRoots.filter { $0.hasSuffix("/Frameworks") }
+        for relativeRoot in frameworkRoots {
+            let directory = extractionRoot.appendingPathComponent(relativeRoot, isDirectory: true)
+            guard let children = try? fileManager.contentsOfDirectory(at: directory,
+                                                                      includingPropertiesForKeys: [.isDirectoryKey],
+                                                                      options: [.skipsHiddenFiles]) else { continue }
+            for framework in children where framework.pathExtension.lowercased() == "framework" {
+                let attributes = try? fileManager.attributesOfItem(atPath: framework.path)
+                guard attributes?[.type] as? FileAttributeType != .typeSymbolicLink,
+                      (try? framework.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true,
+                      seenNames.insert(framework.lastPathComponent.lowercased()).inserted else { continue }
+                let infoURL = framework.appendingPathComponent("Info.plist")
+                let info = (try? Data(contentsOf: infoURL))
+                    .flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any] }
+                let executableName = (info?["CFBundleExecutable"] as? String)
+                    ?? framework.deletingPathExtension().lastPathComponent
+                guard !executableName.contains("/"), !executableName.contains("..") else { continue }
+                let binary = framework.appendingPathComponent(executableName)
+                guard fileManager.fileExists(atPath: binary.path), hasMachOMagic(at: binary) else { continue }
+                artifacts.append(SigningInjection(fileURL: framework, isFramework: true, weak: false))
+            }
+        }
+
+        let dylibRoots = allowedRoots.filter { $0.hasSuffix("MobileSubstrate/DynamicLibraries") }
+        for relativeRoot in dylibRoots {
+            let directory = extractionRoot.appendingPathComponent(relativeRoot, isDirectory: true)
+            guard let children = try? fileManager.contentsOfDirectory(at: directory,
+                                                                      includingPropertiesForKeys: nil,
+                                                                      options: [.skipsHiddenFiles]) else { continue }
+            for dylib in children where dylib.pathExtension.lowercased() == "dylib" {
+                let attributes = try? fileManager.attributesOfItem(atPath: dylib.path)
+                guard attributes?[.type] as? FileAttributeType != .typeSymbolicLink,
+                      hasMachOMagic(at: dylib),
+                      seenNames.insert(dylib.lastPathComponent.lowercased()).inserted,
+                      shouldInjectDebDylib(dylib, targetBundleID: targetBundleID) else { continue }
+                artifacts.append(SigningInjection(fileURL: dylib, isFramework: false, weak: false))
+            }
+        }
+
+        let supportRoots = allowedRoots.filter { $0.hasSuffix("Application Support") }
+        for relativeRoot in supportRoots {
+            let directory = extractionRoot.appendingPathComponent(relativeRoot, isDirectory: true)
+            guard let enumerator = fileManager.enumerator(at: directory,
+                                                          includingPropertiesForKeys: [.isDirectoryKey],
+                                                          options: [.skipsHiddenFiles]) else { continue }
+            for case let bundle as URL in enumerator where bundle.pathExtension.lowercased() == "bundle" {
+                let attributes = try? fileManager.attributesOfItem(atPath: bundle.path)
+                guard attributes?[.type] as? FileAttributeType != .typeSymbolicLink,
+                      (try? bundle.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true,
+                      seenNames.insert(bundle.lastPathComponent.lowercased()).inserted else { continue }
+                artifacts.append(SigningInjection(fileURL: bundle, isResourceBundle: true))
+            }
+        }
+
+        guard !artifacts.isEmpty else {
+            throw SigningEngineError.injectionFailed("Deb 中没有找到适用于应用的 Mach-O dylib、Framework 或资源 bundle")
+        }
+        return artifacts
+    }
+
+    /// 解析 Debian ar 外层容器，支持普通成员名、GNU 长文件名表和 BSD #1/ 扩展名。
+    private static func dataTarMember(from data: Data) throws -> (String, Data) {
+        let magic = Data("!<arch>\n".utf8)
+        guard data.count >= 8, data.prefix(8) == magic else {
+            throw SigningEngineError.injectionFailed("文件不是有效的 Debian ar 归档")
+        }
+        var offset = 8
+        var longNameTable = Data()
+        var found: (String, Data)?
+
+        while offset < data.count {
+            guard data.count - offset >= 60 else {
+                throw SigningEngineError.injectionFailed("Deb ar 成员头被截断")
+            }
+            let header = data.subdata(in: offset..<(offset + 60))
+            guard header[58] == 0x60, header[59] == 0x0A else {
+                throw SigningEngineError.injectionFailed("Deb ar 成员头标记无效")
+            }
+            let sizeText = String(data: header[48..<58], encoding: .ascii)?
+                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            guard let memberSize = Int(sizeText), memberSize >= 0 else {
+                throw SigningEngineError.injectionFailed("Deb ar 成员大小无效")
+            }
+            let contentStart = offset + 60
+            guard memberSize <= data.count - contentStart else {
+                throw SigningEngineError.injectionFailed("Deb ar 成员内容超出文件范围")
+            }
+            var memberData = data.subdata(in: contentStart..<(contentStart + memberSize))
+            let rawName = String(data: header[0..<16], encoding: .ascii)?
+                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if rawName == "//" {
+                longNameTable = memberData
+            } else if rawName != "/", !rawName.hasPrefix("__.SYMDEF") {
+                let resolvedName: String
+                if rawName.hasPrefix("#1/"), let nameLength = Int(rawName.dropFirst(3)),
+                   nameLength >= 0, nameLength <= memberData.count {
+                    resolvedName = String(data: memberData.prefix(nameLength), encoding: .utf8) ?? ""
+                    memberData = Data(memberData.dropFirst(nameLength))
+                } else if rawName.hasPrefix("/"), let nameOffset = Int(rawName.dropFirst()) {
+                    guard nameOffset >= 0, nameOffset < longNameTable.count else {
+                        throw SigningEngineError.injectionFailed("Deb GNU 长文件名偏移无效")
+                    }
+                    let tail = longNameTable.subdata(in: nameOffset..<longNameTable.count)
+                    let end = tail.firstIndex(where: { $0 == 0x2F || $0 == 0x0A || $0 == 0x00 }) ?? tail.endIndex
+                    resolvedName = String(data: tail[..<end], encoding: .utf8) ?? ""
+                } else {
+                    resolvedName = rawName.hasSuffix("/") ? String(rawName.dropLast()) : rawName
+                }
+                if resolvedName.lowercased().hasPrefix("data.tar") {
+                    guard found == nil else {
+                        throw SigningEngineError.injectionFailed("Deb 中存在多个 data.tar 数据成员")
+                    }
+                    found = (resolvedName, memberData)
+                }
+            }
+
+            offset = contentStart + memberSize
+            if memberSize % 2 == 1 { offset += 1 }
+        }
+        guard let found else {
+            throw SigningEngineError.injectionFailed("Deb 中没有找到 data.tar 数据成员")
+        }
+        return found
+    }
+
+    private static func shouldInjectDebDylib(_ dylibURL: URL, targetBundleID: String) -> Bool {
+        let filterURL = dylibURL.deletingPathExtension().appendingPathExtension("plist")
+        guard let data = try? Data(contentsOf: filterURL),
+              let plist = (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String: Any] else {
+            return true
+        }
+        let filter = plist["Filter"] as? [String: Any] ?? plist
+        if let bundles = filter["Bundles"] as? [String], !bundles.isEmpty,
+           !bundles.contains("*"), !bundles.contains(targetBundleID) {
+            return false
+        }
+        if let excluded = filter["ExcludedBundles"] as? [String],
+           excluded.contains(targetBundleID) {
+            return false
+        }
+        return true
+    }
+
     // MARK: - 注入
 
     private static func applyInjections(_ injections: [SigningInjection],
@@ -500,6 +779,17 @@ enum SigningEngine {
         // UUID 前缀 / 中文长名进入 load command。framework 仍放 Frameworks 子目录。
         var bareIndex = 0
         for injection in injections {
+            if injection.isResourceBundle {
+                let destination = appURL.appendingPathComponent(injection.fileURL.lastPathComponent, isDirectory: true)
+                try? fm.removeItem(at: destination)
+                do {
+                    try fm.copyItem(at: injection.fileURL, to: destination)
+                } catch {
+                    throw SigningEngineError.injectionFailed("资源 bundle \(injection.fileURL.lastPathComponent) · \(error.localizedDescription)")
+                }
+                onUpdate(SigningProgress(phase: "注入资源", progress: 0.39, detail: destination.lastPathComponent))
+                continue
+            }
             let loadPath: String
             let destination: URL
             if injection.isFramework {
