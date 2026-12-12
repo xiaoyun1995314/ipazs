@@ -11,6 +11,8 @@ enum PackageKind: String, Equatable {
     case dylib
     /// Cydia ar 归档插件包（.deb）。
     case deb
+    /// APP 内资源 Bundle（目录包）。
+    case bundle
     /// 普通 zip，内容无法明确归类。
     case zip
     /// 无法识别。
@@ -22,13 +24,14 @@ enum PackageKind: String, Equatable {
         case .app: return "应用"
         case .dylib: return "插件·动态库"
         case .deb: return "插件·Deb"
+        case .bundle: return "插件·资源包"
         case .zip: return "压缩包"
         case .unknown: return "未知"
         }
     }
 
     /// 是否属于可勾选注入的插件。
-    var isPlugin: Bool { self == .dylib || self == .deb }
+    var isPlugin: Bool { self == .dylib || self == .deb || self == .bundle }
 }
 
 enum PackageKindInspector {
@@ -66,6 +69,7 @@ enum PackageKindInspector {
         case "ipa": return .app
         case "dylib", "framework", "so": return .dylib
         case "deb": return .deb
+        case "bundle": return .bundle
         case "zip": return .zip
         default: break
         }
