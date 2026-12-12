@@ -30,7 +30,6 @@ struct PackagesView: View {
     @State private var pluginsExpanded = false
     @State private var zipsExpanded = false
     /// 正在解压的 zip 任务 id。
-    @State private var unzippingJobID: UUID?
     @State private var selectedZIPForPlugins: DownloadJob?
     @State private var pendingPluginFolderAssignment: DownloadJob?
     @StateObject private var pluginFolderStore = PluginLibraryFolderStore()
@@ -1200,7 +1199,7 @@ struct PackagesView: View {
         }
     }
 
-    /// 压缩包库行：普通 zip，提供解压（自动归类）、查看、分享、删除。
+    /// ZIP 库行：点击查看插件清单，选择性导入；原 ZIP 不会被删除。
     @ViewBuilder
     private func zipRow(_ job: DownloadJob) -> some View {
         let kind = kind(of: job)
@@ -1232,7 +1231,7 @@ struct PackagesView: View {
                 )
                 .contextMenu {
                     Button("查看插件清单并解压", systemImage: "list.bullet.rectangle") { selectedZIPForPlugins = job }
-                        .disabled(ui.protects(job.id) || unzippingJobID == job.id)
+                        .disabled(ui.protects(job.id))
                     Button("保存压缩包", systemImage: "folder") {
                         exportFile(url, suggestedName: rowName + ".zip", kind: .save)
                     }
@@ -1243,59 +1242,6 @@ struct PackagesView: View {
                         .disabled(ui.protects(job.id))
                 }
         }
-    }
-
-    /// 解压 zip 到临时目录，递归识别其中的 ipa / deb / dylib，逐个导入归类，再删原压缩包。
-    private func unzipJob(_ job: DownloadJob) {
-        guard let url = manager.fileURL(job), unzippingJobID == nil else { return }
-        unzippingJobID = job.id
-        Task { @MainActor in
-            let fm = FileManager.default
-            let tempRoot = fm.temporaryDirectory
-                .appendingPathComponent("zip-unzip-\(job.id.uuidString)", isDirectory: true)
-            do {
-                try fm.createDirectory(at: tempRoot, withIntermediateDirectories: true)
-                try fm.unzipItem(at: url, to: tempRoot)
-                let found = Self.collectPackageFiles(in: tempRoot)
-                if found.isEmpty {
-                    store.errorMessage = AppText.text("压缩包内未找到 IPA 或插件文件，原压缩包保留")
-                    try? fm.removeItem(at: tempRoot)
-                    unzippingJobID = nil
-                    return
-                }
-                var imported = 0
-                for file in found {
-                    do { try await manager.importFile(file); imported += 1 }
-                    catch { store.errorMessage = error.localizedDescription }
-                }
-                store.infoMessage = AppText.text("已解压并导入 \(imported) 个文件")
-                try? fm.removeItem(at: tempRoot)
-                // 解压完成后直接删除原 zip 任务与文件（不再弹确认）。
-                do {
-                    _ = try await manager.removeBatch(Set([job.id]))
-                    ui.markFilesChanged()
-                } catch { store.errorMessage = error.localizedDescription }
-            } catch {
-                try? fm.removeItem(at: tempRoot)
-                store.errorMessage = error.localizedDescription
-            }
-            unzippingJobID = nil
-        }
-    }
-
-    /// 递归收集目录内的 ipa / deb / dylib / framework / so 文件（跳过目录）。
-    private static func collectPackageFiles(in root: URL) -> [URL] {
-        let fm = FileManager.default
-        guard let enumerator = fm.enumerator(at: root, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]) else { return [] }
-        var result: [URL] = []
-        for case let fileURL as URL in enumerator {
-            let ext = fileURL.pathExtension.lowercased()
-            guard ["ipa", "deb", "dylib", "framework", "so"].contains(ext) else { continue }
-            let values = try? fileURL.resourceValues(forKeys: [.isDirectoryKey])
-            if values?.isDirectory == true { continue }
-            result.append(fileURL)
-        }
-        return result
     }
 
     /// 本地独立 IPA 一键安装：inspect 出元信息后起本地 manifest 服务，把安装链接交给系统。
