@@ -1502,7 +1502,7 @@ private struct SigningAdvancedSettingsView: View {
                     .disabled(!signingEnabled)
                 NavigationLink { pluginPage } label: { category("插件管理与提取", "查看原包已有插件、提取到插件库并选择新增插件", "puzzlepiece.extension") }
                 NavigationLink { glassPage } label: { category("液态玻璃", "系统版本与 IPA 基础兼容性检查", "sparkles") }
-                NavigationLink { signingPage } label: { category("签名处理", "自动匹配、嵌套签名、完整性检查和批量签名", "signature") }
+                NavigationLink { signingPage } label: { category("签名处理", "自动匹配、嵌套签名、完整性检查和批量签名", "ipazs.signature") }
                     .disabled(!signingEnabled)
                 NavigationLink { installPage } label: { category("安装配置", "安装名称、应用共存和签名后安装", "iphone") }
                     .disabled(!signingEnabled)
@@ -1525,7 +1525,19 @@ private struct SigningAdvancedSettingsView: View {
 
     private func category(_ title: String, _ subtitle: String, _ symbol: String) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: symbol).font(.title3).foregroundStyle(UX.tint).frame(width: 30)
+            Group {
+                if symbol == "ipazs.signature" {
+                    Image(uiImage: RevealIconView.makeSignatureImage())
+                        .renderingMode(.template)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 22, height: 22)
+                } else {
+                    Image(systemName: symbol).font(.title3)
+                }
+            }
+            .foregroundStyle(UX.tint)
+            .frame(width: 30)
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.body.weight(.medium))
                 Text(subtitle).font(.caption).foregroundStyle(.secondary)
