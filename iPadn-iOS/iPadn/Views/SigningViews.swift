@@ -1039,7 +1039,7 @@ struct SigningSignView: View {
         progress = 0
         phase = "准备"
         detail = ""
-        signingLog = ["开始签名：\\(job.app.name)"]
+        signingLog = ["开始签名：\(job.app.name)"]
         errorText = nil
         resultURL = nil
 
@@ -1074,7 +1074,7 @@ struct SigningSignView: View {
                     busy = false
                     resultURL = output
                     progress = 1
-                    signingLog.append("签名完成：\\(output.lastPathComponent)")
+                    signingLog.append("签名完成：\(output.lastPathComponent)")
                     store.infoMessage = AppText.text("签名完成")
                     if autoInstallAfterSign { install(output) }
                 }
@@ -1082,7 +1082,7 @@ struct SigningSignView: View {
                 await MainActor.run {
                     busy = false
                     errorText = error.localizedDescription
-                    signingLog.append("签名失败：\\(error.localizedDescription)")
+                    signingLog.append("签名失败：\(error.localizedDescription)")
                     store.errorMessage = error.localizedDescription
                 }
             }
@@ -1531,7 +1531,7 @@ private struct SigningAdvancedSettingsView: View {
                     Text("尚无处理记录。开始签名或仅修改后，阶段进度和失败原因会显示在这里。")
                         .foregroundStyle(.secondary)
                 } else {
-                    ForEach(Array(signingLog.enumerated()), id: \\.offset) { _, entry in
+                    ForEach(Array(signingLog.enumerated()), id: \.offset) { _, entry in
                         Text(entry).font(.footnote).textSelection(.enabled)
                     }
                 }
