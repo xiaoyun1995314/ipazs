@@ -1492,7 +1492,7 @@ private struct SigningAdvancedSettingsView: View {
             Section("签名检查") {
                 Label("证书/描述文件有效期、Team ID、Bundle ID 和证书授权预检", systemImage: "checkmark.circle.fill")
                     .foregroundStyle(.green)
-                Label("主程序、嵌套 App/Appe x/Framework 和 dylib 签名结果验证", systemImage: "checkmark.circle.fill")
+                Label("主程序、嵌套 App/App Extension/Framework 和 dylib 签名结果验证", systemImage: "checkmark.circle.fill")
                     .foregroundStyle(.green)
                 Label("多 IPA 批量任务与扩展 target 独立签名", systemImage: "clock")
             }
@@ -1580,16 +1580,17 @@ private struct SigningAdvancedSettingsView: View {
         }()
         let ipaInfo = sourceIPAURL.flatMap { try? PackageService.inspect($0) }
         let ipaReady = ipaInfo != nil
-        let osCompatible = ipaInfo?.minimumOS.map {
-            UIDevice.current.systemVersion.compare($0, options: .numeric) != .orderedAscending
-        } ?? true
+        let osCompatible = ipaInfo.map {
+            $0.minimumOS.isEmpty ||
+            UIDevice.current.systemVersion.compare($0.minimumOS, options: .numeric) != .orderedAscending
+        } ?? false
 
         return Form {
             Section("本次签名预检") {
                 preflightRow("IPA 文件与结构", passed: ipaReady,
                              detail: ipaInfo.map { "\($0.name) · \($0.bundleID)" } ?? "无法读取 Payload/Info.plist")
                 preflightRow("系统版本兼容", passed: osCompatible,
-                             detail: ipaInfo?.minimumOS.map { "最低需要 iOS \($0)" } ?? "IPA 未声明最低系统版本")
+                             detail: ipaInfo.map { $0.minimumOS.isEmpty ? "IPA 未声明最低系统版本" : "最低需要 iOS \($0.minimumOS)" } ?? "无法读取 IPA")
                 preflightRow("p12 证书文件", passed: certificate != nil && certificateFileExists,
                              detail: certificate?.displayName ?? "尚未选择证书")
                 preflightRow("证书密码", passed: passwordAvailable,
