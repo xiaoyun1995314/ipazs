@@ -481,7 +481,8 @@ enum SigningEngine {
         var id: String { relativePath }
     }
 
-    /// 扫描主 App 根目录直属插件，以及 Frameworks 目录内的 dylib / Framework。
+    /// 扫描 IPA 内可提取插件：Dylib、iOS Mach-O SO、Framework、资源 Bundle 和 Deb。
+    /// 普通 Dylib 若没有 tweak 配置或已知插件目录佐证，会标记“待识别”，避免误把 App 自身组件当插件。
     static func inspectEmbeddedPlugins(in ipaURL: URL) throws -> [EmbeddedPlugin] {
         let fm = FileManager.default
         guard fm.fileExists(atPath: ipaURL.path) else {
@@ -495,22 +496,17 @@ enum SigningEngine {
 
         let app = try mainAppURL(in: root)
         let appPrefix = app.standardizedFileURL.path + "/"
-        let infoURL = app.appendingPathComponent("Info.plist")
-        let info = (try? Data(contentsOf: infoURL))
+        let appInfo = (try? Data(contentsOf: app.appendingPathComponent("Info.plist")))
             .flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any] }
-        let mainExecutable = info?["CFBundleExecutable"] as? String ?? ""
+        let mainExecutable = appInfo?["CFBundleExecutable"] as? String ?? ""
         var candidates: [URL] = []
-
-        // 主目录只检查直属项，避免把 PlugIns 等其他子目录误认为本次扫描范围。
         let rootItems = (try? fm.contentsOfDirectory(at: app,
                                                       includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
                                                       options: [.skipsHiddenFiles])) ?? []
         candidates.append(contentsOf: rootItems.filter {
-            let ext = $0.pathExtension.lowercased()
-            return ext == "dylib" || ext == "framework"
+            ["dylib", "so", "framework", "deb"].contains($0.pathExtension.lowercased())
         })
 
-        // Frameworks 目录递归扫描，覆盖常见的嵌套 Framework 和散落 dylib。
         let frameworksDirectory = app.appendingPathComponent("Frameworks", isDirectory: true)
         if let values = try? frameworksDirectory.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
            values.isDirectory == true, values.isSymbolicLink != true,
@@ -518,10 +514,19 @@ enum SigningEngine {
                                           includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
                                           options: [.skipsHiddenFiles]) {
             for case let item as URL in enumerator {
-                let ext = item.pathExtension.lowercased()
-                if ext == "dylib" || ext == "framework" {
+                if ["dylib", "so", "framework"].contains(item.pathExtension.lowercased()) {
                     candidates.append(item)
                 }
+            }
+        }
+
+        // Bundle 与 Deb 可能位于 Application Support / MobileSubstrate 等子目录，扫描 App 内部目录。
+        if let enumerator = fm.enumerator(at: app,
+                                          includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
+                                          options: [.skipsHiddenFiles]) {
+            for case let item as URL in enumerator {
+                let ext = item.pathExtension.lowercased()
+                if ext == "bundle" || ext == "deb" { candidates.append(item) }
             }
         }
 
@@ -531,37 +536,61 @@ enum SigningEngine {
             let ext = item.pathExtension.lowercased()
             let standardized = item.standardizedFileURL.path
             guard standardized.hasPrefix(appPrefix),
-                  !standardized.contains("/../"),
                   let values = try? item.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
                   values.isSymbolicLink != true else { continue }
 
-            if ext == "dylib" {
+            var kind: String
+            switch ext {
+            case "dylib", "so":
                 guard values.isDirectory != true,
                       item.lastPathComponent != mainExecutable,
                       hasMachOMagic(at: item) else { continue }
-            } else if ext == "framework" {
+                let companion = item.deletingPathExtension().appendingPathExtension("plist")
+                let config = (try? Data(contentsOf: companion))
+                    .flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any] }
+                let knownPluginPath = standardized.contains("/Library/MobileSubstrate/DynamicLibraries/")
+                    || standardized.contains("/var/jb/Library/MobileSubstrate/DynamicLibraries/")
+                let hasPluginFilter = config?["Filter"] != nil || config?["Bundles"] != nil
+                    || config?["ExcludedBundles"] != nil
+                if ext == "so" {
+                    kind = "iOS Mach-O SO"
+                } else {
+                    kind = (knownPluginPath || hasPluginFilter) ? "Dylib 插件" : "待识别 Dylib"
+                }
+            case "framework":
                 guard values.isDirectory == true else { continue }
-                let frameworkInfoURL = item.appendingPathComponent("Info.plist")
-                let frameworkInfo = (try? Data(contentsOf: frameworkInfoURL))
+                let frameworkInfo = (try? Data(contentsOf: item.appendingPathComponent("Info.plist")))
                     .flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any] }
                 let executable = (frameworkInfo?["CFBundleExecutable"] as? String)
                     ?? item.deletingPathExtension().lastPathComponent
                 guard !executable.contains("/"), !executable.contains("..") else { continue }
-
-                var binaryCandidates = [item.appendingPathComponent(executable)]
+                var binaries = [item.appendingPathComponent(executable)]
                 let versions = item.appendingPathComponent("Versions", isDirectory: true)
                 if let versionItems = try? fm.contentsOfDirectory(at: versions, includingPropertiesForKeys: [.isDirectoryKey]) {
-                    binaryCandidates.append(contentsOf: versionItems.map { $0.appendingPathComponent(executable) })
+                    binaries.append(contentsOf: versionItems.map { $0.appendingPathComponent(executable) })
                 }
-                guard binaryCandidates.contains(where: { hasMachOMagic(at: $0) }) else { continue }
-            } else {
+                guard binaries.contains(where: { hasMachOMagic(at: $0) }) else { continue }
+                kind = "Framework"
+            case "bundle":
+                guard values.isDirectory == true else { continue }
+                let bundleInfo = (try? Data(contentsOf: item.appendingPathComponent("Info.plist")))
+                    .flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any] }
+                guard bundleInfo?["CFBundlePackageType"] as? String == "BNDL"
+                    || bundleInfo?["CFBundleIdentifier"] as? String != nil else { continue }
+                kind = "资源 Bundle"
+            case "deb":
+                guard values.isDirectory != true else { continue }
+                // 只验证 ar 容器和 data.tar 成员；不执行安装脚本。
+                guard let data = try? Data(contentsOf: item, options: [.mappedIfSafe]),
+                      data.count <= 128 * 1024 * 1024,
+                      (try? dataTarMember(from: data)) != nil else { continue }
+                kind = "Deb 插件包（解包提取）"
+            default:
                 continue
             }
 
             let relative = String(standardized.dropFirst(appPrefix.count))
             guard isSafeArchivePath(relative), seen.insert(relative).inserted else { continue }
-            let inFrameworks = relative.hasPrefix("Frameworks/")
-            let kind = ext == "framework" ? "Framework" : (inFrameworks ? "Frameworks 内动态库" : "主目录 Dylib")
             found.append(EmbeddedPlugin(relativePath: relative,
                                         displayName: item.lastPathComponent,
                                         kind: kind))
@@ -569,7 +598,7 @@ enum SigningEngine {
         return found.sorted { $0.relativePath.localizedStandardCompare($1.relativePath) == .orderedAscending }
     }
 
-    /// 将选中的 IPA 内嵌插件复制到独立导出目录；原 IPA 不会被修改。
+    /// 提取勾选项。Deb 会安全解包为其中的 dylib / Framework / bundle；原 IPA 不会修改。
     static func extractEmbeddedPlugins(from ipaURL: URL,
                                        relativePaths: Set<String>,
                                        outputDirectory: URL) throws -> [URL] {
@@ -580,31 +609,74 @@ enum SigningEngine {
         defer { try? fm.removeItem(at: root) }
         do { try fm.unzipItem(at: ipaURL, to: root) }
         catch { throw SigningEngineError.unpackFailed(error.localizedDescription) }
-        let payload = root.appendingPathComponent("Payload", isDirectory: true)
-        let apps = (try? fm.contentsOfDirectory(at: payload, includingPropertiesForKeys: nil)) ?? []
-        guard let app = apps.first(where: { $0.pathExtension.lowercased() == "app" }) else {
-            throw SigningEngineError.noPayload
-        }
+        let app = try mainAppURL(in: root)
+        let appInfo = (try? Data(contentsOf: app.appendingPathComponent("Info.plist")))
+            .flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any] }
+        let bundleID = appInfo?["CFBundleIdentifier"] as? String ?? ""
+        let appRoot = app.standardizedFileURL
         try fm.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
+
+        func uniqueDestination(_ name: String, isDirectory: Bool) -> URL {
+            var target = outputDirectory.appendingPathComponent(name, isDirectory: isDirectory)
+            if fm.fileExists(atPath: target.path) {
+                let source = URL(fileURLWithPath: name)
+                let ext = source.pathExtension
+                let stem = source.deletingPathExtension().lastPathComponent
+                let suffix = UUID().uuidString.prefix(6)
+                target = outputDirectory.appendingPathComponent(ext.isEmpty ? "\(stem)-\(suffix)" : "\(stem)-\(suffix).\(ext)",
+                                                                 isDirectory: isDirectory)
+            }
+            return target
+        }
+
         var outputs: [URL] = []
         for relative in relativePaths.sorted() {
             guard isSafeArchivePath(relative) else {
                 throw SigningEngineError.injectionFailed("插件路径无效：\(relative)")
             }
             let source = app.appendingPathComponent(relative).standardizedFileURL
-            guard source.resolvingSymlinksInPath().path.hasPrefix(app.resolvingSymlinksInPath().path + "/"),
+            guard source.path.hasPrefix(appRoot.path + "/"),
+                  source.resolvingSymlinksInPath().path.hasPrefix(app.resolvingSymlinksInPath().path + "/"),
                   fm.fileExists(atPath: source.path) else {
                 throw SigningEngineError.injectionFailed("IPA 中找不到插件：\(relative)")
             }
             let ext = source.pathExtension.lowercased()
-            guard ext == "dylib" || ext == "framework" else {
+            if ext == "deb" {
+                let artifacts = try extractDebArtifacts(at: source,
+                                                        workRoot: root,
+                                                        targetBundleID: bundleID)
+                for artifact in artifacts {
+                    let isDirectory = artifact.isFramework || artifact.isResourceBundle
+                    let destination = uniqueDestination(artifact.fileURL.lastPathComponent, isDirectory: isDirectory)
+                    try fm.copyItem(at: artifact.fileURL, to: destination)
+                    outputs.append(destination)
+                }
+                continue
+            }
+
+            let isDirectory = ext == "framework" || ext == "bundle"
+            if ext == "dylib" || ext == "so" {
+                guard !isDirectory, hasMachOMagic(at: source) else {
+                    throw SigningEngineError.injectionFailed("不是有效的 iOS Mach-O 动态库：\(source.lastPathComponent)")
+                }
+            } else if ext == "framework" {
+                guard isDirectory else { throw SigningEngineError.injectionFailed("Framework 目录无效：\(source.lastPathComponent)") }
+                let info = (try? Data(contentsOf: source.appendingPathComponent("Info.plist")))
+                    .flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any] }
+                let executable = (info?["CFBundleExecutable"] as? String) ?? source.deletingPathExtension().lastPathComponent
+                guard !executable.contains("/"), !executable.contains(".."),
+                      hasMachOMagic(at: source.appendingPathComponent(executable)) else {
+                    throw SigningEngineError.injectionFailed("Framework 主程序不是有效的 iOS Mach-O：\(source.lastPathComponent)")
+                }
+            } else if ext == "bundle" {
+                guard isDirectory,
+                      fm.fileExists(atPath: source.appendingPathComponent("Info.plist").path) else {
+                    throw SigningEngineError.injectionFailed("资源 Bundle 缺少 Info.plist：\(source.lastPathComponent)")
+                }
+            } else {
                 throw SigningEngineError.injectionFailed("不支持提取此类型：\(source.lastPathComponent)")
             }
-            var destination = outputDirectory.appendingPathComponent(source.lastPathComponent)
-            if fm.fileExists(atPath: destination.path) {
-                let stem = source.deletingPathExtension().lastPathComponent
-                destination = outputDirectory.appendingPathComponent("\(stem)-\(UUID().uuidString.prefix(6)).\(ext)")
-            }
+            let destination = uniqueDestination(source.lastPathComponent, isDirectory: isDirectory)
             try fm.copyItem(at: source, to: destination)
             outputs.append(destination)
         }
