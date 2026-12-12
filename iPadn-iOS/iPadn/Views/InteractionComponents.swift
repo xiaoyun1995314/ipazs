@@ -66,7 +66,7 @@ extension View {
 }
 
 struct PackageDocumentPicker: UIViewControllerRepresentable {
-    var contentTypes: [UTType] = [.data, .archive]
+    var contentTypes: [UTType] = [.data, .archive, .folder, .package]
     let completion: (Result<[URL], Error>) -> Void
     func makeCoordinator() -> Coordinator { Coordinator(completion: completion) }
     func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
