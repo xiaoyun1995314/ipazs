@@ -689,14 +689,6 @@ struct SigningSignView: View {
                     selectedCertificate: signing.selectedCertificate,
                     sourceIPAURL: signingInputURL,
                     onReplaceSourceIPA: { preparedIPAURL = $0 },
-                    onImportExtractedPlugins: { urls in
-                        var imported = 0
-                        for url in urls {
-                            try await manager.importFile(url)
-                            imported += 1
-                        }
-                        return imported
-                    },
                     signingEnabled: processingMode == .sign,
                     targetBundleID: customBundleID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? job.app.bundleID : customBundleID.trimmingCharacters(in: .whitespacesAndNewlines),
                     certificateFileExists: signing.selectedCertificate.map { FileManager.default.fileExists(atPath: signing.certificateURL(for: $0).path) } ?? false,
@@ -1458,7 +1450,6 @@ private struct SigningAdvancedSettingsView: View {
     let selectedCertificate: SigningCertificate?
     let sourceIPAURL: URL?
     let onReplaceSourceIPA: (URL) -> Void
-    let onImportExtractedPlugins: ([URL]) async throws -> Int
     let signingEnabled: Bool
     let targetBundleID: String
     let certificateFileExists: Bool
@@ -1487,12 +1478,6 @@ private struct SigningAdvancedSettingsView: View {
     @AppStorage("signing_preset_certificate_id") private var savedPresetCertificateID = ""
     @AppStorage("signing_preset_profile_id") private var savedPresetProfileID = ""
     let onAutoMatch: () -> Void
-    @State private var embeddedPlugins: [SigningEngine.EmbeddedPlugin] = []
-    @State private var selectedEmbeddedPluginPaths = Set<String>()
-    @State private var extractingEmbeddedPlugins = false
-    @State private var embeddedPluginIssue: String?
-    @State private var embeddedPluginMessage = "正在扫描…"
-
     var body: some View {
         NavigationStack {
             List {
@@ -1516,7 +1501,6 @@ private struct SigningAdvancedSettingsView: View {
                     }
                 }
             }
-            .task { await loadEmbeddedPlugins() }
             .navigationTitle("高级设置")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
@@ -1741,47 +1725,6 @@ private struct SigningAdvancedSettingsView: View {
 
     private var pluginPage: some View {
         Form {
-            Section("当前 IPA 已有插件") {
-                if embeddedPlugins.isEmpty {
-                    Text(embeddedPluginMessage).foregroundStyle(.secondary)
-                } else {
-                    ForEach(embeddedPlugins) { plugin in
-                        Button {
-                            if selectedEmbeddedPluginPaths.contains(plugin.relativePath) {
-                                selectedEmbeddedPluginPaths.remove(plugin.relativePath)
-                            } else {
-                                selectedEmbeddedPluginPaths.insert(plugin.relativePath)
-                            }
-                        } label: {
-                            HStack(spacing: 10) {
-                                Image(systemName: selectedEmbeddedPluginPaths.contains(plugin.relativePath) ? "checkmark.circle.fill" : "circle")
-                                    .foregroundStyle(UX.tint)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(plugin.displayName).foregroundStyle(.primary).lineLimit(1)
-                                    Text(plugin.relativePath).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                                }
-                                Spacer()
-                                Text(plugin.kind).font(.caption2).foregroundStyle(.secondary)
-                            }
-                        }.buttonStyle(.plain)
-                    }
-                    HStack {
-                        Text("已选 \(selectedEmbeddedPluginPaths.count) / \(embeddedPlugins.count)")
-                            .font(.caption).foregroundStyle(.secondary)
-                        Spacer()
-                        Button("提取所选插件", systemImage: "square.and.arrow.down") {
-                            Task { await extractEmbeddedPlugins() }
-                        }
-                        .disabled(extractingEmbeddedPlugins || selectedEmbeddedPluginPaths.isEmpty || sourceIPAURL == nil)
-                    }
-                }
-                if let embeddedPluginIssue {
-                    Text(embeddedPluginIssue).font(.footnote).foregroundStyle(.red)
-                }
-                if extractingEmbeddedPlugins { ProgressView("正在提取并导入插件…") }
-                Text("只列出检测到的 Mach-O dylib 和含可执行文件的 Framework。系统组件也可能出现在列表中，提取前请确认用途；不会自动删除原包内容。")
-                    .font(.footnote).foregroundStyle(.secondary)
-            }
             Section("注入加载顺序") {
                 if orderedSelectedPlugins.isEmpty {
                     Text("尚未选择插件。").foregroundStyle(.secondary)
@@ -1848,48 +1791,6 @@ private struct SigningAdvancedSettingsView: View {
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }.navigationTitle("插件注入")
-    }
-
-    private func loadEmbeddedPlugins() async {
-        guard let sourceIPAURL else {
-            embeddedPluginMessage = "当前没有可扫描的 IPA"
-            return
-        }
-        do {
-            let found = try await Task.detached(priority: .utility) {
-                try SigningEngine.inspectEmbeddedPlugins(in: sourceIPAURL)
-            }.value
-            embeddedPlugins = found
-            selectedEmbeddedPluginPaths = Set(found.map(\.relativePath))
-            embeddedPluginMessage = found.isEmpty ? "未发现可识别的内嵌插件" : "已检测到原包内嵌插件"
-        } catch {
-            embeddedPlugins = []
-            embeddedPluginMessage = "扫描失败：\(error.localizedDescription)"
-        }
-    }
-
-    private func extractEmbeddedPlugins() async {
-        guard let sourceIPAURL, !selectedEmbeddedPluginPaths.isEmpty else { return }
-        extractingEmbeddedPlugins = true
-        embeddedPluginIssue = nil
-        let outputDirectory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("ipazs-plugin-extract-\(UUID().uuidString)", isDirectory: true)
-        do {
-            let paths = selectedEmbeddedPluginPaths
-            let urls = try await Task.detached(priority: .userInitiated) {
-                try SigningEngine.extractEmbeddedPlugins(from: sourceIPAURL,
-                                                         relativePaths: paths,
-                                                         outputDirectory: outputDirectory)
-            }.value
-            let count = try await onImportExtractedPlugins(urls)
-            try? FileManager.default.removeItem(at: outputDirectory)
-            embeddedPluginIssue = nil
-            embeddedPluginMessage = "已提取并导入插件库：\(count) 项"
-        } catch {
-            try? FileManager.default.removeItem(at: outputDirectory)
-            embeddedPluginIssue = "提取失败：\(error.localizedDescription)"
-        }
-        extractingEmbeddedPlugins = false
     }
 
     private var orderedSelectedPlugins: [DownloadJob] {
