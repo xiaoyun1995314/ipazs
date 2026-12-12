@@ -5,7 +5,7 @@
 //
 // 当前已接入：主应用签名、顺序批量签名、dylib/Framework/SO 注入、受描述文件授权
 // 约束的 Entitlements 编辑、签名结果校验与 IPA 重打包。
-// 尚未接入：多扩展 target 逐项签名、Watch App 处理、deb 插件解包注入。
+// 尚未接入：多扩展 target 逐项签名、Watch App 处理。
 
 import Foundation
 import ZIPFoundation

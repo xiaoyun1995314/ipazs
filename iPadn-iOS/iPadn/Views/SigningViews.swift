@@ -822,7 +822,7 @@ struct SigningSignView: View {
                             .font(.headline)
                         Spacer()
                     }
-                    Text("可选：勾选要注入到主二进制的 dylib；不需要可直接跳过。deb 包暂不支持自动解包。")
+                    Text("可选：选择要注入的 dylib、Framework、SO 或 Deb。Deb 会提取可识别的插件文件；依赖 ElleKit/Substrate 的插件需要目标应用内有兼容运行时。")
                         .font(.footnote)
                         .fontWeight(.semibold)
                         .foregroundStyle(.orange)
