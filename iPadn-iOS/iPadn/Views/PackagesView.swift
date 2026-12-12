@@ -29,7 +29,7 @@ struct PackagesView: View {
     /// 插件库 / 压缩包库分组默认收起，点标题行展开。
     @State private var pluginsExpanded = false
     @State private var zipsExpanded = false
-    /// 正在解压的 zip 任务 id。
+    /// 当前正在查看的 ZIP 插件清单。
     @State private var selectedZIPForPlugins: DownloadJob?
     @State private var pendingPluginFolderAssignment: DownloadJob?
     @StateObject private var pluginFolderStore = PluginLibraryFolderStore()
@@ -395,7 +395,7 @@ struct PackagesView: View {
             .task { await refreshFiles() }
             .task(id: pluginAssignmentPromptKey) {
                 await manager.loaded()
-                if let job = manager.jobs.first(where: { $0.status == .completed && $0.origin == "download" && PackageKind(rawValue: $0.packageKind ?? "")?.isPlugin == true && $0.pluginFolderConfirmed != true }) {
+                if let job = manager.jobs.first(where: { $0.status == .completed && ["download", "source"].contains($0.origin) && PackageKind(rawValue: $0.packageKind ?? "")?.isPlugin == true && $0.pluginFolderConfirmed == false }) {
                     pendingPluginFolderAssignment = job
                 }
             }
@@ -1951,7 +1951,7 @@ private struct ZIPPluginSelectionSheet: View {
                             } label: {
                                 HStack {
                                     Image(systemName: selected.contains(file.path) ? "checkmark.circle.fill" : "circle")
-                                        .foregroundStyle(selected.contains(file.path) ? .tint : .secondary)
+                                        .foregroundStyle(selected.contains(file.path) ? Color.accentColor : Color.secondary)
                                     VStack(alignment: .leading) {
                                         Text(file.lastPathComponent).lineLimit(1)
                                         Text(file.path.replacingOccurrences(of: root?.path ?? "", with: ""))
