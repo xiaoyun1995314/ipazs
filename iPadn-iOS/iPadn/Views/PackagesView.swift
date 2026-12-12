@@ -298,7 +298,7 @@ struct PackagesView: View {
                 pendingImport = []
                 if !urls.isEmpty { importFiles(urls) }
             }) {
-                PackageDocumentPicker(contentTypes: isZIPLibrary ? [.zip] : (isPluginLibrary ? [.data] : [.data, .archive])) { result in
+                PackageDocumentPicker(contentTypes: isZIPLibrary ? [.zip] : (isPluginLibrary ? [.data, .folder, .package] : [.data, .archive])) { result in
                     switch result {
                     case .success(let urls): pendingImport = urls
                     case .failure(let error): importIssue = error.localizedDescription
