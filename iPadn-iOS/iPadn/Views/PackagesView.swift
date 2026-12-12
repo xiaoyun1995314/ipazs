@@ -1978,7 +1978,7 @@ private struct PluginInjectionExtractionView: View {
                 }
                 Section("扫描结果") {
                     if scanning {
-                        ProgressView("正在扫描 APP 主目录和 Frameworks…")
+                        ProgressView("正在扫描 APP 内嵌插件…")
                     } else if embeddedPlugins.isEmpty {
                         Text(message).foregroundStyle(.secondary)
                     } else {
@@ -2023,7 +2023,7 @@ private struct PluginInjectionExtractionView: View {
                     Section { ProgressView("正在提取并导入插件库…") }
                 }
                 Section {
-                    Text("扫描范围：APP 主目录直属插件，以及 Frameworks 目录内的 dylib / Framework。提取不会修改原 IPA，完成后自动导入插件库。")
+                    Text("扫描 Dylib、iOS Mach-O SO、Framework、资源 Bundle 和 Deb 插件包。普通 Dylib 无法确认插件身份时会标记“待识别”且默认不勾选；Deb 仅提取插件文件，不执行安装脚本。原 IPA 不会修改，提取结果自动导入插件库。")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
@@ -2050,8 +2050,8 @@ private struct PluginInjectionExtractionView: View {
                 try SigningEngine.inspectEmbeddedPlugins(in: sourceIPAURL)
             }.value
             embeddedPlugins = found
-            selectedPaths = Set(found.map(\.relativePath))
-            message = found.isEmpty ? "主目录和 Frameworks 中未发现可识别的内嵌插件。" : "扫描完成，请选择要导入的插件。"
+            selectedPaths = Set(found.filter { !$0.kind.hasPrefix("待识别") }.map(\.relativePath))
+            message = found.isEmpty ? "未发现可识别的内嵌插件。" : "扫描完成，请确认插件并选择要导入的项目；“待识别”项需手动勾选。"
         } catch {
             embeddedPlugins = []
             selectedPaths = []
