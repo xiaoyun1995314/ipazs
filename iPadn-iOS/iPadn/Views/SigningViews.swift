@@ -519,7 +519,8 @@ struct SigningSignView: View {
     let job: DownloadJob
     let sourceIPAURL: URL?
 
-    private var signingInputURL: URL? { sourceIPAURL ?? manager.fileURL(job) }
+    @State private var preparedIPAURL: URL?
+    private var signingInputURL: URL? { preparedIPAURL ?? sourceIPAURL ?? manager.fileURL(job) }
 
     @State private var selectedPluginIDs = Set<UUID>()
     @State private var pluginLoadOrder: [UUID] = []
@@ -554,6 +555,8 @@ struct SigningSignView: View {
     @State private var installProgress = ""
     @State private var installing = false
     @State private var presentation: PackageFilePresentation?
+    @State private var embeddedPlugins: [SigningEngine.EmbeddedPlugin] = []
+    @State private var embeddedPluginScanMessage = "正在扫描原包插件…"
 
     /// 已下载并可读取的 IPA，供批量签名选择。
     private var batchIPAJobs: [DownloadJob] {
@@ -576,6 +579,28 @@ struct SigningSignView: View {
             if let url = manager.fileURL(candidate) { result[candidate.id] = url }
         }
         return result
+    }
+
+    private func scanEmbeddedPlugins() {
+        guard let ipaURL = signingInputURL else {
+            embeddedPluginScanMessage = "无法读取当前 IPA"
+            return
+        }
+        embeddedPluginScanMessage = "正在扫描原包插件…"
+        Task.detached(priority: .utility) {
+            do {
+                let found = try SigningEngine.inspectEmbeddedPlugins(in: ipaURL)
+                await MainActor.run {
+                    embeddedPlugins = found
+                    embeddedPluginScanMessage = found.isEmpty ? "原包中未发现可识别的内嵌插件" : "已检测到原包内嵌插件"
+                }
+            } catch {
+                await MainActor.run {
+                    embeddedPlugins = []
+                    embeddedPluginScanMessage = "扫描失败：\(error.localizedDescription)"
+                }
+            }
+        }
     }
 
     /// 可注入的独立 dylib、Framework、SO 与 Deb 文件；尚未支持 ZIP 容器内嵌套插件的直接注入。
@@ -617,6 +642,7 @@ struct SigningSignView: View {
             .packageFilePresenter($presentation)
             .sheetNotice()
             .onAppear {
+                scanEmbeddedPlugins()
                 if signingLog.isEmpty,
                    let data = signingLogStorage.data(using: .utf8),
                    let saved = try? JSONDecoder().decode([String].self, from: data) {
@@ -662,6 +688,15 @@ struct SigningSignView: View {
                     selectedProfile: signing.selectedProfile,
                     selectedCertificate: signing.selectedCertificate,
                     sourceIPAURL: signingInputURL,
+                    onReplaceSourceIPA: { preparedIPAURL = $0 },
+                    onImportExtractedPlugins: { urls in
+                        var imported = 0
+                        for url in urls {
+                            try await manager.importFile(url)
+                            imported += 1
+                        }
+                        return imported
+                    },
                     signingEnabled: processingMode == .sign,
                     targetBundleID: customBundleID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? job.app.bundleID : customBundleID.trimmingCharacters(in: .whitespacesAndNewlines),
                     certificateFileExists: signing.selectedCertificate.map { FileManager.default.fileExists(atPath: signing.certificateURL(for: $0).path) } ?? false,
@@ -823,6 +858,21 @@ struct SigningSignView: View {
     private var pluginSection: some View {
         Section {
             DisclosureGroup(isExpanded: $pluginExpanded) {
+                if !embeddedPlugins.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("原 IPA 已有插件（\(embeddedPlugins.count)）")
+                            .font(.subheadline.weight(.semibold))
+                        ForEach(embeddedPlugins) { item in
+                            HStack(spacing: 8) {
+                                Image(systemName: "puzzlepiece.extension").foregroundStyle(.secondary)
+                                Text(item.displayName).lineLimit(1)
+                                Spacer()
+                                Text("原包已有").font(.caption2).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    Divider()
+                }
                 if injectablePlugins.isEmpty {
                     Text("插件库暂无动态库，可跳过注入。")
                         .foregroundStyle(.secondary)
@@ -840,7 +890,7 @@ struct SigningSignView: View {
                             .font(.headline)
                         Spacer()
                     }
-                    Text("可选：选择要注入的 dylib、Framework、SO 或 Deb。Deb 会提取可识别的插件文件；依赖 ElleKit/Substrate 的插件需要目标应用内有兼容运行时。")
+                    Text("可选：选择要注入的插件。\(embeddedPlugins.isEmpty ? embeddedPluginScanMessage : "原包已有 \(embeddedPlugins.count) 个内嵌插件；可在高级设置中查看和提取。") Deb 会提取可识别的插件文件；依赖 ElleKit/Substrate 的插件需要目标应用内有兼容运行时。")
                         .font(.footnote)
                         .fontWeight(.semibold)
                         .foregroundStyle(.orange)
@@ -851,7 +901,8 @@ struct SigningSignView: View {
 
     private func pluginRow(_ plugin: DownloadJob) -> some View {
         let kind = PackageKind(rawValue: plugin.packageKind ?? "") ?? .app
-        let selectable = kind == .dylib
+        let fileExtension = manager.fileURL(plugin)?.pathExtension.lowercased() ?? ""
+        let selectable = kind == .dylib || kind == .deb || ["framework", "so"].contains(fileExtension)
         let selected = selectedPluginIDs.contains(plugin.id)
         return Button {
             guard selectable else { return }
@@ -1406,6 +1457,8 @@ private struct SigningAdvancedSettingsView: View {
     let selectedProfile: SigningProfile?
     let selectedCertificate: SigningCertificate?
     let sourceIPAURL: URL?
+    let onReplaceSourceIPA: (URL) -> Void
+    let onImportExtractedPlugins: ([URL]) async throws -> Int
     let signingEnabled: Bool
     let targetBundleID: String
     let certificateFileExists: Bool
@@ -1434,15 +1487,20 @@ private struct SigningAdvancedSettingsView: View {
     @AppStorage("signing_preset_certificate_id") private var savedPresetCertificateID = ""
     @AppStorage("signing_preset_profile_id") private var savedPresetProfileID = ""
     let onAutoMatch: () -> Void
+    @State private var embeddedPlugins: [SigningEngine.EmbeddedPlugin] = []
+    @State private var selectedEmbeddedPluginPaths = Set<String>()
+    @State private var extractingEmbeddedPlugins = false
+    @State private var embeddedPluginIssue: String?
+    @State private var embeddedPluginMessage = "正在扫描…"
 
     var body: some View {
         NavigationStack {
             List {
+                NavigationLink { fileManagementPage } label: { category("文件管理", "浏览、编辑文本、替换、添加和删除 IPA 内部文件", "folder") }
                 NavigationLink { appInfoPage } label: { category("应用信息修改", "名称、Bundle ID、版本、图标替换与缺失尺寸补齐", "app.badge") }
                 NavigationLink { permissionsPage } label: { category("签名权限配置", "描述文件权限、Entitlements、App Groups 等", "lock.shield") }
                     .disabled(!signingEnabled)
-                NavigationLink { pluginPage } label: { category("插件注入", "Dylib、Framework、SO、Deb、加载顺序和启用状态", "puzzlepiece.extension") }
-                    .disabled(!signingEnabled)
+                NavigationLink { pluginPage } label: { category("插件管理与提取", "查看原包已有插件、提取到插件库并选择新增插件", "puzzlepiece.extension") }
                 NavigationLink { glassPage } label: { category("液态玻璃", "系统版本与 IPA 基础兼容性检查", "sparkles") }
                 NavigationLink { signingPage } label: { category("签名处理", "自动匹配、嵌套签名、完整性检查和批量签名", "signature") }
                     .disabled(!signingEnabled)
@@ -1458,6 +1516,7 @@ private struct SigningAdvancedSettingsView: View {
                     }
                 }
             }
+            .task { await loadEmbeddedPlugins() }
             .navigationTitle("高级设置")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
@@ -1472,6 +1531,22 @@ private struct SigningAdvancedSettingsView: View {
                 Text(subtitle).font(.caption).foregroundStyle(.secondary)
             }
         }.padding(.vertical, 4)
+    }
+
+    private var fileManagementPage: some View {
+        Group {
+            if let sourceIPAURL {
+                SigningFileManagerView(sourceIPAURL: sourceIPAURL, onChanged: onReplaceSourceIPA)
+            } else {
+                VStack(spacing: 8) {
+                    Image(systemName: "doc.questionmark").font(.largeTitle).foregroundStyle(.secondary)
+                    Text("找不到 IPA").font(.headline)
+                    Text("无法打开当前安装包的文件管理。").font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .navigationTitle("文件管理")
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     private var appInfoPage: some View {
@@ -1654,6 +1729,47 @@ private struct SigningAdvancedSettingsView: View {
 
     private var pluginPage: some View {
         Form {
+            Section("当前 IPA 已有插件") {
+                if embeddedPlugins.isEmpty {
+                    Text(embeddedPluginMessage).foregroundStyle(.secondary)
+                } else {
+                    ForEach(embeddedPlugins) { plugin in
+                        Button {
+                            if selectedEmbeddedPluginPaths.contains(plugin.relativePath) {
+                                selectedEmbeddedPluginPaths.remove(plugin.relativePath)
+                            } else {
+                                selectedEmbeddedPluginPaths.insert(plugin.relativePath)
+                            }
+                        } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: selectedEmbeddedPluginPaths.contains(plugin.relativePath) ? "checkmark.circle.fill" : "circle")
+                                    .foregroundStyle(UX.tint)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(plugin.displayName).foregroundStyle(.primary).lineLimit(1)
+                                    Text(plugin.relativePath).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                                }
+                                Spacer()
+                                Text(plugin.kind).font(.caption2).foregroundStyle(.secondary)
+                            }
+                        }.buttonStyle(.plain)
+                    }
+                    HStack {
+                        Text("已选 \(selectedEmbeddedPluginPaths.count) / \(embeddedPlugins.count)")
+                            .font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                        Button("提取所选插件", systemImage: "square.and.arrow.down") {
+                            Task { await extractEmbeddedPlugins() }
+                        }
+                        .disabled(extractingEmbeddedPlugins || selectedEmbeddedPluginPaths.isEmpty || sourceIPAURL == nil)
+                    }
+                }
+                if let embeddedPluginIssue {
+                    Text(embeddedPluginIssue).font(.footnote).foregroundStyle(.red)
+                }
+                if extractingEmbeddedPlugins { ProgressView("正在提取并导入插件…") }
+                Text("只列出检测到的 Mach-O dylib 和含可执行文件的 Framework。系统组件也可能出现在列表中，提取前请确认用途；不会自动删除原包内容。")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
             Section("注入加载顺序") {
                 if orderedSelectedPlugins.isEmpty {
                     Text("尚未选择插件。").foregroundStyle(.secondary)
@@ -1720,6 +1836,48 @@ private struct SigningAdvancedSettingsView: View {
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }.navigationTitle("插件注入")
+    }
+
+    private func loadEmbeddedPlugins() async {
+        guard let sourceIPAURL else {
+            embeddedPluginMessage = "当前没有可扫描的 IPA"
+            return
+        }
+        do {
+            let found = try await Task.detached(priority: .utility) {
+                try SigningEngine.inspectEmbeddedPlugins(in: sourceIPAURL)
+            }.value
+            embeddedPlugins = found
+            selectedEmbeddedPluginPaths = Set(found.map(\.relativePath))
+            embeddedPluginMessage = found.isEmpty ? "未发现可识别的内嵌插件" : "已检测到原包内嵌插件"
+        } catch {
+            embeddedPlugins = []
+            embeddedPluginMessage = "扫描失败：\(error.localizedDescription)"
+        }
+    }
+
+    private func extractEmbeddedPlugins() async {
+        guard let sourceIPAURL, !selectedEmbeddedPluginPaths.isEmpty else { return }
+        extractingEmbeddedPlugins = true
+        embeddedPluginIssue = nil
+        let outputDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ipazs-plugin-extract-\(UUID().uuidString)", isDirectory: true)
+        do {
+            let paths = selectedEmbeddedPluginPaths
+            let urls = try await Task.detached(priority: .userInitiated) {
+                try SigningEngine.extractEmbeddedPlugins(from: sourceIPAURL,
+                                                         relativePaths: paths,
+                                                         outputDirectory: outputDirectory)
+            }.value
+            let count = try await onImportExtractedPlugins(urls)
+            try? FileManager.default.removeItem(at: outputDirectory)
+            embeddedPluginIssue = nil
+            embeddedPluginMessage = "已提取并导入插件库：\(count) 项"
+        } catch {
+            try? FileManager.default.removeItem(at: outputDirectory)
+            embeddedPluginIssue = "提取失败：\(error.localizedDescription)"
+        }
+        extractingEmbeddedPlugins = false
     }
 
     private var orderedSelectedPlugins: [DownloadJob] {
@@ -1987,6 +2145,175 @@ private struct SigningAdvancedSettingsView: View {
                 Text(detail).font(.caption).foregroundStyle(.secondary)
             }
         }
+    }
+}
+
+
+
+/// IPA 内部文件管理：所有改动生成新的 IPA，并回传给签名页作为后续签名输入。
+private struct SigningFileManagerView: View {
+    let sourceIPAURL: URL
+    let onChanged: (URL) -> Void
+    @State private var workingIPAURL: URL
+    @State private var files: [SigningEngine.AppArchiveFile] = []
+    @State private var loading = false
+    @State private var issue: String?
+    @State private var editorPath: String?
+    @State private var editorText = ""
+    @State private var importing = false
+    @State private var saving = false
+
+    init(sourceIPAURL: URL, onChanged: @escaping (URL) -> Void) {
+        self.sourceIPAURL = sourceIPAURL
+        self.onChanged = onChanged
+        _workingIPAURL = State(initialValue: sourceIPAURL)
+    }
+
+    var body: some View {
+        List {
+            Section {
+                LabeledContent("当前文件", value: workingIPAURL.lastPathComponent)
+                Text("所有修改都会另存为新的 IPA，不覆盖原始包。文本文件可直接编辑；其他文件可导入同名文件替换，或删除。")
+                    .font(.footnote).foregroundStyle(.secondary)
+                Button("添加 / 替换文件", systemImage: "plus") { importing = true }
+                    .disabled(loading || saving)
+            }
+            if let issue {
+                Section { Text(issue).font(.footnote).foregroundStyle(.red) }
+            }
+            Section("App 内部文件（\(files.count)）") {
+                if loading {
+                    ProgressView("正在读取 IPA 文件目录…")
+                } else if files.isEmpty {
+                    Text("没有读取到文件。").foregroundStyle(.secondary)
+                } else {
+                    ForEach(files) { file in
+                        Button {
+                            openForEditing(file)
+                        } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: file.name.lowercased() == "info.plist" ? "doc.text" : "doc")
+                                    .foregroundStyle(UX.tint)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(file.name).foregroundStyle(.primary).lineLimit(1)
+                                    Text(file.relativePath).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                                }
+                                Spacer()
+                                Text(file.byteCount.byteLabel).font(.caption2).foregroundStyle(.secondary)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .swipeActions {
+                            Button("删除", systemImage: "trash", role: .destructive) {
+                                Task { await remove(file) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .overlay {
+            if saving { ProgressView("正在重新打包 IPA…") }
+        }
+        .task { await refresh() }
+        .refreshable { await refresh() }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.data], allowsMultipleSelection: false) { result in
+            switch result {
+            case .success(let urls):
+                guard let url = urls.first else { return }
+                Task { await importReplacement(url) }
+            case .failure(let error):
+                issue = error.localizedDescription
+            }
+        }
+        .sheet(isPresented: Binding(get: { editorPath != nil }, set: { if !$0 { editorPath = nil } })) {
+            NavigationStack {
+                TextEditor(text: $editorText)
+                    .font(.system(.body, design: .monospaced))
+                    .padding(8)
+                    .navigationTitle(editorPath.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "编辑文件")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("取消") { editorPath = nil }
+                        }
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("保存") { Task { await saveTextFile() } }.disabled(saving)
+                        }
+                    }
+            }
+        }
+    }
+
+    private func refresh() async {
+        loading = true
+        do {
+            files = try await Task.detached(priority: .utility) {
+                try SigningEngine.listAppFiles(in: workingIPAURL)
+            }.value
+            issue = nil
+        } catch {
+            issue = "读取失败：\(error.localizedDescription)"
+        }
+        loading = false
+    }
+
+    private func openForEditing(_ file: SigningEngine.AppArchiveFile) {
+        Task {
+            do {
+                let data = try await Task.detached(priority: .utility) {
+                    try SigningEngine.readAppFile(in: workingIPAURL, relativePath: file.relativePath)
+                }.value
+                guard let text = String(data: data, encoding: .utf8) else {
+                    issue = "该文件不是 UTF-8 文本，不能直接编辑。可使用「添加 / 替换文件」导入同名文件。"
+                    return
+                }
+                editorPath = file.relativePath
+                editorText = text
+                issue = nil
+            } catch {
+                issue = error.localizedDescription
+            }
+        }
+    }
+
+    private func saveTextFile() async {
+        guard let path = editorPath else { return }
+        await applyChange(path: path, data: Data(editorText.utf8), source: nil, remove: false)
+        if issue == nil { editorPath = nil }
+    }
+
+    private func remove(_ file: SigningEngine.AppArchiveFile) async {
+        await applyChange(path: file.relativePath, data: nil, source: nil, remove: true)
+    }
+
+    private func importReplacement(_ url: URL) async {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        await applyChange(path: url.lastPathComponent, data: nil, source: url, remove: false)
+    }
+
+    private func applyChange(path: String, data: Data?, source: URL?, remove: Bool) async {
+        saving = true
+        issue = nil
+        do {
+            let outputDirectory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("ipazs-file-edits", isDirectory: true)
+            let output = try await Task.detached(priority: .userInitiated) {
+                try SigningEngine.updateAppFile(in: workingIPAURL,
+                                                relativePath: path,
+                                                replacementData: data,
+                                                replacementSourceURL: source,
+                                                remove: remove,
+                                                outputDirectory: outputDirectory)
+            }.value
+            workingIPAURL = output
+            onChanged(output)
+            await refresh()
+        } catch {
+            issue = "修改失败：\(error.localizedDescription)"
+        }
+        saving = false
     }
 }
 

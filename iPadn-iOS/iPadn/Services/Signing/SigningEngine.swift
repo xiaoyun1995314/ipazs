@@ -276,6 +276,232 @@ enum SigningEngine {
     }
 
 
+    // MARK: - IPA 内部文件管理
+
+    struct AppArchiveFile: Identifiable, Hashable, Sendable {
+        let relativePath: String
+        let byteCount: Int64
+        var id: String { relativePath }
+        var name: String { URL(fileURLWithPath: relativePath).lastPathComponent }
+    }
+
+    /// 列出主 .app 内部的普通文件（不暴露 ZIP 元数据或路径逃逸条目）。
+    static func listAppFiles(in ipaURL: URL) throws -> [AppArchiveFile] {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("IPAFileList-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        do { try fm.unzipItem(at: ipaURL, to: root) }
+        catch { throw SigningEngineError.unpackFailed(error.localizedDescription) }
+        let payload = root.appendingPathComponent("Payload", isDirectory: true)
+        let apps = (try? fm.contentsOfDirectory(at: payload, includingPropertiesForKeys: nil)) ?? []
+        guard let app = apps.first(where: { $0.pathExtension.lowercased() == "app" }) else { throw SigningEngineError.noPayload }
+        let prefix = app.path + "/"
+        guard let enumerator = fm.enumerator(at: app, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey], options: [.skipsHiddenFiles]) else { return [] }
+        var result: [AppArchiveFile] = []
+        for case let url as URL in enumerator {
+            guard let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
+                  values.isDirectory != true, values.isSymbolicLink != true else { continue }
+            let standardized = url.standardizedFileURL.path
+            guard standardized.hasPrefix(prefix) else { continue }
+            let relative = String(standardized.dropFirst(prefix.count))
+            guard isSafeArchivePath(relative) else { continue }
+            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
+            result.append(AppArchiveFile(relativePath: relative, byteCount: size))
+            if result.count >= 10_000 { break }
+        }
+        return result.sorted { $0.relativePath.localizedStandardCompare($1.relativePath) == .orderedAscending }
+    }
+
+    /// 读取文本文件时使用；限制单文件大小，避免把大资源文件载入编辑器。
+    static func readAppFile(in ipaURL: URL, relativePath: String) throws -> Data {
+        guard isSafeArchivePath(relativePath) else { throw SigningEngineError.unpackFailed("文件路径无效") }
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("IPAFileRead-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        do { try fm.unzipItem(at: ipaURL, to: root) }
+        catch { throw SigningEngineError.unpackFailed(error.localizedDescription) }
+        let app = try mainAppURL(in: root)
+        let target = app.appendingPathComponent(relativePath).standardizedFileURL
+        let resolvedApp = app.resolvingSymlinksInPath()
+        let resolvedTarget = target.resolvingSymlinksInPath()
+        guard resolvedTarget.path.hasPrefix(resolvedApp.path + "/"),
+              let values = try? target.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+              values.isRegularFile == true, (values.fileSize ?? 0) <= 4 * 1024 * 1024 else {
+            throw SigningEngineError.unpackFailed("文件不存在、不是普通文件或超过 4 MB，不能作为文本编辑")
+        }
+        return try Data(contentsOf: target)
+    }
+
+    /// 单文件增删改均在工作副本上完成，重新打包后返回新 IPA；原包不覆盖。
+    static func updateAppFile(in ipaURL: URL,
+                              relativePath: String,
+                              replacementData: Data? = nil,
+                              replacementSourceURL: URL? = nil,
+                              remove: Bool = false,
+                              outputDirectory: URL) throws -> URL {
+        guard isSafeArchivePath(relativePath),
+              !(replacementData != nil && replacementSourceURL != nil),
+              !(remove && (replacementData != nil || replacementSourceURL != nil)) else {
+            throw SigningEngineError.unpackFailed("文件修改参数或路径无效")
+        }
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("IPAFileEdit-\(UUID().uuidString)", isDirectory: true)
+        let outputTemp = root.appendingPathComponent("modified.ipa")
+        let work = root.appendingPathComponent("work", isDirectory: true)
+        try fm.createDirectory(at: work, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        do { try fm.unzipItem(at: ipaURL, to: work) }
+        catch { throw SigningEngineError.unpackFailed(error.localizedDescription) }
+        let app = try mainAppURL(in: work)
+        let target = app.appendingPathComponent(relativePath).standardizedFileURL
+        let resolvedApp = app.resolvingSymlinksInPath()
+        let resolvedTarget = target.resolvingSymlinksInPath()
+        guard resolvedTarget.path.hasPrefix(resolvedApp.path + "/") else {
+            throw SigningEngineError.unpackFailed("禁止访问 App 目录以外的路径")
+        }
+        if remove {
+            guard fm.fileExists(atPath: target.path) else { throw SigningEngineError.unpackFailed("要删除的文件不存在") }
+            try fm.removeItem(at: target)
+        } else if let data = replacementData {
+            guard data.count <= 32 * 1024 * 1024 else { throw SigningEngineError.unpackFailed("单个导入文件不能超过 32 MB") }
+            try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: target, options: .atomic)
+        } else if let source = replacementSourceURL {
+            let values = try source.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey])
+            guard values.isDirectory != true, (values.fileSize ?? 0) <= 32 * 1024 * 1024 else {
+                throw SigningEngineError.unpackFailed("目前只支持添加或替换 32 MB 以内的普通文件")
+            }
+            try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+            if fm.fileExists(atPath: target.path) { try fm.removeItem(at: target) }
+            try fm.copyItem(at: source, to: target)
+        } else {
+            throw SigningEngineError.unpackFailed("没有提供文件修改内容")
+        }
+        try fm.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
+        do { try pack(work, to: outputTemp) }
+        catch { throw SigningEngineError.packFailed(error.localizedDescription) }
+        let name = PackageService.safeName(ipaURL.deletingPathExtension().lastPathComponent)
+        let output = outputDirectory.appendingPathComponent("\(name)-files-\(UUID().uuidString.prefix(8)).ipa")
+        try fm.moveItem(at: outputTemp, to: output)
+        return output
+    }
+
+    private static func mainAppURL(in root: URL) throws -> URL {
+        let payload = root.appendingPathComponent("Payload", isDirectory: true)
+        let apps = (try? FileManager.default.contentsOfDirectory(at: payload, includingPropertiesForKeys: nil)) ?? []
+        guard let app = apps.first(where: { $0.pathExtension.lowercased() == "app" }) else { throw SigningEngineError.noPayload }
+        return app
+    }
+
+    // MARK: - IPA 内嵌插件扫描与提取
+
+    /// IPA 内已存在的动态库/Framework。路径相对于 Payload/*.app。
+    struct EmbeddedPlugin: Identifiable, Hashable, Sendable {
+        let relativePath: String
+        let displayName: String
+        let kind: String
+        var id: String { relativePath }
+    }
+
+    /// 扫描主 App 内嵌的 Framework 与 dylib；不把主程序或普通资源误报为插件。
+    static func inspectEmbeddedPlugins(in ipaURL: URL) throws -> [EmbeddedPlugin] {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: ipaURL.path) else {
+            throw SigningEngineError.missingInput(ipaURL.lastPathComponent)
+        }
+        let root = fm.temporaryDirectory.appendingPathComponent("IPAPluginScan-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        do { try fm.unzipItem(at: ipaURL, to: root) }
+        catch { throw SigningEngineError.unpackFailed(error.localizedDescription) }
+        let payload = root.appendingPathComponent("Payload", isDirectory: true)
+        let apps = (try? fm.contentsOfDirectory(at: payload, includingPropertiesForKeys: [.isDirectoryKey])) ?? []
+        guard let app = apps.first(where: { $0.pathExtension.lowercased() == "app" }) else {
+            throw SigningEngineError.noPayload
+        }
+        let appPrefix = app.path + "/"
+        let infoURL = app.appendingPathComponent("Info.plist")
+        let info = (try? Data(contentsOf: infoURL))
+            .flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any] }
+        let mainExecutable = info?["CFBundleExecutable"] as? String ?? ""
+        var found: [EmbeddedPlugin] = []
+        guard let enumerator = fm.enumerator(at: app, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey], options: [.skipsHiddenFiles]) else {
+            return []
+        }
+        for case let item as URL in enumerator {
+            let ext = item.pathExtension.lowercased()
+            guard ext == "dylib" || ext == "framework" else { continue }
+            let standardized = item.standardizedFileURL.path
+            guard standardized.hasPrefix(appPrefix),
+                  !standardized.contains("/../"),
+                  let values = try? item.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
+                  values.isSymbolicLink != true else { continue }
+            if ext == "dylib" {
+                guard values.isDirectory != true,
+                      item.lastPathComponent != mainExecutable,
+                      hasMachOMagic(at: item) else { continue }
+            } else {
+                guard values.isDirectory == true else { continue }
+                let frameworkInfoURL = item.appendingPathComponent("Info.plist")
+                let frameworkInfo = (try? Data(contentsOf: frameworkInfoURL))
+                    .flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any] }
+                let executable = (frameworkInfo?["CFBundleExecutable"] as? String) ?? item.deletingPathExtension().lastPathComponent
+                guard !executable.contains("/"), !executable.contains(".."),
+                      hasMachOMagic(at: item.appendingPathComponent(executable)) else { continue }
+            }
+            let relative = String(standardized.dropFirst(appPrefix.count))
+            guard isSafeArchivePath(relative) else { continue }
+            let inFrameworks = relative.hasPrefix("Frameworks/")
+            let kind = ext == "framework" ? "Framework" : (inFrameworks ? "Frameworks 内动态库" : "Dylib")
+            found.append(EmbeddedPlugin(relativePath: relative, displayName: item.lastPathComponent, kind: kind))
+        }
+        return found.sorted { $0.relativePath.localizedStandardCompare($1.relativePath) == .orderedAscending }
+    }
+
+    /// 将选中的 IPA 内嵌插件复制到独立导出目录；原 IPA 不会被修改。
+    static func extractEmbeddedPlugins(from ipaURL: URL,
+                                       relativePaths: Set<String>,
+                                       outputDirectory: URL) throws -> [URL] {
+        guard !relativePaths.isEmpty else { return [] }
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("IPAPluginExtract-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        do { try fm.unzipItem(at: ipaURL, to: root) }
+        catch { throw SigningEngineError.unpackFailed(error.localizedDescription) }
+        let payload = root.appendingPathComponent("Payload", isDirectory: true)
+        let apps = (try? fm.contentsOfDirectory(at: payload, includingPropertiesForKeys: nil)) ?? []
+        guard let app = apps.first(where: { $0.pathExtension.lowercased() == "app" }) else {
+            throw SigningEngineError.noPayload
+        }
+        try fm.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
+        var outputs: [URL] = []
+        for relative in relativePaths.sorted() {
+            guard isSafeArchivePath(relative) else {
+                throw SigningEngineError.injectionFailed("插件路径无效：\(relative)")
+            }
+            let source = app.appendingPathComponent(relative).standardizedFileURL
+            guard source.resolvingSymlinksInPath().path.hasPrefix(app.resolvingSymlinksInPath().path + "/"),
+                  fm.fileExists(atPath: source.path) else {
+                throw SigningEngineError.injectionFailed("IPA 中找不到插件：\(relative)")
+            }
+            let ext = source.pathExtension.lowercased()
+            guard ext == "dylib" || ext == "framework" else {
+                throw SigningEngineError.injectionFailed("不支持提取此类型：\(source.lastPathComponent)")
+            }
+            var destination = outputDirectory.appendingPathComponent(source.lastPathComponent)
+            if fm.fileExists(atPath: destination.path) {
+                let stem = source.deletingPathExtension().lastPathComponent
+                destination = outputDirectory.appendingPathComponent("\(stem)-\(UUID().uuidString.prefix(6)).\(ext)")
+            }
+            try fm.copyItem(at: source, to: destination)
+            outputs.append(destination)
+        }
+        return outputs
+    }
+
     // MARK: - Liquid Glass 兼容补丁
 
     /// 参考成熟签名工具的公开实现思路：关闭旧式 UI 兼容标记，并将 LC_BUILD_VERSION.sdk 调整为 iOS 26。
