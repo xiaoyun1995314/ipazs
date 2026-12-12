@@ -532,6 +532,7 @@ struct SigningSignView: View {
     @State private var customDisplayName = ""
     /// 自定义图标选中的 PNG 文件 URL（临时拷贝）；nil = 不改图标。
     @State private var customAppIconURL: URL?
+    @State private var customEntitlementsXML = ""
     @State private var photoItem: PhotosPickerItem?
     @State private var busy = false
     @State private var progress: Double = 0
@@ -588,6 +589,7 @@ struct SigningSignView: View {
                     version: $customVersion,
                     iconURL: $customAppIconURL,
                     photoItem: $photoItem,
+                    entitlementsXML: $customEntitlementsXML,
                     selectedPluginIDs: $selectedPluginIDs,
                     plugins: injectablePlugins,
                     selectedProfile: signing.selectedProfile,
@@ -600,6 +602,13 @@ struct SigningSignView: View {
                         )
                     }
                 )
+                .onAppear {
+                    if customEntitlementsXML.isEmpty,
+                       let data = signing.selectedProfile?.entitlementsData,
+                       let xml = String(data: data, encoding: .utf8) {
+                        customEntitlementsXML = xml
+                    }
+                }
             }
         }
     }
@@ -975,6 +984,13 @@ struct SigningSignView: View {
                 return
             }
         }
+        let customEntitlementsData: Data?
+        do {
+            customEntitlementsData = try validatedEntitlementsData(for: profile)
+        } catch {
+            errorText = error.localizedDescription
+            return
+        }
         let certificateURL = signing.certificateURL(for: certificate)
         let profileURL = signing.profileURL(for: profile)
         let password = signing.password(for: certificate) ?? ""
@@ -1013,6 +1029,7 @@ struct SigningSignView: View {
             appIconURL: customAppIconURL,
             embedProvision: true,
             injections: injections,
+            entitlementsData: customEntitlementsData,
             outputDirectory: signing.signedOutputDirectory
         )
 
@@ -1040,6 +1057,43 @@ struct SigningSignView: View {
                 }
             }
         }
+    }
+
+    private func validatedEntitlementsData(for profile: SigningProfile) throws -> Data? {
+        let trimmed = customEntitlementsXML.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        guard let originalData = profile.entitlementsData,
+              let original = (try? PropertyListSerialization.propertyList(from: originalData, format: nil)) as? [String: Any],
+              let editedData = trimmed.data(using: .utf8),
+              let edited = (try? PropertyListSerialization.propertyList(from: editedData, format: nil)) as? [String: Any] else {
+            throw NSError(domain: "SigningEntitlements", code: 1,
+                          userInfo: [NSLocalizedDescriptionKey: "Entitlements 格式无效，或描述文件没有可用的权限数据。"])
+        }
+
+        func isAuthorizedSubset(_ value: Any, of allowedValue: Any) -> Bool {
+            if let values = value as? [Any], let allowedValues = allowedValue as? [Any] {
+                return values.allSatisfy { item in
+                    allowedValues.contains { allowedItem in
+                        (item as? NSObject)?.isEqual(allowedItem) ?? false
+                    }
+                }
+            }
+            if let values = value as? [String: Any], let allowedValues = allowedValue as? [String: Any] {
+                return values.allSatisfy { key, item in
+                    guard let allowedItem = allowedValues[key] else { return false }
+                    return isAuthorizedSubset(item, of: allowedItem)
+                }
+            }
+            return (value as? NSObject)?.isEqual(allowedValue) ?? false
+        }
+
+        for (key, value) in edited {
+            guard let allowedValue = original[key], isAuthorizedSubset(value, of: allowedValue) else {
+                throw NSError(domain: "SigningEntitlements", code: 2,
+                              userInfo: [NSLocalizedDescriptionKey: "权限项「\\(key)」超出描述文件授权范围，已阻止签名。"])
+            }
+        }
+        return try PropertyListSerialization.data(fromPropertyList: edited, format: .xml, options: 0)
     }
 
     private func startModificationOnly() {
@@ -1145,6 +1199,7 @@ private struct SigningAdvancedSettingsView: View {
     @Binding var version: String
     @Binding var iconURL: URL?
     @Binding var photoItem: PhotosPickerItem?
+    @Binding var entitlementsXML: String
     @Binding var selectedPluginIDs: Set<UUID>
     let plugins: [DownloadJob]
     let selectedProfile: SigningProfile?
@@ -1217,22 +1272,20 @@ private struct SigningAdvancedSettingsView: View {
                     Text("尚未选择描述文件。").foregroundStyle(.secondary)
                 }
             }
-            Section("描述文件已授权的 Entitlements") {
-                if let keys = selectedProfile?.entitlementKeys, !keys.isEmpty {
-                    ForEach(keys, id: \.self) { key in
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(key).font(.subheadline.weight(.medium))
-                            if let detail = selectedProfile?.entitlementDescriptions?[key] {
-                                Text(detail).font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
+            Section("Entitlements 编辑（XML plist）") {
+                TextEditor(text: $entitlementsXML)
+                    .font(.system(.footnote, design: .monospaced))
+                    .frame(minHeight: 220)
+                Button("重新载入描述文件默认权限") {
+                    if let data = selectedProfile?.entitlementsData,
+                       let xml = String(data: data, encoding: .utf8) {
+                        entitlementsXML = xml
                     }
-                } else {
-                    Text("暂无可读取的权限数据。").foregroundStyle(.secondary)
                 }
+                .disabled(selectedProfile?.entitlementsData == nil)
             }
             Section {
-                Text("目前已接通描述文件权限读取与展示。Entitlements 编辑、App Groups、推送、iCloud 和 Keychain Groups 的写入仍未接通；写入时会严格限制在描述文件授权范围内。")
+                Text("已接通权限读取与编辑。为避免伪造 Apple 授权，编辑后的权限只能保留或删减描述文件原有项目，不能新增未授权权限、扩大数组授权范围或修改授权值。")
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }.navigationTitle("签名权限配置")

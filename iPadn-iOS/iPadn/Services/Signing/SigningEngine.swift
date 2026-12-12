@@ -46,6 +46,8 @@ struct SigningRequest: Sendable {
     /// 是否移除描述文件（false = zsign 内嵌描述文件，设备可直接装）。
     var embedProvision: Bool = true
     var injections: [SigningInjection] = []
+    /// 经描述文件授权范围校验后的自定义 Entitlements；nil 使用默认描述文件权限。
+    var entitlementsData: Data? = nil
     let outputDirectory: URL
 }
 
@@ -273,12 +275,24 @@ enum SigningEngine {
     // MARK: - 主签名
 
     private static func signMainApp(appURL: URL, request: SigningRequest) throws {
+        var entitlementsPath = ""
+        var temporaryEntitlementsURL: URL?
+        if let data = request.entitlementsData {
+            let url = FileManager.default.temporaryDirectory
+                .appendingPathComponent("ipazs-entitlements-\\(UUID().uuidString).plist")
+            try data.write(to: url, options: .atomic)
+            entitlementsPath = url.path
+            temporaryEntitlementsURL = url
+        }
+        defer {
+            if let url = temporaryEntitlementsURL { try? FileManager.default.removeItem(at: url) }
+        }
         try SigningGateway.signBundle(
             appPath: appURL.path,
             profilePath: request.profileURL.path,
             p12Path: request.certificateURL.path,
             password: request.password,
-            entitlementsPath: "",
+            entitlementsPath: entitlementsPath,
             customIdentifier: request.bundleIdentifier,
             customName: request.displayName,
             customVersion: request.version,
