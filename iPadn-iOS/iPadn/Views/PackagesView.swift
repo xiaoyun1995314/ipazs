@@ -31,6 +31,12 @@ struct PackagesView: View {
     @State private var zipsExpanded = false
     /// 正在解压的 zip 任务 id。
     @State private var unzippingJobID: UUID?
+    @State private var selectedZIPForPlugins: DownloadJob?
+    @StateObject private var pluginFolderStore = PluginLibraryFolderStore()
+    @State private var selectedPluginFolder: String?
+    @State private var folderNameInput = ""
+    @State private var showingFolderPrompt = false
+    @State private var pendingFolderRename: String?
     @State private var picking = false
     @State private var importing = false
     @State private var term = ""
@@ -300,6 +306,13 @@ struct PackagesView: View {
                     picking = false
                 }.ignoresSafeArea()
             }
+            .sheet(item: $selectedZIPForPlugins) { job in
+                ZIPPluginSelectionSheet(job: job, folders: pluginFolderStore.folders) { folder in
+                    selectedPluginFolder = folder
+                }
+                .environmentObject(manager)
+                .sheetNotice()
+            }
             .sheet(isPresented: $showingPluginInjection) {
                 PluginInjectionExtractionView(sources: pluginExtractionSources, sourceIPAURL: pluginExtractionSourceURL)
                     .environmentObject(manager)
@@ -518,7 +531,53 @@ struct PackagesView: View {
         .listRowSeparator(.hidden)
         .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
 
-        if filteredPlugins.isEmpty {
+        HStack(spacing: 10) {
+            Menu {
+                Button("默认库") { selectedPluginFolder = nil }
+                if !pluginFolderStore.folders.isEmpty { Divider() }
+                ForEach(pluginFolderStore.folders, id: \.self) { folder in
+                    Button(folder) { selectedPluginFolder = folder }
+                }
+                Divider()
+                Button("新建文件夹", systemImage: "folder.badge.plus") {
+                    pendingFolderRename = nil; folderNameInput = ""; showingFolderPrompt = true
+                }
+                if let selectedPluginFolder {
+                    Button("重命名当前文件夹", systemImage: "pencil") {
+                        pendingFolderRename = selectedPluginFolder; folderNameInput = selectedPluginFolder; showingFolderPrompt = true
+                    }
+                    Button("删除当前文件夹", systemImage: "trash", role: .destructive) {
+                        pluginFolderStore.remove(selectedPluginFolder)
+                        for job in pluginJobs where job.pluginFolder == selectedPluginFolder { try? manager.setPluginFolder(nil, for: job.id) }
+                        self.selectedPluginFolder = nil
+                    }
+                }
+            } label: {
+                Label(selectedPluginFolder ?? "默认库", systemImage: "folder")
+                    .font(.subheadline.weight(.medium))
+            }
+            Spacer()
+            Text("\(filteredPlugins.filter { $0.pluginFolder == selectedPluginFolder }.count) 个插件")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 4)
+        .alert(pendingFolderRename == nil ? "新建插件文件夹" : "重命名插件文件夹", isPresented: $showingFolderPrompt) {
+            TextField("文件夹名称", text: $folderNameInput)
+            Button("取消", role: .cancel) { pendingFolderRename = nil }
+            Button("保存") {
+                let value = folderNameInput.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !value.isEmpty {
+                    if let old = pendingFolderRename {
+                        pluginFolderStore.rename(old, to: value)
+                        for job in pluginJobs where job.pluginFolder == old { try? manager.setPluginFolder(value, for: job.id) }
+                        selectedPluginFolder = value
+                    } else { pluginFolderStore.add(value) }
+                }
+                pendingFolderRename = nil
+            }
+        } message: { Text("文件夹名称不能留空") }
+
+        if filteredPlugins.filter({ $0.pluginFolder == selectedPluginFolder }).isEmpty {
             Section {
                 EmptyState(
                     title: term.isEmpty ? "插件库还是空的" : "没有匹配的插件",
@@ -532,11 +591,11 @@ struct PackagesView: View {
             .listRowBackground(Color.clear)
         } else {
             Section {
-                ForEach(filteredPlugins, id: \.id) { job in
+                ForEach(filteredPlugins.filter { $0.pluginFolder == selectedPluginFolder }, id: \.id) { job in
                     pluginRow(job)
                 }
             } footer: {
-                Text("dylib / framework / so / deb 插件保存在此；目前签名时可选择支持的动态库，deb 暂不支持直接注入。")
+                Text("插件按文件夹归类；默认库和自建文件夹均可用于管理。dylib / framework / so 可在签名时选择，deb 暂不支持直接注入。")
             }
         }
     }
@@ -1152,7 +1211,7 @@ struct PackagesView: View {
                     ]
                 )
                 .contextMenu {
-                    Button("解压并归类", systemImage: "arrow.down.square") { unzipJob(job) }
+                    Button("查看插件清单并解压", systemImage: "list.bullet.rectangle") { selectedZIPForPlugins = job }
                         .disabled(ui.protects(job.id) || unzippingJobID == job.id)
                     Button("保存压缩包", systemImage: "folder") {
                         exportFile(url, suggestedName: rowName + ".zip", kind: .save)
@@ -1828,6 +1887,143 @@ struct PackagesView: View {
             importing = false
             finishImports()
             await refreshFiles()
+        }
+    }
+}
+
+
+/// Persistent folder names for the plugin library. nil assignment is the built-in default library.
+@MainActor
+private final class PluginLibraryFolderStore: ObservableObject {
+    @Published private(set) var folders: [String] = []
+    private let key = "pluginLibrary.folderNames.v1"
+    init() { folders = UserDefaults.standard.stringArray(forKey: key) ?? [] }
+    func add(_ name: String) {
+        let value = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty, !folders.contains(where: { $0.caseInsensitiveCompare(value) == .orderedSame }) else { return }
+        folders.append(value); save()
+    }
+    func rename(_ old: String, to new: String) {
+        let value = new.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty, !folders.contains(where: { $0 != old && $0.caseInsensitiveCompare(value) == .orderedSame }),
+              let index = folders.firstIndex(of: old) else { return }
+        folders[index] = value; save()
+    }
+    func remove(_ name: String) { folders.removeAll { $0 == name }; save() }
+    private func save() { UserDefaults.standard.set(folders, forKey: key) }
+}
+
+/// Shows only plugin entries from a ZIP. The archive itself remains in ZIP Library.
+private struct ZIPPluginSelectionSheet: View {
+    let job: DownloadJob
+    let folders: [String]
+    let onFolderSelected: (String?) -> Void
+    @EnvironmentObject private var manager: DownloadManager
+    @Environment(.dismiss) private var dismiss
+    @State private var root: URL?
+    @State private var files: [URL] = []
+    @State private var selected = Set<String>()
+    @State private var destination: String?
+    @State private var loading = true
+    @State private var importing = false
+    @State private var issue: String?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Text(job.app.name).font(.headline)
+                    Text("只列出 ZIP 内可识别的插件。勾选后导入插件库，原 ZIP 会保留。")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Picker("保存到", selection: Binding(get: { destination ?? "" }, set: { destination = $0.isEmpty ? nil : $0 })) {
+                        Text("默认库").tag("")
+                        ForEach(folders, id: \.self) { Text($0).tag($0) }
+                    }
+                }
+                Section("插件清单（\(files.count)）") {
+                    if loading { ProgressView("正在读取 ZIP…") }
+                    else if files.isEmpty { ContentUnavailableView("没有找到插件", systemImage: "puzzlepiece.extension", description: Text("ZIP 内没有可识别的 dylib、framework、so、bundle 或 deb。")) }
+                    else {
+                        Button(selected.count == files.count ? "取消全选" : "全选") {
+                            selected = selected.count == files.count ? [] : Set(files.map { $0.path })
+                        }
+                        ForEach(files, id: \.path) { file in
+                            Button {
+                                if selected.contains(file.path) { selected.remove(file.path) } else { selected.insert(file.path) }
+                            } label: {
+                                HStack {
+                                    Image(systemName: selected.contains(file.path) ? "checkmark.circle.fill" : "circle")
+                                        .foregroundStyle(selected.contains(file.path) ? .tint : .secondary)
+                                    VStack(alignment: .leading) {
+                                        Text(file.lastPathComponent).lineLimit(1)
+                                        Text(file.path.replacingOccurrences(of: root?.path ?? "", with: ""))
+                                            .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                                    }
+                                }
+                            }.buttonStyle(.plain)
+                        }
+                    }
+                }
+                if let issue { Section { Text(issue).foregroundStyle(.red) } }
+            }
+            .navigationTitle("ZIP 插件清单")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(importing ? "导入中…" : "解压所选（\(selected.count)）") { importSelected() }
+                        .disabled(importing || loading || selected.isEmpty)
+                }
+            }
+            .task { loadArchive() }
+            .onDisappear { if let root { try? FileManager.default.removeItem(at: root) } }
+        }
+    }
+
+    private func loadArchive() {
+        guard let archiveURL = manager.fileURL(job) else { loading = false; issue = "找不到 ZIP 文件"; return }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("zip-plugin-select-\(job.id.uuidString)", isDirectory: true)
+        do {
+            try? FileManager.default.removeItem(at: folder)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try FileManager.default.unzipItem(at: archiveURL, to: folder)
+            root = folder
+            let found = Self.collectPlugins(in: folder)
+            files = found.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+            selected = Set(files.map(\.path))
+        } catch { issue = error.localizedDescription }
+        loading = false
+    }
+
+    private static func collectPlugins(in root: URL) -> [URL] {
+        guard let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]) else { return [] }
+        var result: [URL] = []
+        for case let url as URL in enumerator {
+            let ext = url.pathExtension.lowercased()
+            let isDirectory = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+            if ["framework", "bundle"].contains(ext), isDirectory { result.append(url); enumerator.skipDescendants(); continue }
+            if ["deb", "dylib", "so"].contains(ext), !isDirectory { result.append(url) }
+        }
+        return result
+    }
+
+    private func importSelected() {
+        guard let root else { return }
+        importing = true
+        Task { @MainActor in
+            var count = 0
+            for file in files where selected.contains(file.path) {
+                let before = Set(manager.jobs.map(\.id))
+                do {
+                    try await manager.importFile(file)
+                    if let imported = manager.jobs.first(where: { !before.contains($0.id) && $0.status == .completed }) {
+                        try manager.setPluginFolder(destination, for: imported.id)
+                    }
+                    count += 1
+                } catch { issue = file.lastPathComponent + "：" + error.localizedDescription }
+            }
+            importing = false
+            if count > 0 { onFolderSelected(destination); dismiss() }
         }
     }
 }
