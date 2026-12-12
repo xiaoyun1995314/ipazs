@@ -1358,6 +1358,7 @@ final class DownloadManager: NSObject, ObservableObject {
         }
         var next = jobs
         next[index].pluginFolder = folder?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true ? nil : folder
+        next[index].pluginFolderConfirmed = true
         try saveNewJobs(next)
     }
 
