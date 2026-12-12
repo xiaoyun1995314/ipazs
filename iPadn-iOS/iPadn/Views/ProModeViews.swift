@@ -206,6 +206,47 @@ enum PackageContents {
         try archive.addEntry(with: newPath, relativeTo: scratch, compressionMethod: .deflate)
     }
 
+    static func renameFolder(_ path: String, to newPath: String, in file: URL) throws {
+        guard PackageService.isSafeArchivePath(path), PackageService.isSafeArchivePath(newPath),
+              !newPath.hasSuffix("/"), !newPath.hasPrefix(path + "/") else {
+            throw ToolError.message(AppText.text("文件夹名称无效"))
+        }
+        let archive = try Archive(url: file, accessMode: .update)
+        let oldPrefix = path + "/"
+        let newPrefix = newPath + "/"
+        let targets = archive.filter { $0.path == path || $0.path == oldPrefix || $0.path.hasPrefix(oldPrefix) }
+        guard !targets.isEmpty else { throw ToolError.message(AppText.text("找不到这个文件夹")) }
+        guard !archive.contains(where: { $0.path == newPath || $0.path.hasPrefix(newPrefix) }) else {
+            throw ToolError.message(AppText.text("目标文件夹已存在"))
+        }
+        var moved: [(String, Data?)] = []
+        for entry in targets {
+            let suffix = entry.path == path || entry.path == oldPrefix ? "" : String(entry.path.dropFirst(oldPrefix.count))
+            let destination = suffix.isEmpty ? newPrefix : newPrefix + suffix
+            if entry.type == .directory {
+                moved.append((destination, nil))
+            } else {
+                var data = Data()
+                let checksum = try archive.extract(entry, consumer: { data.append($0) })
+                guard checksum == entry.checksum else { throw ToolError.message(AppText.text("文件校验失败")) }
+                moved.append((destination, data))
+            }
+        }
+        for entry in targets { try archive.remove(entry) }
+        for (destination, data) in moved {
+            if let data {
+                let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("PackageEntry-" + UUID().uuidString, isDirectory: true)
+                let source = scratch.appendingPathComponent(destination)
+                try FileManager.default.createDirectory(at: source.deletingLastPathComponent(), withIntermediateDirectories: true)
+                defer { try? FileManager.default.removeItem(at: scratch) }
+                try data.write(to: source, options: .atomic)
+                try archive.addEntry(with: destination, relativeTo: scratch, compressionMethod: .deflate)
+            } else {
+                try archive.addEntry(with: destination, type: .directory, uncompressedSize: Int64(0)) { _, _ in Data() }
+            }
+        }
+    }
+
     static func textForEditing(_ path: String, from file: URL) throws -> String {
         let archive = try Archive(url: file, accessMode: .read)
         guard PackageService.isSafeArchivePath(path), let entry = archive[path], entry.type == .file,
@@ -260,6 +301,17 @@ struct PackageContentsView: View {
                                 PackageContentsView(file: activeFile, folder: item.path, preloaded: all, isWorkingCopy: true)
                             } label: {
                                 Label(item.name, systemImage: "folder").lineLimit(1)
+                            }
+                            .contextMenu {
+                                Button("重命名文件夹", systemImage: "pencil") {
+                                    newFileName = item.name
+                                    renameTarget = item
+                                    showingRename = true
+                                }
+                                Button("删除文件夹", systemImage: "trash", role: .destructive) {
+                                    deleteTarget = item
+                                    showingDelete = true
+                                }
                             }
                         } else {
                             NavigationLink { PackageFileView(file: activeFile, item: item, onChanged: { reloadItems() }) } label: {
@@ -363,8 +415,11 @@ struct PackageContentsView: View {
         let clean = PackageService.safeName(newFileName)
         let parent = (item.path as NSString).deletingLastPathComponent
         let destination = parent.isEmpty ? clean : parent + "/" + clean
-        do { try PackageContents.rename(item.path, to: destination, in: activeFile); reloadItems() }
-        catch { failure = error.localizedDescription }
+        do {
+            if item.isFolder { try PackageContents.renameFolder(item.path, to: destination, in: activeFile) }
+            else { try PackageContents.rename(item.path, to: destination, in: activeFile) }
+            reloadItems()
+        } catch { failure = error.localizedDescription }
     }
 
     private func performDelete() {
