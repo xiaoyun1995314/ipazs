@@ -1481,7 +1481,7 @@ private struct SigningAdvancedSettingsView: View {
     var body: some View {
         NavigationStack {
             List {
-                NavigationLink { fileManagementPage } label: { category("文件管理", "浏览、编辑文本、替换、添加和删除 IPA 内部文件", "folder") }
+                NavigationLink { fileManagementPage } label: { category("修改APP包内文件", "直接编辑 IPA 内部文件，保存后可用于当前 IPA 签名", "folder") }
                 NavigationLink { appInfoPage } label: { category("应用信息修改", "名称、Bundle ID、版本、图标替换与缺失尺寸补齐", "app.badge") }
                 NavigationLink { permissionsPage } label: { category("签名权限配置", "描述文件权限、Entitlements、App Groups 等", "lock.shield") }
                     .disabled(!signingEnabled)
@@ -1537,11 +1537,11 @@ private struct SigningAdvancedSettingsView: View {
                 VStack(spacing: 8) {
                     Image(systemName: "doc.questionmark").font(.largeTitle).foregroundStyle(.secondary)
                     Text("找不到 IPA").font(.headline)
-                    Text("无法打开当前安装包的文件管理。").font(.footnote).foregroundStyle(.secondary)
+                    Text("无法打开当前 IPA 包内文件。").font(.footnote).foregroundStyle(.secondary)
                 }
             }
         }
-        .navigationTitle("文件管理")
+        .navigationTitle("修改APP包内文件")
         .navigationBarTitleDisplayMode(.inline)
     }
 
