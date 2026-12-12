@@ -523,6 +523,7 @@ struct SigningSignView: View {
     @State private var batchSigningEnabled = false
     @State private var selectedBatchJobIDs = Set<UUID>()
     @AppStorage("signing_auto_install_after_sign") private var autoInstallAfterSign = false
+    @AppStorage("signing_auto_share_after_sign") private var autoShareAfterSign = false
     private enum ProcessingMode: String, CaseIterable { case sign = "修改并签名"; case modify = "仅修改不签名" }
     @State private var processingMode: ProcessingMode = .sign
     @State private var showingAdvancedSettings = false
@@ -646,6 +647,7 @@ struct SigningSignView: View {
                     availableIPAs: batchIPAJobs,
                     signingLog: $signingLog,
                     autoInstallAfterSign: $autoInstallAfterSign,
+                    autoShareAfterSign: $autoShareAfterSign,
                     onAutoMatch: {
                         let targetID = customBundleID.trimmingCharacters(in: .whitespacesAndNewlines)
                         if let matched = signing.selectBestProfile(
@@ -1174,8 +1176,12 @@ struct SigningSignView: View {
                         signingLog.append("签名完成：\(output.lastPathComponent)")
                     }
                     store.infoMessage = AppText.text(batchSigningEnabled ? "批量签名完成（\(outputs.count) 个）" : "签名完成")
-                    if autoInstallAfterSign && !batchSigningEnabled, let output = outputs.last {
-                        install(output)
+                    if !batchSigningEnabled, let output = outputs.last {
+                        if autoInstallAfterSign {
+                            install(output)
+                        } else if autoShareAfterSign {
+                            share(output, kind: .share)
+                        }
                     }
                 }
             } catch {
@@ -1369,12 +1375,14 @@ private struct SigningAdvancedSettingsView: View {
     let availableIPAs: [DownloadJob]
     @Binding var signingLog: [String]
     @Binding var autoInstallAfterSign: Bool
+    @Binding var autoShareAfterSign: Bool
     @AppStorage("signing_preset_exists") private var savedPresetExists = false
     @AppStorage("signing_preset_bundle_id") private var savedPresetBundleID = ""
     @AppStorage("signing_preset_display_name") private var savedPresetDisplayName = ""
     @AppStorage("signing_preset_version") private var savedPresetVersion = ""
     @AppStorage("signing_preset_plugin_ids") private var savedPresetPluginIDs = ""
     @AppStorage("signing_preset_auto_install") private var savedPresetAutoInstall = false
+    @AppStorage("signing_preset_auto_share") private var savedPresetAutoShare = false
     let onAutoMatch: () -> Void
 
     var body: some View {
@@ -1628,12 +1636,14 @@ private struct SigningAdvancedSettingsView: View {
     private var installPage: some View {
         Form {
             Section("安装配置") {
-                Label("修改安装显示名称", systemImage: "textformat")
-                Label("Bundle ID 变更与应用共存", systemImage: "square.on.square")
+                TextField("安装显示名称", text: $displayName)
+                TextField("Bundle ID（应用共存）", text: $bundleID)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
                 Toggle("签名完成后自动发起安装", isOn: $autoInstallAfterSign)
             }
             Section {
-                Text("自动安装只作用于「修改并签名」模式；「仅修改不签名」始终只导出文件，不会自动安装。应用共存仍受描述文件 App ID 授权限制。")
+                Text("安装名称和 Bundle ID 与「应用信息修改」共用设置。更改 Bundle ID 必须获得描述文件授权；自动安装只作用于签名模式。批量签名不会自动安装。")
             }.font(.footnote).foregroundStyle(.secondary)
         }.navigationTitle("安装配置")
     }
@@ -1645,7 +1655,8 @@ private struct SigningAdvancedSettingsView: View {
                     .foregroundStyle(.green)
                 Label("原始 IPA 保持不变", systemImage: "archivebox.fill")
                     .foregroundStyle(.green)
-                Label("签名结果可分享或保存到文件", systemImage: "square.and.arrow.up")
+                Toggle("签名完成后自动分享", isOn: $autoShareAfterSign)
+                Label("签名结果可手动分享或保存到文件", systemImage: "square.and.arrow.up")
                     .foregroundStyle(.green)
             }
             Section("常用签名配置") {
@@ -1655,9 +1666,10 @@ private struct SigningAdvancedSettingsView: View {
                     savedPresetVersion = version
                     savedPresetPluginIDs = pluginLoadOrder.filter { selectedPluginIDs.contains($0) }.map(\.uuidString).joined(separator: ",")
                     savedPresetAutoInstall = autoInstallAfterSign
+                    savedPresetAutoShare = autoShareAfterSign
                     savedPresetExists = true
                 }
-                .disabled(bundleID.isEmpty && displayName.isEmpty && version.isEmpty && selectedPluginIDs.isEmpty && !autoInstallAfterSign)
+                .disabled(bundleID.isEmpty && displayName.isEmpty && version.isEmpty && selectedPluginIDs.isEmpty && !autoInstallAfterSign && !autoShareAfterSign)
                 Button("载入已保存的预设") {
                     bundleID = savedPresetBundleID
                     displayName = savedPresetDisplayName
@@ -1665,6 +1677,7 @@ private struct SigningAdvancedSettingsView: View {
                     pluginLoadOrder = savedPresetPluginIDs.split(separator: ",").compactMap { UUID(uuidString: String($0)) }
                     selectedPluginIDs = Set(pluginLoadOrder)
                     autoInstallAfterSign = savedPresetAutoInstall
+                    autoShareAfterSign = savedPresetAutoShare
                 }
                 .disabled(!savedPresetExists)
                 Button("恢复默认设置", role: .destructive) {
@@ -1676,10 +1689,11 @@ private struct SigningAdvancedSettingsView: View {
                     selectedPluginIDs = []
                     pluginLoadOrder = []
                     autoInstallAfterSign = false
+                    autoShareAfterSign = false
                 }
             }
             Section {
-                Text("预设保存在本机设置中，不包含证书文件或证书密码。")
+                Text("预设保存在本机设置中，不包含证书文件或证书密码。自动安装优先于自动分享；批量签名仅保存产物。")
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }.navigationTitle("输出与预设")
