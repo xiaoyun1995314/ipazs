@@ -1029,8 +1029,9 @@ struct SigningSignView: View {
             errorText = AppText.text("缺少证书或描述文件，请先在「签名证书」中导入并选中。")
             return
         }
+        let originalBundleID = (try? PackageService.inspect(ipaURL).bundleID) ?? job.app.bundleID
         let targetBundleID = customBundleID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            ? job.app.bundleID
+            ? originalBundleID
             : customBundleID.trimmingCharacters(in: .whitespacesAndNewlines)
         if let expiry = certificate.expiresAt, expiry <= Date() {
             errorText = "所选证书已过期，请更换证书。"
@@ -1048,10 +1049,13 @@ struct SigningSignView: View {
             errorText = "证书与描述文件的 Team ID 不匹配。"
             return
         }
-        if let allowed = profile.certificates, !allowed.isEmpty,
-           let fingerprint = certificate.fingerprint?.replacingOccurrences(of: ":", with: "").uppercased() {
+        if let allowed = profile.certificates, !allowed.isEmpty {
+            guard let fingerprint = certificate.fingerprint?.replacingOccurrences(of: ":", with: "").uppercased() else {
+                errorText = "无法读取证书指纹，不能确认它是否在描述文件允许列表中。"
+                return
+            }
             let allowedFingerprints = allowed.compactMap { $0.fingerprint?.replacingOccurrences(of: ":", with: "").uppercased() }
-            if !allowedFingerprints.isEmpty && !allowedFingerprints.contains(fingerprint) {
+            guard !allowedFingerprints.isEmpty && allowedFingerprints.contains(fingerprint) else {
                 errorText = "当前证书不在描述文件允许的证书列表中。"
                 return
             }
@@ -1237,7 +1241,7 @@ struct SigningSignView: View {
         let bundleID = customBundleID.trimmingCharacters(in: .whitespacesAndNewlines)
         let displayName = customDisplayName.trimmingCharacters(in: .whitespacesAndNewlines)
         let version = customVersion.trimmingCharacters(in: .whitespacesAndNewlines)
-        busy = true; progress = 0; phase = "准备修改"; detail = ""; signingLog = ["开始仅修改模式：\(job.app.name)"]; errorText = nil; resultURL = nil
+        busy = true; progress = 0; phase = "准备修改"; detail = ""; signingLog = ["开始仅修改模式：\(job.app.name)"]; errorText = nil; resultURL = nil; batchOutputCount = 0
         let outputDirectory = signing.signedOutputDirectory
         Task.detached(priority: .userInitiated) {
             do {
