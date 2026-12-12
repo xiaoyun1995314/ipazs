@@ -401,7 +401,7 @@ struct PackagesView: View {
                             Text("点击应用查看详情，向左滑动可快速安装或签名。")
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
-                            Text("只有解密成功的 IPA 才显示签名；未解密的 IPA 不提供签名入口。")
+                            未加密的 IPA 可直接签名；已加密的 IPA 需解密成功后才显示签名入口。
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
                         }
@@ -923,9 +923,15 @@ struct PackagesView: View {
                         installStandaloneIPA(url)
                     })
                 }
-                if let output = result,
-                   DecryptOutcomeStyle(output) == .success,
-                   let decryptedURL = ui.currentOutput(output) {
+                if ui.detections[url]?.state == .plain {
+                    actions.append(RevealAction(title: "签名", systemImage: "signature", tint: .purple, role: nil) {
+                        signingSourceURL = url
+                        signingJob = job
+                        UX.feedback()
+                    })
+                } else if let output = result,
+                          DecryptOutcomeStyle(output) == .success,
+                          let decryptedURL = ui.currentOutput(output) {
                     actions.append(RevealAction(title: "签名", systemImage: "signature", tint: .purple, role: nil) {
                         signingSourceURL = decryptedURL
                         signingJob = job
@@ -958,9 +964,15 @@ struct PackagesView: View {
                         } else if ui.detections[url]?.state != .plain {
                             Button("解密 IPA", systemImage: "lock.open") { ui.requestStart(url: url, job: job) }
                         }
-                        if let output = result,
-                           DecryptOutcomeStyle(output) == .success,
-                           let decryptedURL = ui.currentOutput(output) {
+                        if ui.detections[url]?.state == .plain {
+                            Button("签名", systemImage: "signature") {
+                                signingSourceURL = url
+                                signingJob = job
+                                UX.feedback()
+                            }
+                        } else if let output = result,
+                                  DecryptOutcomeStyle(output) == .success,
+                                  let decryptedURL = ui.currentOutput(output) {
                             Button("签名", systemImage: "signature") {
                                 signingSourceURL = decryptedURL
                                 signingJob = job
