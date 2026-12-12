@@ -580,11 +580,13 @@ enum SigningEngine {
                 kind = "资源 Bundle"
             case "deb":
                 guard values.isDirectory != true else { continue }
-                // 只验证 ar 容器和 data.tar 成员；不执行安装脚本。
-                guard let data = try? Data(contentsOf: item, options: [.mappedIfSafe]),
-                      data.count <= 128 * 1024 * 1024,
-                      (try? dataTarMember(from: data)) != nil else { continue }
-                kind = "Deb 插件包（解包提取）"
+                // 实际解析白名单目录，确认包内确有可提取插件；不执行 maintainer scripts。
+                let targetID = appInfo?["CFBundleIdentifier"] as? String ?? ""
+                guard let artifacts = try? extractDebArtifacts(at: item,
+                                                                workRoot: root,
+                                                                targetBundleID: targetID),
+                      !artifacts.isEmpty else { continue }
+                kind = "Deb 插件包（含 \(artifacts.count) 项）"
             default:
                 continue
             }
