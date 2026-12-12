@@ -612,6 +612,7 @@ struct SigningSignView: View {
             let ext = url.pathExtension.lowercased()
             if kind == .deb { return ext == "deb" }
             if kind == .dylib { return ["dylib", "framework", "so"].contains(ext) }
+            if kind == .bundle { return ext == "bundle" }
             return false
         }
     }
@@ -894,7 +895,7 @@ struct SigningSignView: View {
     private func pluginRow(_ plugin: DownloadJob) -> some View {
         let kind = PackageKind(rawValue: plugin.packageKind ?? "") ?? .app
         let fileExtension = manager.fileURL(plugin)?.pathExtension.lowercased() ?? ""
-        let selectable = kind == .dylib || kind == .deb || ["framework", "so"].contains(fileExtension)
+        let selectable = kind == .dylib || kind == .deb || kind == .bundle || ["framework", "so"].contains(fileExtension)
         let selected = selectedPluginIDs.contains(plugin.id)
         return Button {
             guard selectable else { return }
