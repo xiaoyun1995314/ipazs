@@ -167,6 +167,22 @@ enum PackageContents {
         try archive.addEntry(with: path, relativeTo: scratch, compressionMethod: .deflate)
     }
 
+    static func createFolder(_ path: String, in file: URL) throws {
+        guard PackageService.isSafeArchivePath(path), !path.hasSuffix("/") else {
+            throw ToolError.message(AppText.text("文件夹名称无效"))
+        }
+        let archive = try Archive(url: file, accessMode: .update)
+        guard archive[path + "/"] == nil,
+              !archive.contains(where: { $0.path == path || $0.path.hasPrefix(path + "/") }) else {
+            throw ToolError.message(AppText.text("同名文件或文件夹已存在"))
+        }
+        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("PackageFolder-" + UUID().uuidString, isDirectory: true)
+        let directory = scratch.appendingPathComponent(path, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        try archive.addEntry(with: path + "/", relativeTo: scratch, compressionMethod: .none)
+    }
+
     static func remove(_ path: String, from file: URL) throws {
         guard PackageService.isSafeArchivePath(path) else { throw ToolError.message(AppText.text("文件路径无效")) }
         let archive = try Archive(url: file, accessMode: .update)
@@ -226,6 +242,8 @@ struct PackageContentsView: View {
     @State private var query = ""
     @State private var newFileName = ""
     @State private var showingNewFile = false
+    @State private var showingNewFolder = false
+    @State private var newFolderName = ""
     @State private var showingImporter = false
     @State private var sharing: SharedFile?
     private var activeFile: URL { workingFile ?? file }
@@ -284,6 +302,7 @@ struct PackageContentsView: View {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Menu {
                     Button("添加文件", systemImage: "doc.badge.plus") { showingImporter = true }
+                    Button("新建文件夹", systemImage: "folder.badge.plus") { showingNewFolder = true }
                     Button("导出修改后的 IPA", systemImage: "square.and.arrow.up") {
                         sharing = SharedFile(url: activeFile)
                     }.disabled(workingFile == nil)
@@ -292,6 +311,11 @@ struct PackageContentsView: View {
         }
         .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             importFiles(result)
+        }
+        .alert("新建文件夹", isPresented: $showingNewFolder) {
+            TextField("文件夹名称", text: $newFolderName)
+            Button("创建") { createFolder() }
+            Button("取消", role: .cancel) {}
         }
         .alert("重命名文件", isPresented: $showingRename) {
             TextField("文件名", text: $newFileName)
@@ -330,6 +354,13 @@ struct PackageContentsView: View {
             }
             reloadItems()
         } catch { failure = error.localizedDescription }
+    }
+
+    private func createFolder() {
+        let clean = PackageService.safeName(newFolderName)
+        let path = folder.isEmpty ? clean : folder + "/" + clean
+        do { try PackageContents.createFolder(path, in: activeFile); newFolderName = ""; reloadItems() }
+        catch { failure = error.localizedDescription }
     }
 
     private func performRename() {
