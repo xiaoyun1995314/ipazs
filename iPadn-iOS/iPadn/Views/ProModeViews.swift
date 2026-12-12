@@ -616,7 +616,7 @@ private struct PackageFileView: View {
                 Section("预览") { Text(text).font(.caption.monospaced()).textSelection(.enabled).lineLimit(30) }
             }
             if let failure { Section { InlineIssue(message: failure) } }
-            Section("编辑") {
+            Section {
                 if previewsText {
                     Button("编辑文本内容", systemImage: "pencil") { openTextEditor() }.disabled(busy)
                 }
@@ -626,6 +626,8 @@ private struct PackageFileView: View {
                     catch { failure = error.localizedDescription }
                 }.disabled(busy)
                 Button("导出修改后的 IPA", systemImage: "square.and.arrow.up") { sharing = SharedFile(url: file) }
+            } header: {
+                Text("编辑")
             } footer: {
                 Text("所有修改只写入当前 IPA 的临时工作副本，原始安装包保持不变。导出修改后的 IPA 后，再进行签名或安装。")
             }
