@@ -520,6 +520,8 @@ struct SigningSignView: View {
 
     @State private var selectedPluginIDs = Set<UUID>()
     @State private var pluginLoadOrder: [UUID] = []
+    @State private var batchSigningEnabled = false
+    @State private var selectedBatchJobIDs = Set<UUID>()
     @AppStorage("signing_auto_install_after_sign") private var autoInstallAfterSign = false
     private enum ProcessingMode: String, CaseIterable { case sign = "修改并签名"; case modify = "仅修改不签名" }
     @State private var processingMode: ProcessingMode = .sign
@@ -546,7 +548,21 @@ struct SigningSignView: View {
     @State private var installing = false
     @State private var presentation: PackageFilePresentation?
 
-    /// 可注入的 dylib 插件（deb 引擎暂不解包，置灰不可选）。
+    /// 已下载并可读取的 IPA，供批量签名选择。
+    private var batchIPAJobs: [DownloadJob] {
+        var candidates = manager.jobs.filter { candidate in
+            guard candidate.rawFormat == nil, candidate.status == .completed,
+                  manager.fileURL(candidate) != nil else { return false }
+            return (PackageKind(rawValue: candidate.packageKind ?? "") ?? .app) == .app
+        }
+        if !candidates.contains(where: { $0.id == job.id }),
+           manager.fileURL(job) != nil {
+            candidates.insert(job, at: 0)
+        }
+        return candidates
+    }
+
+    /// 可注入的动态库插件（deb 引擎暂不解包，置灰不可选）。
     private var injectablePlugins: [DownloadJob] {
         manager.jobs.filter { candidate in
             guard candidate.rawFormat == nil, candidate.status == .completed,
@@ -620,6 +636,9 @@ struct SigningSignView: View {
                     passwordAvailable: signing.selectedCertificate.flatMap { signing.password(for: $0) } != nil,
                     entitlementsValid: entitlementsAreValid(for: signing.selectedProfile),
                     selectedPluginFilesValid: injectablePlugins.filter { selectedPluginIDs.contains($0.id) }.allSatisfy { manager.fileURL($0) != nil },
+                    batchSigningEnabled: $batchSigningEnabled,
+                    selectedBatchJobIDs: $selectedBatchJobIDs,
+                    availableIPAs: batchIPAJobs,
                     signingLog: $signingLog,
                     autoInstallAfterSign: $autoInstallAfterSign,
                     onAutoMatch: {
@@ -908,6 +927,10 @@ struct SigningSignView: View {
         guard let ipaURL = manager.fileURL(job),
               FileManager.default.fileExists(atPath: ipaURL.path) else { return false }
         if processingMode == .modify { return true }
+        if batchSigningEnabled {
+            guard !selectedBatchJobIDs.isEmpty,
+                  selectedBatchJobIDs.allSatisfy({ id in batchIPAJobs.contains(where: { $0.id == id }) }) else { return false }
+        }
         guard let certificate = signing.selectedCertificate,
               let profile = signing.selectedProfile,
               signing.password(for: certificate) != nil,
@@ -1289,6 +1312,9 @@ private struct SigningAdvancedSettingsView: View {
     let passwordAvailable: Bool
     let entitlementsValid: Bool
     let selectedPluginFilesValid: Bool
+    @Binding var batchSigningEnabled: Bool
+    @Binding var selectedBatchJobIDs: Set<UUID>
+    let availableIPAs: [DownloadJob]
     @Binding var signingLog: [String]
     @Binding var autoInstallAfterSign: Bool
     @AppStorage("signing_preset_exists") private var savedPresetExists = false
@@ -1492,6 +1518,36 @@ private struct SigningAdvancedSettingsView: View {
 
     private var signingPage: some View {
         Form {
+            Section("批量签名") {
+                Toggle("启用批量签名", isOn: $batchSigningEnabled)
+                if batchSigningEnabled {
+                    Text("选择多个已下载 IPA，按列表顺序逐个签名。批量模式保留每个应用原有名称、Bundle ID、版本和图标；统一使用当前证书、描述文件与插件。描述文件必须授权每个应用的 Bundle ID。")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    if availableIPAs.isEmpty {
+                        Text("没有可用于批量签名的已下载 IPA。").foregroundStyle(.secondary)
+                    } else {
+                        ForEach(availableIPAs) { ipa in
+                            let selected = selectedBatchJobIDs.contains(ipa.id)
+                            Button {
+                                if selected { selectedBatchJobIDs.remove(ipa.id) }
+                                else { selectedBatchJobIDs.insert(ipa.id) }
+                            } label: {
+                                HStack(spacing: 10) {
+                                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                                        .foregroundStyle(selected ? UX.tint : .secondary)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(PackageStage.displayName(ipa.app.name)).foregroundStyle(.primary)
+                                        Text(ipa.app.bundleID).font(.caption).foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                }
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    Text("已选择 \(selectedBatchJobIDs.count) 个 IPA。").font(.caption).foregroundStyle(.secondary)
+                }
+            }
             Section("证书与描述文件") {
                 Button("自动匹配当前 Bundle ID") { onAutoMatch() }
                 if let selectedProfile {
@@ -1602,6 +1658,11 @@ private struct SigningAdvancedSettingsView: View {
 
         return Form {
             Section("本次签名预检") {
+                if batchSigningEnabled {
+                    preflightRow("批量 IPA 选择", passed: !selectedBatchJobIDs.isEmpty &&
+                                 selectedBatchJobIDs.allSatisfy { id in availableIPAs.contains(where: { $0.id == id }) },
+                                 detail: "已选择 \(selectedBatchJobIDs.count) 个；每个 Bundle ID 仍会在启动时逐一校验")
+                }
                 preflightRow("IPA 文件与结构", passed: ipaReady,
                              detail: ipaInfo.map { "\($0.name) · \($0.bundleID)" } ?? "无法读取 Payload/Info.plist")
                 preflightRow("系统版本兼容", passed: osCompatible,
