@@ -648,6 +648,7 @@ struct SigningSignView: View {
                     selectedProfile: signing.selectedProfile,
                     selectedCertificate: signing.selectedCertificate,
                     sourceIPAURL: manager.fileURL(job),
+                    signingEnabled: processingMode == .sign,
                     targetBundleID: customBundleID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? job.app.bundleID : customBundleID.trimmingCharacters(in: .whitespacesAndNewlines),
                     certificateFileExists: signing.selectedCertificate.map { FileManager.default.fileExists(atPath: signing.certificateURL(for: $0).path) } ?? false,
                     profileFileExists: signing.selectedProfile.map { FileManager.default.fileExists(atPath: signing.profileURL(for: $0).path) } ?? false,
@@ -1388,6 +1389,7 @@ private struct SigningAdvancedSettingsView: View {
     let selectedProfile: SigningProfile?
     let selectedCertificate: SigningCertificate?
     let sourceIPAURL: URL?
+    let signingEnabled: Bool
     let targetBundleID: String
     let certificateFileExists: Bool
     let profileFileExists: Bool
@@ -1421,12 +1423,23 @@ private struct SigningAdvancedSettingsView: View {
             List {
                 NavigationLink { appInfoPage } label: { category("应用信息修改", "名称、Bundle ID、版本、图标替换与缺失尺寸补齐", "app.badge") }
                 NavigationLink { permissionsPage } label: { category("签名权限配置", "描述文件权限、Entitlements、App Groups 等", "lock.shield") }
-                NavigationLink { pluginPage } label: { category("插件注入", "Dylib、Framework、SO、加载顺序和启用状态", "puzzlepiece.extension") }
+                    .disabled(!signingEnabled)
+                NavigationLink { pluginPage } label: { category("插件注入", "Dylib、Framework、SO、Deb、加载顺序和启用状态", "puzzlepiece.extension") }
+                    .disabled(!signingEnabled)
                 NavigationLink { glassPage } label: { category("液态玻璃", "系统版本与 IPA 基础兼容性检查", "sparkles") }
                 NavigationLink { signingPage } label: { category("签名处理", "自动匹配、嵌套签名、完整性检查和批量签名", "signature") }
+                    .disabled(!signingEnabled)
                 NavigationLink { installPage } label: { category("安装配置", "安装名称、应用共存和签名后安装", "iphone") }
+                    .disabled(!signingEnabled)
                 NavigationLink { outputPage } label: { category("输出与预设", "保存、分享、原包保留和常用配置", "folder.badge.gearshape") }
                 NavigationLink { checkPage } label: { category("签名前检查与日志", "证书、描述文件、权限、插件和错误记录", "checklist") }
+                    .disabled(!signingEnabled)
+                if !signingEnabled {
+                    Section {
+                        Text("当前为「仅修改不签名」模式。证书、权限、插件注入、签名和安装设置暂不可用；应用信息与液态玻璃修改仍可使用。")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
             }
             .navigationTitle("高级设置")
             .navigationBarTitleDisplayMode(.inline)
@@ -1559,7 +1572,7 @@ private struct SigningAdvancedSettingsView: View {
                 }
             }
             Section {
-                Text("此处选择与签名页插件列表同步。独立 Dylib 和 SO 作为动态库注入；Framework 会按 Frameworks 目录结构复制并加入加载路径；Deb 会提取 MobileSubstrate、Frameworks 和 Application Support 白名单目录中的插件。不会执行 Deb 安装脚本，也会跳过符号链接和特殊文件。ZIP 容器内的嵌套插件需先解压后再选择；依赖 Substrate/ElleKit 的插件仍需要目标应用内有兼容运行时。")
+                Text("此处选择与签名页插件列表同步。独立 Dylib 和 Mach-O SO 作为动态库注入；Framework 会复制到 Frameworks 并加入加载路径；Deb 支持 data.tar、data.tar.gz、data.tar.xz、data.tar.bz2 和 data.tar.lzma，会提取 MobileSubstrate、Frameworks 与 Application Support 白名单目录中的插件。不会执行 Deb 安装脚本，也会跳过符号链接和特殊文件。ZIP 容器内的嵌套插件需先解压后再选择；依赖 Substrate/ElleKit 的插件仍需要目标应用内有兼容运行时。")
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }.navigationTitle("插件注入")
