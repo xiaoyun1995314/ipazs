@@ -586,7 +586,17 @@ struct SigningSignView: View {
                     displayName: $customDisplayName,
                     version: $customVersion,
                     iconURL: $customAppIconURL,
-                    photoItem: $photoItem
+                    photoItem: $photoItem,
+                    selectedPluginIDs: $selectedPluginIDs,
+                    plugins: injectablePlugins,
+                    selectedProfile: signing.selectedProfile,
+                    onAutoMatch: {
+                        let targetID = customBundleID.trimmingCharacters(in: .whitespacesAndNewlines)
+                        _ = signing.selectBestProfile(
+                            for: targetID.isEmpty ? job.app.bundleID : targetID,
+                            certificate: signing.selectedCertificate
+                        )
+                    }
                 )
             }
         }
@@ -936,6 +946,33 @@ struct SigningSignView: View {
             errorText = AppText.text("缺少证书或描述文件，请先在「签名证书」中导入并选中。")
             return
         }
+        let targetBundleID = customBundleID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? job.app.bundleID
+            : customBundleID.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let expiry = certificate.expiresAt, expiry <= Date() {
+            errorText = "所选证书已过期，请更换证书。"
+            return
+        }
+        if let expiry = profile.expiresAt, expiry <= Date() {
+            errorText = "所选描述文件已过期，请更换描述文件。"
+            return
+        }
+        if !profile.covers(bundleID: targetBundleID) {
+            errorText = "描述文件不允许当前 Bundle ID：\\(targetBundleID)"
+            return
+        }
+        if !certificate.teamID.isEmpty, !profile.teamID.isEmpty, certificate.teamID != profile.teamID {
+            errorText = "证书与描述文件的 Team ID 不匹配。"
+            return
+        }
+        if let allowed = profile.certificates, !allowed.isEmpty,
+           let fingerprint = certificate.fingerprint?.replacingOccurrences(of: ":", with: "").uppercased() {
+            let allowedFingerprints = allowed.compactMap { $0.fingerprint?.replacingOccurrences(of: ":", with: "").uppercased() }
+            if !allowedFingerprints.isEmpty && !allowedFingerprints.contains(fingerprint) {
+                errorText = "当前证书不在描述文件允许的证书列表中。"
+                return
+            }
+        }
         let certificateURL = signing.certificateURL(for: certificate)
         let profileURL = signing.profileURL(for: profile)
         let password = signing.password(for: certificate) ?? ""
@@ -944,7 +981,11 @@ struct SigningSignView: View {
         var injections: [SigningInjection] = []
         for plugin in injectablePlugins where selectedPluginIDs.contains(plugin.id) {
             if let url = manager.fileURL(plugin) {
-                injections.append(SigningInjection(fileURL: url))
+                injections.append(SigningInjection(
+                    fileURL: url,
+                    isFramework: url.pathExtension.lowercased() == "framework",
+                    weak: false
+                ))
             }
         }
 
@@ -966,7 +1007,7 @@ struct SigningSignView: View {
             sourceName: job.app.name,
             bundleIdentifier: bundleID,
             displayName: displayName,
-            version: "",
+            version: customVersion.trimmingCharacters(in: .whitespacesAndNewlines),
             appIconURL: customAppIconURL,
             embedProvision: true,
             injections: injections,
@@ -1101,6 +1142,10 @@ private struct SigningAdvancedSettingsView: View {
     @Binding var version: String
     @Binding var iconURL: URL?
     @Binding var photoItem: PhotosPickerItem?
+    @Binding var selectedPluginIDs: Set<UUID>
+    let plugins: [DownloadJob]
+    let selectedProfile: SigningProfile?
+    let onAutoMatch: () -> Void
 
     var body: some View {
         NavigationStack {
@@ -1150,26 +1195,72 @@ private struct SigningAdvancedSettingsView: View {
 
     private var permissionsPage: some View {
         Form {
-            Section("权限配置") {
-                Label("读取描述文件权限", systemImage: "doc.text.magnifyingglass")
-                Label("Entitlements 编辑", systemImage: "slider.horizontal.3")
-                Label("App Groups / 推送 / iCloud / Keychain Groups", systemImage: "lock.shield")
+            Section("当前描述文件") {
+                if let selectedProfile {
+                    LabeledContent("名称", value: selectedProfile.displayName)
+                    LabeledContent("Team ID", value: selectedProfile.teamID.isEmpty ? "未提供" : selectedProfile.teamID)
+                    LabeledContent("Bundle ID 范围", value: selectedProfile.bundleIDPattern)
+                    if let expiry = selectedProfile.expiresAt {
+                        LabeledContent("有效期", value: expiry.formatted(date: .abbreviated, time: .omitted))
+                    }
+                } else {
+                    Text("尚未选择描述文件。").foregroundStyle(.secondary)
+                }
             }
-            Section { Text("权限修改必须受证书和描述文件实际授权约束，不能通过编辑 Entitlements 绕过 Apple 签名校验。权限编辑器将在解析描述文件和签名校验流程接通后启用。") }
-                .font(.footnote).foregroundStyle(.secondary)
+            Section("描述文件已授权的 Entitlements") {
+                if let keys = selectedProfile?.entitlementKeys, !keys.isEmpty {
+                    ForEach(keys, id: \\.self) { key in
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(key).font(.subheadline.weight(.medium))
+                            if let detail = selectedProfile?.entitlementDescriptions?[key] {
+                                Text(detail).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                } else {
+                    Text("暂无可读取的权限数据。").foregroundStyle(.secondary)
+                }
+            }
+            Section {
+                Text("目前已接通描述文件权限读取与展示。Entitlements 编辑、App Groups、推送、iCloud 和 Keychain Groups 的写入仍未接通；写入时会严格限制在描述文件授权范围内。")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
         }.navigationTitle("签名权限配置")
     }
 
     private var pluginPage: some View {
         Form {
-            Section("支持范围") {
-                Label("Dylib 注入（现有签名流程）", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-                Label("Framework / SO 注入", systemImage: "puzzlepiece.extension")
-                Label("加载顺序、启用状态、注入后重签名", systemImage: "list.number")
-                Label("Deb 注入", systemImage: "clock")
+            Section("选择要注入的插件") {
+                if plugins.isEmpty {
+                    Text("下载页或插件库中暂无可注入的 dylib、Framework 或 SO 文件。")
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(plugins) { plugin in
+                        let selected = selectedPluginIDs.contains(plugin.id)
+                        Button {
+                            if selected { selectedPluginIDs.remove(plugin.id) }
+                            else { selectedPluginIDs.insert(plugin.id) }
+                        } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                                    .foregroundStyle(selected ? UX.tint : .secondary)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(PackageStage.displayName(plugin.app.name))
+                                        .foregroundStyle(.primary)
+                                    Text(PackageKind(rawValue: plugin.packageKind ?? "")?.label ?? "插件")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
             }
-            Section { Text("现有签名页已支持 dylib 注入；Framework / SO 和 deb 的完整注入链路需要继续扩展引擎，当前不会显示为已完成。") }
-                .font(.footnote).foregroundStyle(.secondary)
+            Section {
+                Text("此处选择与签名页插件列表同步。Dylib 和 SO 作为动态库注入；Framework 会按 Frameworks 目录结构复制并加入加载路径。Deb 仍未接入注入引擎。")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
         }.navigationTitle("插件注入")
     }
 
@@ -1186,12 +1277,27 @@ private struct SigningAdvancedSettingsView: View {
     }
 
     private var signingPage: some View {
-        Form { Section("签名流程") {
-            Label("证书与描述文件匹配", systemImage: "person.badge.key")
-            Label("嵌套 Framework / 动态库签名", systemImage: "shippingbox")
-            Label("签名前完整性检查与签名后验证", systemImage: "checkmark.seal")
-            Label("批量签名与失败重签", systemImage: "arrow.clockwise")
-        } }.navigationTitle("签名处理")
+        Form {
+            Section("证书与描述文件") {
+                Button("自动匹配当前 Bundle ID") { onAutoMatch() }
+                if let selectedProfile {
+                    LabeledContent("当前描述文件", value: selectedProfile.displayName)
+                    LabeledContent("Team ID", value: selectedProfile.teamID)
+                } else {
+                    Text("尚未匹配描述文件。").foregroundStyle(.secondary)
+                }
+            }
+            Section("签名检查") {
+                Label("证书和描述文件有效期、Team ID、Bundle ID 授权范围", systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+                Label("签名前完整性检查与签名后验证", systemImage: "clock")
+                Label("嵌套扩展逐项签名、批量签名与失败重签", systemImage: "clock")
+            }
+            Section {
+                Text("已接通自动匹配入口，以及签名前证书/描述文件有效期、Team ID、Bundle ID 和证书授权列表检查。完整性校验、签名后验证、扩展逐项签名和批量任务仍待接入。")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        }.navigationTitle("签名处理")
     }
 
     private var installPage: some View {

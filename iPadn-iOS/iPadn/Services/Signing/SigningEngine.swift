@@ -262,7 +262,7 @@ enum SigningEngine {
 
             let injected = SigningGateway.injectDyLib(executablePath: executable.path,
                                                      loadPath: loadPath,
-                                                     weak: false)
+                                                     weak: injection.weak)
             guard injected else {
                 throw SigningEngineError.injectionFailed(loadPath)
             }
