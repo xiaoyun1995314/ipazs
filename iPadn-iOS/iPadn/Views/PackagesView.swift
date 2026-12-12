@@ -485,7 +485,7 @@ struct PackagesView: View {
             Section {
                 EmptyState(
                     title: term.isEmpty ? "ZIP库还是空的" : "没有匹配的 ZIP",
-                    message: term.isEmpty ? "导入 ZIP 压缩包，解压后会自动识别并归类其中的 IPA 和插件。" : "试试换个关键词，或清除搜索条件。",
+                    message: term.isEmpty ? "导入 ZIP 压缩包；需要提取插件时可打开清单并勾选要导入的项目。" : "试试换个关键词，或清除搜索条件。",
                     symbol: "doc.zipper",
                     actionTitle: term.isEmpty ? "导入 ZIP" : "清除搜索"
                 ) {
@@ -499,7 +499,7 @@ struct PackagesView: View {
                     zipRow(job)
                 }
             } footer: {
-                Text("长按 ZIP 可选择「解压并归类」；解压后会自动识别 IPA 和插件文件。")
+                Text("打开 ZIP 可查看插件清单并选择性导入；原 ZIP 始终保留在 ZIP 库。")
             }
         }
     }
@@ -1845,7 +1845,7 @@ struct PackagesView: View {
         if isZIPLibrary {
             supportedURLs = urls.filter { $0.pathExtension.lowercased() == "zip" }
         } else if isPluginLibrary {
-            supportedURLs = urls.filter { ["dylib", "deb", "framework", "so"].contains($0.pathExtension.lowercased()) }
+            supportedURLs = urls.filter { ["dylib", "deb", "framework", "so", "bundle"].contains($0.pathExtension.lowercased()) }
         } else {
             supportedURLs = urls
         }
@@ -1855,7 +1855,7 @@ struct PackagesView: View {
             }
         }
         guard !supportedURLs.isEmpty else {
-            importIssue = isZIPLibrary ? "ZIP库只接受 .zip 文件。" : (isPluginLibrary ? "插件库只接受 .dylib、.framework、.so 或 .deb 文件。" : "没有可导入的文件。")
+            importIssue = isZIPLibrary ? "ZIP库只接受 .zip 文件。" : (isPluginLibrary ? "插件库只接受 .dylib、.framework、.so、.bundle 或 .deb 文件。" : "没有可导入的文件。")
             return
         }
         if supportedURLs.count != urls.count {
@@ -2016,7 +2016,7 @@ private struct ZIPPluginSelectionSheet: View {
                 let before = Set(manager.jobs.map(\.id))
                 do {
                     try await manager.importFile(file)
-                    if let imported = manager.jobs.first(where: { !before.contains($0.id) && $0.status == .completed }) {
+                    if let imported = manager.jobs.first(where: { !before.contains($0.id) }) {
                         try manager.setPluginFolder(destination, for: imported.id)
                     }
                     count += 1
