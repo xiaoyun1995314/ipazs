@@ -1453,13 +1453,28 @@ private struct SigningAdvancedSettingsView: View {
 
     private var glassPage: some View {
         Form {
-            Section("液态玻璃修改") {
-                Label("检查系统版本与应用结构兼容性", systemImage: "checkmark.shield")
-                Label("修改前备份原始配置", systemImage: "externaldrive")
-                Label("尝试修改相关界面配置", systemImage: "sparkles")
+            Section("当前 IPA 兼容性信息") {
+                if let sourceIPAURL, let app = try? PackageService.inspect(sourceIPAURL) {
+                    LabeledContent("应用", value: app.name)
+                    LabeledContent("Bundle ID", value: app.bundleID)
+                    LabeledContent("最低系统版本", value: app.minimumOS.isEmpty ? "未声明" : app.minimumOS)
+                    LabeledContent("本机系统版本", value: UIDevice.current.systemVersion)
+                    let compatible = app.minimumOS.isEmpty ||
+                        UIDevice.current.systemVersion.compare(app.minimumOS, options: .numeric) != .orderedAscending
+                    Label(compatible ? "系统版本满足最低要求" : "本机系统低于应用最低要求",
+                          systemImage: compatible ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        .foregroundStyle(compatible ? .green : .orange)
+                } else {
+                    Text("无法读取当前 IPA 的应用信息。").foregroundStyle(.secondary)
+                }
             }
-            Section { Text("液态玻璃效果受系统版本、应用自身界面实现和资源限制。这里不会伪造一个开关声称所有旧应用都能强制获得系统级液态玻璃效果；真正修改器需按目标应用结构验证后启用。") }
-                .font(.footnote).foregroundStyle(.secondary)
+            Section("液态玻璃修改状态") {
+                Label("兼容性基础信息读取已接通", systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+                Label("配置备份与界面资源修改器尚未接通", systemImage: "clock")
+                Text("液态玻璃依赖系统版本和应用自身 UI 实现。当前只读取兼容性基础信息，不会修改 IPA 或声称可以强制所有旧应用启用系统级液态玻璃。")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
         }.navigationTitle("液态玻璃")
     }
 
@@ -1475,13 +1490,14 @@ private struct SigningAdvancedSettingsView: View {
                 }
             }
             Section("签名检查") {
-                Label("证书和描述文件有效期、Team ID、Bundle ID 授权范围", systemImage: "checkmark.circle.fill")
+                Label("证书/描述文件有效期、Team ID、Bundle ID 和证书授权预检", systemImage: "checkmark.circle.fill")
                     .foregroundStyle(.green)
-                Label("签名前完整性检查与签名后验证", systemImage: "clock")
-                Label("嵌套扩展逐项签名、批量签名与失败重签", systemImage: "clock")
+                Label("主程序、嵌套 App/Appe x/Framework 和 dylib 签名结果验证", systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+                Label("多 IPA 批量任务与扩展 target 独立签名", systemImage: "clock")
             }
             Section {
-                Text("已接通自动匹配入口，以及签名前证书/描述文件有效期、Team ID、Bundle ID 和证书授权列表检查。完整性校验、签名后验证、扩展逐项签名和批量任务仍待接入。")
+                Text("已接通自动匹配、IPA 结构与最低系统版本读取、签名前证书/描述文件及权限范围预检，以及签名后主程序和嵌套组件验证。多 IPA 批量签名和扩展 target 独立签名仍未接通。")
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }.navigationTitle("签名处理")
@@ -1562,16 +1578,18 @@ private struct SigningAdvancedSettingsView: View {
             let values = allowed.compactMap { $0.fingerprint?.replacingOccurrences(of: ":", with: "").uppercased() }
             return !values.isEmpty && values.contains(fingerprint)
         }()
-        let ipaReady = sourceIPAURL.map { url in
-            url.pathExtension.lowercased() == "ipa" &&
-            FileManager.default.fileExists(atPath: url.path) &&
-            ((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) > 0
-        } ?? false
+        let ipaInfo = sourceIPAURL.flatMap { try? PackageService.inspect($0) }
+        let ipaReady = ipaInfo != nil
+        let osCompatible = ipaInfo?.minimumOS.map {
+            UIDevice.current.systemVersion.compare($0, options: .numeric) != .orderedAscending
+        } ?? true
 
         return Form {
             Section("本次签名预检") {
-                preflightRow("IPA 文件", passed: ipaReady,
-                             detail: sourceIPAURL?.lastPathComponent ?? "未找到原始 IPA")
+                preflightRow("IPA 文件与结构", passed: ipaReady,
+                             detail: ipaInfo.map { "\($0.name) · \($0.bundleID)" } ?? "无法读取 Payload/Info.plist")
+                preflightRow("系统版本兼容", passed: osCompatible,
+                             detail: ipaInfo?.minimumOS.map { "最低需要 iOS \($0)" } ?? "IPA 未声明最低系统版本")
                 preflightRow("p12 证书文件", passed: certificate != nil && certificateFileExists,
                              detail: certificate?.displayName ?? "尚未选择证书")
                 preflightRow("证书密码", passed: passwordAvailable,

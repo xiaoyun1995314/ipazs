@@ -386,7 +386,9 @@ enum SigningEngine {
             throw SigningEngineError.missingInput("无法读取选中的图标图片")
         }
         // 递归定位 AppIcon.appiconset（xcassets 解包后的目录）。
-        guard let enumerator = fm.enumerator(at: appURL, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]) else { return }
+        guard let enumerator = fm.enumerator(at: appURL, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]) else {
+            throw SigningEngineError.missingInput("无法扫描 IPA 图标资源")
+        }
         var iconSet: URL?
         for case let dir as URL in enumerator {
             let values = try? dir.resourceValues(forKeys: [.isDirectoryKey])
