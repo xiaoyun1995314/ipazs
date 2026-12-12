@@ -295,6 +295,34 @@ enum SigningEngine {
                 throw SigningEngineError.signFailed("签名后校验失败：缺少内嵌描述文件")
             }
         }
+
+        // zsign 会递归签名嵌套的 .app / .appex / .framework / .xctest；
+        // 这里逐个检查可执行文件，并检查注入后的独立 dylib。
+        guard let enumerator = FileManager.default.enumerator(
+            at: appURL,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        ) else { return }
+        let bundleExtensions: Set<String> = ["app", "appex", "framework", "xctest"]
+        for case let itemURL as URL in enumerator {
+            let ext = itemURL.pathExtension.lowercased()
+            if bundleExtensions.contains(ext) {
+                let nestedInfoURL = itemURL.appendingPathComponent("Info.plist")
+                guard let nestedData = try? Data(contentsOf: nestedInfoURL),
+                      let nestedInfo = (try? PropertyListSerialization.propertyList(from: nestedData, format: nil)) as? [String: Any],
+                      let nestedExecutable = nestedInfo["CFBundleExecutable"] as? String,
+                      !nestedExecutable.isEmpty else { continue }
+                let nestedExecutableURL = itemURL.appendingPathComponent(nestedExecutable)
+                guard FileManager.default.fileExists(atPath: nestedExecutableURL.path),
+                      SigningGateway.isSigned(executablePath: nestedExecutableURL.path) else {
+                    throw SigningEngineError.signFailed("嵌套组件签名校验失败：\\(itemURL.lastPathComponent)")
+                }
+            } else if ext == "dylib" {
+                guard SigningGateway.isSigned(executablePath: itemURL.path) else {
+                    throw SigningEngineError.signFailed("动态库签名校验失败：\\(itemURL.lastPathComponent)")
+                }
+            }
+        }
     }
 
     private static func signMainApp(appURL: URL, request: SigningRequest) throws {
