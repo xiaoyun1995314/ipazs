@@ -1918,7 +1918,7 @@ private struct ZIPPluginSelectionSheet: View {
     let folders: [String]
     let onFolderSelected: (String?) -> Void
     @EnvironmentObject private var manager: DownloadManager
-    @Environment(.dismiss) private var dismiss
+    @Environment(\.dismiss) private var dismiss
     @State private var root: URL?
     @State private var files: [URL] = []
     @State private var selected = Set<String>()
