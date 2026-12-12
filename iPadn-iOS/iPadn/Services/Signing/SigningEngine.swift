@@ -315,11 +315,11 @@ enum SigningEngine {
                 let nestedExecutableURL = itemURL.appendingPathComponent(nestedExecutable)
                 guard FileManager.default.fileExists(atPath: nestedExecutableURL.path),
                       SigningGateway.isSigned(executablePath: nestedExecutableURL.path) else {
-                    throw SigningEngineError.signFailed("嵌套组件签名校验失败：\\(itemURL.lastPathComponent)")
+                    throw SigningEngineError.signFailed("嵌套组件签名校验失败：\(itemURL.lastPathComponent)")
                 }
             } else if ext == "dylib" {
                 guard SigningGateway.isSigned(executablePath: itemURL.path) else {
-                    throw SigningEngineError.signFailed("动态库签名校验失败：\\(itemURL.lastPathComponent)")
+                    throw SigningEngineError.signFailed("动态库签名校验失败：\(itemURL.lastPathComponent)")
                 }
             }
         }
