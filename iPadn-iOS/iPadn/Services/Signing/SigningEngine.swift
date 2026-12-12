@@ -404,17 +404,54 @@ enum SigningEngine {
             }
             return
         }
-        let entries = (try? fm.contentsOfDirectory(at: setDir, includingPropertiesForKeys: nil)) ?? []
-        let pngs = entries.filter { $0.pathExtension.lowercased() == "png" }
+        let manifestURL = setDir.appendingPathComponent("Contents.json")
         var replacedCount = 0
-        for png in pngs {
-            if let resized = scaledPNG(cgImage, targetURL: png) {
-                try resized.write(to: png, options: .atomic)
-                replacedCount += 1
+        if let manifestData = try? Data(contentsOf: manifestURL),
+           let manifest = try? JSONSerialization.jsonObject(with: manifestData) as? [String: Any],
+           let images = manifest["images"] as? [[String: Any]] {
+            for image in images {
+                guard let fileName = image["filename"] as? String,
+                      fileName.lowercased().hasSuffix(".png"),
+                      !fileName.contains("/"),
+                      !fileName.contains("..") else { continue }
+                let target = setDir.appendingPathComponent(fileName)
+                let rendered: Data?
+                if fm.fileExists(atPath: target.path) {
+                    rendered = scaledPNG(cgImage, targetURL: target)
+                } else if let size = image["size"] as? String {
+                    let parts = size.split(separator: "x")
+                    let scaleText = image["scale"] as? String ?? "1x"
+                    let scale = Double(scaleText.replacingOccurrences(of: "x", with: "")) ?? 1
+                    if parts.count == 2,
+                       let pointWidth = Double(parts[0]),
+                       let pointHeight = Double(parts[1]),
+                       pointWidth > 0, pointHeight > 0, scale > 0 {
+                        rendered = scaledPNG(cgImage,
+                                             width: Int((pointWidth * scale).rounded()),
+                                             height: Int((pointHeight * scale).rounded()))
+                    } else {
+                        rendered = nil
+                    }
+                } else {
+                    rendered = nil
+                }
+                if let rendered {
+                    try rendered.write(to: target, options: .atomic)
+                    replacedCount += 1
+                }
+            }
+        } else {
+            let entries = (try? fm.contentsOfDirectory(at: setDir, includingPropertiesForKeys: nil)) ?? []
+            let pngs = entries.filter { $0.pathExtension.lowercased() == "png" }
+            for png in pngs {
+                if let resized = scaledPNG(cgImage, targetURL: png) {
+                    try resized.write(to: png, options: .atomic)
+                    replacedCount += 1
+                }
             }
         }
         guard replacedCount > 0 else {
-            throw SigningEngineError.missingInput("AppIcon.appiconset 中没有可替换的 PNG 图标")
+            throw SigningEngineError.missingInput("AppIcon.appiconset 中没有可替换或重建的 PNG 图标；若图标只存在于 Assets.car，当前暂不支持")
         }
     }
 
@@ -425,7 +462,12 @@ enum SigningEngine {
               let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let w = props[kCGImagePropertyPixelWidth] as? Int, w > 0,
               let h = props[kCGImagePropertyPixelHeight] as? Int, h > 0 else { return nil }
-        let bytes = w * 4 * h
+        return scaledPNG(cgImage, width: w, height: h)
+    }
+
+    /// 按给定像素尺寸渲染 PNG；用于补齐 Contents.json 中缺失的 AppIcon 文件。
+    private static func scaledPNG(_ cgImage: CGImage, width w: Int, height h: Int) -> Data? {
+        guard w > 0, h > 0, w <= 2048, h <= 2048 else { return nil }
         guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8,
                                   bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
