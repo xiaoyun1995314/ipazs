@@ -2215,7 +2215,7 @@ private struct PluginInjectionExtractionView: View {
                     Section { ProgressView("正在提取并生成 ZIP…") }
                 }
                 Section {
-                    Text("扫描 Dylib、iOS Mach-O SO、Framework、资源 Bundle 和 Deb 插件包。普通 Dylib 无法确认插件身份时会标记“待识别”且默认不勾选；Deb 仅提取插件文件，不执行安装脚本。原 IPA 不会修改；一个 APP 本次选中的插件统一打包成一个 ZIP，保存到 ZIP 库，不会自动解压或导入插件库。")
+                    Text("仅扫描和提取 Framework、Mach-O dylib 与 Deb，不包含 SO 或资源 Bundle。扫描后默认全部不勾选，必须由你手动选择；Deb 只提取其中的 dylib 和 Framework，不执行安装脚本。原 IPA 不会修改；本次勾选的项目统一打包成一个 ZIP，保存到 ZIP 库。")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
@@ -2242,8 +2242,9 @@ private struct PluginInjectionExtractionView: View {
                 try SigningEngine.inspectEmbeddedPlugins(in: sourceIPAURL)
             }.value
             embeddedPlugins = found
-            selectedPaths = Set(found.filter { !$0.kind.hasPrefix("待识别") }.map(\.relativePath))
-            message = found.isEmpty ? "未发现可识别的内嵌插件。" : "扫描完成，请确认插件并选择要导入的项目；“待识别”项需手动勾选。"
+            // 扫描后默认不勾选任何项目，必须由用户明确选择要提取的插件。
+            selectedPaths = []
+            message = found.isEmpty ? "未发现 Framework、dylib 或 Deb。" : "扫描完成，请手动勾选需要提取的 Framework、dylib 或 Deb。"
         } catch {
             embeddedPlugins = []
             selectedPaths = []
