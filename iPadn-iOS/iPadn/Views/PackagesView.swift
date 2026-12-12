@@ -2056,7 +2056,7 @@ private struct PluginInjectionExtractionView: View {
         extracting = true
         issue = nil
         let outputDirectory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("ipazs-plugin-extract-\\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("ipazs-plugin-extract-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: outputDirectory) }
         do {
             let paths = selectedPaths
