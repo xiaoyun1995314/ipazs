@@ -682,7 +682,13 @@ enum SigningEngine {
             try fm.copyItem(at: source, to: destination)
             outputs.append(destination)
         }
-        return outputs
+        // 一个 APP 一次提取统一生成一个 ZIP；ZIP 内每个插件保留独立文件/目录结构。
+        guard !outputs.isEmpty else { return [] }
+        let appName = PackageService.safeName(app.deletingPathExtension().lastPathComponent)
+        let zipURL = outputDirectory.deletingLastPathComponent()
+            .appendingPathComponent("\\(appName)-plugins.zip")
+        try pack(outputDirectory, to: zipURL)
+        return [zipURL]
     }
 
     // MARK: - Liquid Glass 兼容补丁
