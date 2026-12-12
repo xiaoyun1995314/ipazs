@@ -396,9 +396,7 @@ struct PackagesView: View {
             .task { await refreshFiles() }
             .task(id: pluginAssignmentPromptKey) {
                 await manager.loaded()
-                let prompted = Set(UserDefaults.standard.stringArray(forKey: "pluginLibrary.promptedDownloadIDs.v1") ?? [])
-                if let job = manager.jobs.first(where: { $0.status == .completed && $0.origin == "download" && PackageKind(rawValue: $0.packageKind ?? "")?.isPlugin == true && $0.pluginFolderConfirmed != true && !prompted.contains($0.id.uuidString) }) {
-                    UserDefaults.standard.set(Array(prompted.union([job.id.uuidString])), forKey: "pluginLibrary.promptedDownloadIDs.v1")
+                if let job = manager.jobs.first(where: { $0.status == .completed && $0.origin == "download" && PackageKind(rawValue: $0.packageKind ?? "")?.isPlugin == true && $0.pluginFolderConfirmed != true }) {
                     pendingPluginFolderAssignment = job
                 }
             }
