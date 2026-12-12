@@ -565,6 +565,14 @@ struct SigningSignView: View {
         return candidates
     }
 
+    private var batchIPAURLs: [UUID: URL] {
+        var result: [UUID: URL] = [:]
+        for candidate in batchIPAJobs {
+            if let url = manager.fileURL(candidate) { result[candidate.id] = url }
+        }
+        return result
+    }
+
     /// 可注入的动态库插件（deb 引擎暂不解包，置灰不可选）。
     private var injectablePlugins: [DownloadJob] {
         manager.jobs.filter { candidate in
@@ -645,6 +653,7 @@ struct SigningSignView: View {
                     batchSigningEnabled: $batchSigningEnabled,
                     selectedBatchJobIDs: $selectedBatchJobIDs,
                     availableIPAs: batchIPAJobs,
+                    batchIPAURLs: batchIPAURLs,
                     signingLog: $signingLog,
                     autoInstallAfterSign: $autoInstallAfterSign,
                     autoShareAfterSign: $autoShareAfterSign,
@@ -1373,6 +1382,7 @@ private struct SigningAdvancedSettingsView: View {
     @Binding var batchSigningEnabled: Bool
     @Binding var selectedBatchJobIDs: Set<UUID>
     let availableIPAs: [DownloadJob]
+    let batchIPAURLs: [UUID: URL]
     @Binding var signingLog: [String]
     @Binding var autoInstallAfterSign: Bool
     @Binding var autoShareAfterSign: Bool
@@ -1723,13 +1733,21 @@ private struct SigningAdvancedSettingsView: View {
             $0.minimumOS.isEmpty ||
             UIDevice.current.systemVersion.compare($0.minimumOS, options: .numeric) != .orderedAscending
         } ?? false
+        let batchTargetsAuthorized: Bool = {
+            guard batchSigningEnabled else { return true }
+            guard let profile, !selectedBatchJobIDs.isEmpty else { return false }
+            return selectedBatchJobIDs.allSatisfy { id in
+                guard let url = batchIPAURLs[id],
+                      let appInfo = try? PackageService.inspect(url) else { return false }
+                return profile.covers(bundleID: appInfo.bundleID)
+            }
+        }()
 
         return Form {
             Section("本次签名预检") {
                 if batchSigningEnabled {
-                    preflightRow("批量 IPA 选择", passed: !selectedBatchJobIDs.isEmpty &&
-                                 selectedBatchJobIDs.allSatisfy { id in availableIPAs.contains(where: { $0.id == id }) },
-                                 detail: "已选择 \(selectedBatchJobIDs.count) 个；每个 Bundle ID 仍会在启动时逐一校验")
+                    preflightRow("批量 IPA 与描述文件授权", passed: batchTargetsAuthorized,
+                                 detail: batchTargetsAuthorized ? "所选 IPA 的 Bundle ID 均在当前描述文件范围内" : "未选择 IPA、文件不可读或有 Bundle ID 未获授权")
                 }
                 preflightRow("IPA 文件与结构", passed: ipaReady,
                              detail: ipaInfo.map { "\($0.name) · \($0.bundleID)" } ?? "无法读取 Payload/Info.plist")
