@@ -24,7 +24,7 @@ enum PackageImportService {
             // 部分文件提供器会返回没有扩展名的临时 URL。复制到受控暂存区后，
             // 同时按 IPA 结构和文件头识别，避免把 IPA 当普通 ZIP，或直接拒绝 ZIP / 插件。
             let stagedKind = PackageKindInspector.inspect(url: stage)
-            let isIPA = ext == "ipa" || (stagedKind == .zip && (try? PackageService.inspect(stage)) != nil)
+            let isIPA = ext == "ipa" || (ext != "zip" && stagedKind == .zip && (try? PackageService.inspect(stage)) != nil)
             let isFrameworkDirectory = ext == "framework" &&
                 ((try? stage.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true)
             let supportedExtensions = ["ipa", "zip", "deb", "dylib", "framework", "so", "bundle"]
