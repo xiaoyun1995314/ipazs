@@ -39,6 +39,10 @@ enum PackageKindInspector {
     /// 读取文件前若干字节判定类型。优先看扩展名，再用文件头魔数确认。
     static func inspect(url: URL) -> PackageKind {
         let ext = url.pathExtension.lowercased()
+        // IPA 本身也是 ZIP 容器；必须先按 .ipa 扩展名识别，不能被通用 ZIP 魔数抢先归入 ZIP 库。
+        if ext == "ipa" { return .app }
+        // 普通 ZIP 始终作为独立压缩包归档。
+        if ext == "zip" { return .zip }
         // 扩展名快速分流，但最终仍以文件头为准。
         let header = readHeader(url, count: 16)
 
