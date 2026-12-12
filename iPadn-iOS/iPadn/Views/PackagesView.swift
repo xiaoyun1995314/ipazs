@@ -2012,12 +2012,9 @@ private struct ZIPPluginSelectionSheet: View {
         Task { @MainActor in
             var count = 0
             for file in files where selected.contains(file.path) {
-                let before = Set(manager.jobs.map(\.id))
                 do {
-                    try await manager.importFile(file)
-                    if let imported = manager.jobs.first(where: { !before.contains($0.id) }) {
-                        try manager.setPluginFolder(destination, for: imported.id)
-                    }
+                    let importedID = try await manager.importFile(file)
+                    try manager.setPluginFolder(destination, for: importedID)
                     count += 1
                 } catch { issue = file.lastPathComponent + "：" + error.localizedDescription }
             }
