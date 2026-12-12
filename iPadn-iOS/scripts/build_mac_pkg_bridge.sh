@@ -32,6 +32,25 @@ test "$(git -C ipatool rev-parse HEAD)" = "$IPATOOL_COMMIT"
 # twice as slow as the desktop JIT and must not abort StoreAgent start-up.
 patch -d ipatool -p1 < "$project_root/scripts/ipatool-guest-timeout.patch"
 
+# Upstream Unicorn guesses the build host (x86_64) when selecting flags for
+# the x86 interpreter. Those host-only flags (-m64/-mcx16) are invalid for
+# the arm64 iOS target, so remove them from this temporary checkout only.
+python3 - "$work/unicorn/CMakeLists.txt" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+source = path.read_text()
+source = source.replace("set(UNICORN_CFLAGS -m64 -mcx16)", "set(UNICORN_CFLAGS)")
+source = source.replace('set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -m64")',
+                        'set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS}")')
+source = source.replace('set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -m64")',
+                        'set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS}")')
+if "-mcx16" in source:
+    raise SystemExit("Unicorn host-only -mcx16 flag was not fully removed")
+path.write_text(source)
+PY
+
 SDKROOT="$(xcrun --sdk iphoneos --show-sdk-path)"
 CC="$(xcrun --sdk iphoneos --find clang)"
 export SDKROOT CC IPHONEOS_DEPLOYMENT_TARGET="$DEPLOYMENT_TARGET"

@@ -242,14 +242,15 @@ enum SigningEngine {
         let apps = (try? fm.contentsOfDirectory(at: payload, includingPropertiesForKeys: nil)) ?? []
         guard let appURL = apps.first(where: { $0.pathExtension == "app" }) else { throw SigningEngineError.noPayload }
         let infoURL = appURL.appendingPathComponent("Info.plist")
+        var format = PropertyListSerialization.PropertyListFormat.xml
         guard let data = try? Data(contentsOf: infoURL),
-              var info = (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String: Any] else {
+              let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: &format),
+              var info = plist as? [String: Any] else {
             throw SigningEngineError.unpackFailed("无法读取应用 Info.plist")
         }
         if !bundleIdentifier.isEmpty { info["CFBundleIdentifier"] = bundleIdentifier }
         if !displayName.isEmpty { info["CFBundleDisplayName"] = displayName; info["CFBundleName"] = displayName }
         if !version.isEmpty { info["CFBundleShortVersionString"] = version }
-        let format = (try? PropertyListSerialization.propertyList(from: data, format: nil).1) ?? .xml
         let updated = try PropertyListSerialization.data(fromPropertyList: info, format: format, options: 0)
         try updated.write(to: infoURL, options: .atomic)
         if let iconURL = appIconURL {
@@ -341,15 +342,16 @@ enum SigningEngine {
         // 主 App 与 App Extension 都设置兼容性开关；Framework 不需要 UI 兼容标记。
         for bundleURL in bundles where ["app", "appex"].contains(bundleURL.pathExtension.lowercased()) {
             let infoURL = bundleURL.appendingPathComponent("Info.plist")
+            var format = PropertyListSerialization.PropertyListFormat.xml
             guard let data = try? Data(contentsOf: infoURL),
-                  var info = (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String: Any] else {
+                  let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: &format),
+                  var info = plist as? [String: Any] else {
                 if bundleURL.standardizedFileURL == mainBundle {
                     throw SigningEngineError.liquidGlassPatchFailed("无法更新主应用 Info.plist")
                 }
                 continue
             }
             info["UIDesignRequiresCompatibility"] = false
-            let format = (try? PropertyListSerialization.propertyList(from: data, format: nil).1) ?? .xml
             let updated = try PropertyListSerialization.data(fromPropertyList: info, format: format, options: 0)
             try updated.write(to: infoURL, options: .atomic)
         }

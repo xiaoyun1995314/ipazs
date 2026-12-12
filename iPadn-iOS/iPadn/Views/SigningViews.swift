@@ -1808,7 +1808,7 @@ private struct SigningAdvancedSettingsView: View {
         }()
 
         return Form {
-            Section("本次签名预检") {
+            Section {
                 if batchSigningEnabled {
                     preflightRow("批量 IPA 与描述文件授权", passed: batchTargetsAuthorized,
                                  detail: batchTargetsAuthorized ? "所选 IPA 的 Bundle ID 均在当前描述文件范围内" : "未选择 IPA、文件不可读或有 Bundle ID 未获授权")
@@ -1837,6 +1837,8 @@ private struct SigningAdvancedSettingsView: View {
                              detail: entitlementsValid ? "格式正确且未超出描述文件授权" : "格式错误或包含未授权权限")
                 preflightRow("插件文件", passed: selectedPluginFilesValid,
                              detail: selectedPluginFilesValid ? "所选插件文件路径均有效" : "有插件文件丢失")
+            } header: {
+                Text("本次签名预检")
             } footer: {
                 Text("以上为签名前静态预检；真正签名后还会再次校验主程序、嵌套组件和动态库签名。")
             }
