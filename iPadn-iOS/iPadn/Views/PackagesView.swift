@@ -965,18 +965,22 @@ struct PackagesView: View {
                             Button("解密 IPA", systemImage: "lock.open") { ui.requestStart(url: url, job: job) }
                         }
                         if (ui.detections[url]?.state == .plain || ui.detections[url]?.state == .unknown) {
-                            Button("签名", systemImage: "ipazs.signature") {
+                            Button {
                                 signingSourceURL = url
                                 signingJob = job
                                 UX.feedback()
+                            } label: {
+                                SigningActionLabel()
                             }
                         } else if let output = result,
                                   DecryptOutcomeStyle(output) == .success,
                                   let decryptedURL = ui.currentOutput(output) {
-                            Button("签名", systemImage: "ipazs.signature") {
+                            Button {
                                 signingSourceURL = decryptedURL
                                 signingJob = job
                                 UX.feedback()
+                            } label: {
+                                SigningActionLabel()
                             }
                         }
                         Button("保存原始 IPA", systemImage: "folder") { exportFile(url, suggestedName: rowName + ".ipa", kind: .save) }

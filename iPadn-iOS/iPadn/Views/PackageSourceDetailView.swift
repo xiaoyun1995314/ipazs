@@ -121,8 +121,10 @@ struct PackageSourceDetailView: View {
                 Menu {
                     if exists, let url {
                         if let job {
-                            Button("签名", systemImage: "signature") {
+                            Button {
                                 signingJob = job
+                            } label: {
+                                SigningActionLabel()
                             }
                         }
                         Button("重新检查", systemImage: "arrow.clockwise") {

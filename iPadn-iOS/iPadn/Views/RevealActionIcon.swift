@@ -268,7 +268,7 @@ final class RevealIconView: UIView {
     
     /// Original handwritten-signature mark with a pen nib; kept local so it
     /// does not depend on an SF Symbol that differs across iOS releases.
-    private static func makeSignatureImage() -> UIImage {
+    static func makeSignatureImage() -> UIImage {
         let renderer = UIGraphicsImageRenderer(size: CGSize(width: 100, height: 100))
         return renderer.image { _ in
             UIColor.white.setStroke()
@@ -389,4 +389,20 @@ final class RevealIconView: UIView {
     }
     private func stopLayers() { for shape in shapes { shape.removeAllAnimations() } }
     func stop() { loading?.cancel(); loading = nil; stopLayers() }
+}
+
+
+/// Shared custom handwritten-signature artwork used by every signing entry.
+struct SigningActionLabel: View {
+    var body: some View {
+        Label {
+            Text("签名")
+        } icon: {
+            Image(uiImage: RevealIconView.makeSignatureImage())
+                .renderingMode(.template)
+                .resizable()
+                .scaledToFit()
+                .frame(width: 20, height: 20)
+        }
+    }
 }
