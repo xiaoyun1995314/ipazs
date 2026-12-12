@@ -461,9 +461,9 @@ enum SigningEngine {
     }
 
     private static func readMachOUInt64(_ data: Data, at offset: Int, littleEndian: Bool) throws -> UInt64 {
-        let low = UInt64(try readMachOUInt32(data, at: offset + (littleEndian ? 0 : 4), littleEndian: littleEndian))
-        let high = UInt64(try readMachOUInt32(data, at: offset + (littleEndian ? 4 : 0), littleEndian: littleEndian))
-        return littleEndian ? (high << 32) | low : (low << 32) | high
+        let first = UInt64(try readMachOUInt32(data, at: offset, littleEndian: littleEndian))
+        let second = UInt64(try readMachOUInt32(data, at: offset + 4, littleEndian: littleEndian))
+        return littleEndian ? (second << 32) | first : (first << 32) | second
     }
 
     private static func writeMachOUInt32(_ data: inout Data, at offset: Int, value: UInt32, littleEndian: Bool) throws {
