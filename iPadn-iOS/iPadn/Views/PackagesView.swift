@@ -1275,6 +1275,11 @@ struct PackagesView: View {
                 }
             ]
             if url.pathExtension.lowercased() == "ipa" {
+                actions.append(RevealAction(title: "插件提取", systemImage: "puzzlepiece.extension", tint: .purple, role: nil) {
+                    pluginExtractionSourceURL = url
+                    showingPluginInjection = true
+                    UX.feedback()
+                })
                 actions.append(RevealAction(title: "安装", systemImage: "square.and.arrow.down", tint: .green, role: nil) {
                     installStandaloneIPA(url)
                 })
@@ -1292,6 +1297,11 @@ struct PackagesView: View {
                 )
                 .contextMenu {
                     if url.pathExtension.lowercased() == "ipa" {
+                        Button("插件提取", systemImage: "puzzlepiece.extension") {
+                            pluginExtractionSourceURL = url
+                            showingPluginInjection = true
+                            UX.feedback()
+                        }
                         if installingStandalone == url {
                             ProgressView()
                         } else {
