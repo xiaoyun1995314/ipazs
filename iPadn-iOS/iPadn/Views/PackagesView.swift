@@ -394,6 +394,7 @@ struct PackagesView: View {
             .compatibleOnChange(of: sort) { _ in UX.feedback() }
             .task { await refreshFiles() }
             .task(id: pluginAssignmentPromptKey) {
+                guard isPluginLibrary else { return }
                 await manager.loaded()
                 if let job = manager.jobs.first(where: { $0.status == .completed && ["download", "source"].contains($0.origin) && PackageKind(rawValue: $0.packageKind ?? "")?.isPlugin == true && $0.pluginFolderConfirmed == false }) {
                     pendingPluginFolderAssignment = job
