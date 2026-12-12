@@ -923,7 +923,7 @@ struct PackagesView: View {
                         installStandaloneIPA(url)
                     })
                 }
-                if ui.detections[url]?.state == .plain {
+                if (ui.detections[url]?.state == .plain || ui.detections[url]?.state == .unknown) {
                     actions.append(RevealAction(title: "签名", systemImage: "signature", tint: .purple, role: nil) {
                         signingSourceURL = url
                         signingJob = job
@@ -964,7 +964,7 @@ struct PackagesView: View {
                         } else if ui.detections[url]?.state != .plain {
                             Button("解密 IPA", systemImage: "lock.open") { ui.requestStart(url: url, job: job) }
                         }
-                        if ui.detections[url]?.state == .plain {
+                        if (ui.detections[url]?.state == .plain || ui.detections[url]?.state == .unknown) {
                             Button("签名", systemImage: "signature") {
                                 signingSourceURL = url
                                 signingJob = job
