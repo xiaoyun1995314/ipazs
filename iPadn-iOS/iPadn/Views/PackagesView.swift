@@ -1812,7 +1812,7 @@ struct PackagesView: View {
         if isZIPLibrary {
             supportedURLs = urls.filter { $0.pathExtension.lowercased() == "zip" }
         } else if isPluginLibrary {
-            supportedURLs = urls.filter { ["dylib", "deb", "framework", "so", "bundle"].contains($0.pathExtension.lowercased()) }
+            supportedURLs = urls.filter { ["dylib", "deb", "framework"].contains($0.pathExtension.lowercased()) }
         } else {
             supportedURLs = urls
         }
@@ -1822,7 +1822,7 @@ struct PackagesView: View {
             }
         }
         guard !supportedURLs.isEmpty else {
-            importIssue = isZIPLibrary ? "ZIP库只接受 .zip 文件。" : (isPluginLibrary ? "插件库只接受 .dylib、.framework、.so、.bundle 或 .deb 文件。" : "没有可导入的文件。")
+            importIssue = isZIPLibrary ? "ZIP库只接受 .zip 文件。" : (isPluginLibrary ? "插件库只接受 .framework、.dylib 或 .deb 文件。" : "没有可导入的文件。")
             return
         }
         if supportedURLs.count != urls.count {
