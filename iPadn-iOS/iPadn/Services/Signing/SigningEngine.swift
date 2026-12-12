@@ -487,7 +487,7 @@ enum SigningEngine {
         guard fm.fileExists(atPath: ipaURL.path) else {
             throw SigningEngineError.missingInput(ipaURL.lastPathComponent)
         }
-        let root = fm.temporaryDirectory.appendingPathComponent("IPAPluginScan-\\(UUID().uuidString)", isDirectory: true)
+        let root = fm.temporaryDirectory.appendingPathComponent("IPAPluginScan-\(UUID().uuidString)", isDirectory: true)
         try fm.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: root) }
         do { try fm.unzipItem(at: ipaURL, to: root) }
