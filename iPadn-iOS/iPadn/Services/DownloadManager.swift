@@ -1428,7 +1428,7 @@ final class DownloadManager: NSObject, ObservableObject {
                     let kind = PackageKindInspector.inspect(url: staging)
                     // 文件选择器 / 软件源可能交付无扩展名的临时副本。IPA 本身是 ZIP，
                     // 因此不能仅凭 PK 魔数归入 ZIP 库；再用 IPA 内部 Payload/*.app 结构兜底确认。
-                    let isIPA = sourceExt == "ipa" || (kind == .zip && (try? PackageService.inspect(staging)) != nil)
+                    let isIPA = sourceExt == "ipa" || (sourceExt != "zip" && kind == .zip && (try? PackageService.inspect(staging)) != nil)
                     if isIPA {
                         let result = try PackageService.finish(staging: staging, id: id, asset: job.asset)
                         _ = try? PackageIconService.save(from: LocalResources.packages.appendingPathComponent(result.0), id: id)
