@@ -519,6 +519,7 @@ struct SigningSignView: View {
     let job: DownloadJob
 
     @State private var selectedPluginIDs = Set<UUID>()
+    @State private var pluginLoadOrder: [UUID] = []
     @AppStorage("signing_auto_install_after_sign") private var autoInstallAfterSign = false
     private enum ProcessingMode: String, CaseIterable { case sign = "修改并签名"; case modify = "仅修改不签名" }
     @State private var processingMode: ProcessingMode = .sign
@@ -591,6 +592,7 @@ struct SigningSignView: View {
                     photoItem: $photoItem,
                     entitlementsXML: $customEntitlementsXML,
                     selectedPluginIDs: $selectedPluginIDs,
+                    pluginLoadOrder: $pluginLoadOrder,
                     plugins: injectablePlugins,
                     selectedProfile: signing.selectedProfile,
                     autoInstallAfterSign: $autoInstallAfterSign,
@@ -762,7 +764,13 @@ struct SigningSignView: View {
         let selected = selectedPluginIDs.contains(plugin.id)
         return Button {
             guard selectable else { return }
-            if selected { selectedPluginIDs.remove(plugin.id) } else { selectedPluginIDs.insert(plugin.id) }
+            if selected {
+                selectedPluginIDs.remove(plugin.id)
+                pluginLoadOrder.removeAll { $0 == plugin.id }
+            } else {
+                selectedPluginIDs.insert(plugin.id)
+                if !pluginLoadOrder.contains(plugin.id) { pluginLoadOrder.append(plugin.id) }
+            }
             UX.feedback()
         } label: {
             HStack(spacing: 12) {
@@ -1000,7 +1008,11 @@ struct SigningSignView: View {
 
         // 收集勾选的 dylib 插件注入。
         var injections: [SigningInjection] = []
-        for plugin in injectablePlugins where selectedPluginIDs.contains(plugin.id) {
+        let orderedPluginIDs = pluginLoadOrder + injectablePlugins.map(\\.id).filter {
+            selectedPluginIDs.contains($0) && !pluginLoadOrder.contains($0)
+        }
+        for pluginID in orderedPluginIDs where selectedPluginIDs.contains(pluginID) {
+            guard let plugin = injectablePlugins.first(where: { $0.id == pluginID }) else { continue }
             if let url = manager.fileURL(plugin) {
                 injections.append(SigningInjection(
                     fileURL: url,
@@ -1204,6 +1216,7 @@ private struct SigningAdvancedSettingsView: View {
     @Binding var photoItem: PhotosPickerItem?
     @Binding var entitlementsXML: String
     @Binding var selectedPluginIDs: Set<UUID>
+    @Binding var pluginLoadOrder: [UUID]
     let plugins: [DownloadJob]
     let selectedProfile: SigningProfile?
     @Binding var autoInstallAfterSign: Bool
@@ -1296,6 +1309,35 @@ private struct SigningAdvancedSettingsView: View {
 
     private var pluginPage: some View {
         Form {
+            Section("注入加载顺序") {
+                if orderedSelectedPlugins.isEmpty {
+                    Text("尚未选择插件。").foregroundStyle(.secondary)
+                } else {
+                    ForEach(orderedSelectedPlugins) { plugin in
+                        let index = pluginLoadOrder.firstIndex(of: plugin.id) ?? 0
+                        HStack {
+                            Text("\\(index + 1).")
+                                .foregroundStyle(.secondary)
+                                .frame(width: 24, alignment: .leading)
+                            Text(PackageStage.displayName(plugin.app.name))
+                                .lineLimit(1)
+                            Spacer()
+                            Button {
+                                movePlugin(plugin.id, by: -1)
+                            } label: {
+                                Image(systemName: "chevron.up")
+                            }
+                            .disabled(index == 0)
+                            Button {
+                                movePlugin(plugin.id, by: 1)
+                            } label: {
+                                Image(systemName: "chevron.down")
+                            }
+                            .disabled(index >= orderedSelectedPlugins.count - 1)
+                        }
+                    }
+                }
+            }
             Section("选择要注入的插件") {
                 if plugins.isEmpty {
                     Text("下载页或插件库中暂无可注入的 dylib、Framework 或 SO 文件。")
@@ -1304,8 +1346,13 @@ private struct SigningAdvancedSettingsView: View {
                     ForEach(plugins) { plugin in
                         let selected = selectedPluginIDs.contains(plugin.id)
                         Button {
-                            if selected { selectedPluginIDs.remove(plugin.id) }
-                            else { selectedPluginIDs.insert(plugin.id) }
+                            if selected {
+                                selectedPluginIDs.remove(plugin.id)
+                                pluginLoadOrder.removeAll { $0 == plugin.id }
+                            } else {
+                                selectedPluginIDs.insert(plugin.id)
+                                if !pluginLoadOrder.contains(plugin.id) { pluginLoadOrder.append(plugin.id) }
+                            }
                         } label: {
                             HStack(spacing: 10) {
                                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
@@ -1328,6 +1375,21 @@ private struct SigningAdvancedSettingsView: View {
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }.navigationTitle("插件注入")
+    }
+
+    private var orderedSelectedPlugins: [DownloadJob] {
+        let ordered = pluginLoadOrder.compactMap { id in
+            plugins.first(where: { $0.id == id && selectedPluginIDs.contains($0.id) })
+        }
+        let missing = plugins.filter { selectedPluginIDs.contains($0.id) && !pluginLoadOrder.contains($0.id) }
+        return ordered + missing
+    }
+
+    private func movePlugin(_ id: UUID, by offset: Int) {
+        guard let index = pluginLoadOrder.firstIndex(of: id) else { return }
+        let destination = index + offset
+        guard pluginLoadOrder.indices.contains(destination) else { return }
+        pluginLoadOrder.swapAt(index, destination)
     }
 
     private var glassPage: some View {
@@ -1394,7 +1456,7 @@ private struct SigningAdvancedSettingsView: View {
                     savedPresetBundleID = bundleID
                     savedPresetDisplayName = displayName
                     savedPresetVersion = version
-                    savedPresetPluginIDs = selectedPluginIDs.map(\.uuidString).sorted().joined(separator: ",")
+                    savedPresetPluginIDs = pluginLoadOrder.filter { selectedPluginIDs.contains($0) }.map(\.uuidString).joined(separator: ",")
                     savedPresetAutoInstall = autoInstallAfterSign
                     savedPresetExists = true
                 }
@@ -1403,7 +1465,8 @@ private struct SigningAdvancedSettingsView: View {
                     bundleID = savedPresetBundleID
                     displayName = savedPresetDisplayName
                     version = savedPresetVersion
-                    selectedPluginIDs = Set(savedPresetPluginIDs.split(separator: ",").compactMap { UUID(uuidString: String($0)) })
+                    pluginLoadOrder = savedPresetPluginIDs.split(separator: ",").compactMap { UUID(uuidString: String($0)) }
+                    selectedPluginIDs = Set(pluginLoadOrder)
                     autoInstallAfterSign = savedPresetAutoInstall
                 }
                 .disabled(!savedPresetExists)
@@ -1414,6 +1477,7 @@ private struct SigningAdvancedSettingsView: View {
                     iconURL = nil
                     photoItem = nil
                     selectedPluginIDs = []
+                    pluginLoadOrder = []
                     autoInstallAfterSign = false
                 }
             }
