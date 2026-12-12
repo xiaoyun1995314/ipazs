@@ -285,6 +285,36 @@ enum SigningEngine {
         var name: String { URL(fileURLWithPath: relativePath).lastPathComponent }
     }
 
+    /// 从 IPA 主 App 的 Info.plist 读取桌面显示名称，不依赖下载文件名或 UUID 前缀。
+    static func appDisplayName(in ipaURL: URL) throws -> String {
+        let fm = FileManager.default
+        guard ipaURL.isFileURL, fm.fileExists(atPath: ipaURL.path) else {
+            throw SigningEngineError.missingInput(ipaURL.lastPathComponent)
+        }
+        let root = fm.temporaryDirectory.appendingPathComponent("IPAAppName-\\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        do { try fm.unzipItem(at: ipaURL, to: root) }
+        catch { throw SigningEngineError.unpackFailed("IPA 解压失败：\\(error.localizedDescription)") }
+        let payload = root.appendingPathComponent("Payload", isDirectory: true)
+        let apps = try fm.contentsOfDirectory(at: payload, includingPropertiesForKeys: [.isDirectoryKey])
+        guard let app = apps.first(where: { $0.pathExtension.lowercased() == "app" }) else {
+            throw SigningEngineError.noPayload
+        }
+        let infoURL = app.appendingPathComponent("Info.plist")
+        guard let data = try? Data(contentsOf: infoURL),
+              let info = (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String: Any] else {
+            throw SigningEngineError.unpackFailed("无法读取主 App 的 Info.plist")
+        }
+        for key in ["CFBundleDisplayName", "CFBundleName"] {
+            if let name = info[key] as? String {
+                let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty { return trimmed }
+            }
+        }
+        return app.deletingPathExtension().lastPathComponent
+    }
+
     /// 列出主 .app 内部的普通文件（不暴露 ZIP 元数据或路径逃逸条目）。
     static func listAppFiles(in ipaURL: URL) throws -> [AppArchiveFile] {
         let fm = FileManager.default
