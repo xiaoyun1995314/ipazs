@@ -659,8 +659,8 @@ struct SigningSignView: View {
                     onSelectPresetCredentials: { certificateID, profileID in
                         let validCertificateID = certificateID.flatMap { id in signing.certificates.contains(where: { $0.id == id }) ? id : nil }
                         let validProfileID = profileID.flatMap { id in signing.profiles.contains(where: { $0.id == id }) ? id : nil }
-                        signing.selectCertificate(validCertificateID)
                         signing.selectProfile(validProfileID)
+                        signing.selectCertificate(validCertificateID)
                     },
                     signingLog: $signingLog,
                     autoInstallAfterSign: $autoInstallAfterSign,
