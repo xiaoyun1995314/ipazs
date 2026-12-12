@@ -499,34 +499,17 @@ enum SigningEngine {
         let appInfo = (try? Data(contentsOf: app.appendingPathComponent("Info.plist")))
             .flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any] }
         let mainExecutable = appInfo?["CFBundleExecutable"] as? String ?? ""
+        // 只扫描用户需要的三类：Framework、dylib、Deb。
+        // 全 App 递归扫描；进入 Framework 后跳过其内部，避免重复列出框架内容。
         var candidates: [URL] = []
-        let rootItems = (try? fm.contentsOfDirectory(at: app,
-                                                      includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
-                                                      options: [.skipsHiddenFiles])) ?? []
-        candidates.append(contentsOf: rootItems.filter {
-            ["dylib", "so", "framework", "deb"].contains($0.pathExtension.lowercased())
-        })
-
-        let frameworksDirectory = app.appendingPathComponent("Frameworks", isDirectory: true)
-        if let values = try? frameworksDirectory.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
-           values.isDirectory == true, values.isSymbolicLink != true,
-           let enumerator = fm.enumerator(at: frameworksDirectory,
-                                          includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
-                                          options: [.skipsHiddenFiles]) {
-            for case let item as URL in enumerator {
-                if ["dylib", "so", "framework"].contains(item.pathExtension.lowercased()) {
-                    candidates.append(item)
-                }
-            }
-        }
-
-        // Bundle 与 Deb 可能位于 Application Support / MobileSubstrate 等子目录，扫描 App 内部目录。
         if let enumerator = fm.enumerator(at: app,
                                           includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
                                           options: [.skipsHiddenFiles]) {
             for case let item as URL in enumerator {
                 let ext = item.pathExtension.lowercased()
-                if ext == "bundle" || ext == "deb" { candidates.append(item) }
+                guard ["dylib", "framework", "deb"].contains(ext) else { continue }
+                candidates.append(item)
+                if ext == "framework" { enumerator.skipDescendants() }
             }
         }
 
@@ -541,7 +524,7 @@ enum SigningEngine {
 
             var kind: String
             switch ext {
-            case "dylib", "so":
+            case "dylib":
                 guard values.isDirectory != true,
                       item.lastPathComponent != mainExecutable,
                       hasMachOMagic(at: item) else { continue }
@@ -571,20 +554,14 @@ enum SigningEngine {
                 }
                 guard binaries.contains(where: { hasMachOMagic(at: $0) }) else { continue }
                 kind = "Framework"
-            case "bundle":
-                guard values.isDirectory == true else { continue }
-                let bundleInfo = (try? Data(contentsOf: item.appendingPathComponent("Info.plist")))
-                    .flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any] }
-                guard bundleInfo?["CFBundlePackageType"] as? String == "BNDL"
-                    || bundleInfo?["CFBundleIdentifier"] as? String != nil else { continue }
-                kind = "资源 Bundle"
             case "deb":
                 guard values.isDirectory != true else { continue }
                 // 实际解析白名单目录，确认包内确有可提取插件；不执行 maintainer scripts。
                 let targetID = appInfo?["CFBundleIdentifier"] as? String ?? ""
                 guard let artifacts = try? extractDebArtifacts(at: item,
                                                                 workRoot: root,
-                                                                targetBundleID: targetID),
+                                                                targetBundleID: targetID,
+                                                                includeResourceBundles: false),
                       !artifacts.isEmpty else { continue }
                 kind = "Deb 插件包（含 \(artifacts.count) 项）"
             default:
@@ -646,7 +623,8 @@ enum SigningEngine {
             if ext == "deb" {
                 let artifacts = try extractDebArtifacts(at: source,
                                                         workRoot: root,
-                                                        targetBundleID: bundleID)
+                                                        targetBundleID: bundleID,
+                                                        includeResourceBundles: false)
                 for artifact in artifacts {
                     let isDirectory = artifact.isFramework || artifact.isResourceBundle
                     let destination = uniqueDestination(artifact.fileURL.lastPathComponent, isDirectory: isDirectory)
@@ -935,7 +913,8 @@ enum SigningEngine {
 
     private static func extractDebArtifacts(at debURL: URL,
                                              workRoot: URL,
-                                             targetBundleID: String) throws -> [SigningInjection] {
+                                             targetBundleID: String,
+                                             includeResourceBundles: Bool = true) throws -> [SigningInjection] {
         let debData: Data
         do {
             debData = try Data(contentsOf: debURL, options: [.mappedIfSafe])
@@ -1071,24 +1050,26 @@ enum SigningEngine {
             }
         }
 
-        let supportRoots = allowedRoots.filter { $0.hasSuffix("Application Support") }
-        for relativeRoot in supportRoots {
-            let directory = extractionRoot.appendingPathComponent(relativeRoot, isDirectory: true)
-            guard let enumerator = fileManager.enumerator(at: directory,
-                                                          includingPropertiesForKeys: [.isDirectoryKey],
-                                                          options: [.skipsHiddenFiles]) else { continue }
-            for case let bundle as URL in enumerator where bundle.pathExtension.lowercased() == "bundle" {
-                let attributes = try? fileManager.attributesOfItem(atPath: bundle.path)
-                let directoryValues = try? bundle.resourceValues(forKeys: [.isDirectoryKey])
-                guard attributes?[.type] as? FileAttributeType != .typeSymbolicLink,
-                      directoryValues?.isDirectory == true,
-                      seenNames.insert(bundle.lastPathComponent.lowercased()).inserted else { continue }
-                artifacts.append(SigningInjection(fileURL: bundle, isResourceBundle: true))
+        if includeResourceBundles {
+            let supportRoots = allowedRoots.filter { $0.hasSuffix("Application Support") }
+            for relativeRoot in supportRoots {
+                let directory = extractionRoot.appendingPathComponent(relativeRoot, isDirectory: true)
+                guard let enumerator = fileManager.enumerator(at: directory,
+                                                              includingPropertiesForKeys: [.isDirectoryKey],
+                                                              options: [.skipsHiddenFiles]) else { continue }
+                for case let bundle as URL in enumerator where bundle.pathExtension.lowercased() == "bundle" {
+                    let attributes = try? fileManager.attributesOfItem(atPath: bundle.path)
+                    let directoryValues = try? bundle.resourceValues(forKeys: [.isDirectoryKey])
+                    guard attributes?[.type] as? FileAttributeType != .typeSymbolicLink,
+                          directoryValues?.isDirectory == true,
+                          seenNames.insert(bundle.lastPathComponent.lowercased()).inserted else { continue }
+                    artifacts.append(SigningInjection(fileURL: bundle, isResourceBundle: true))
+                }
             }
         }
 
         guard !artifacts.isEmpty else {
-            throw SigningEngineError.injectionFailed("Deb 中没有找到适用于应用的 Mach-O dylib、Framework 或资源 bundle")
+            throw SigningEngineError.injectionFailed("Deb 中没有找到适用于应用的 Mach-O dylib 或 Framework")
         }
         return artifacts
     }
