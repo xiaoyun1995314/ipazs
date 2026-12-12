@@ -1165,7 +1165,7 @@ struct PackagesView: View {
             let metadata = [kind.label, job.conciseVersionLabel, sizeText]
                 .filter { !$0.isEmpty }.joined(separator: " · ")
             let rowName = PackageStage.displayName(job.app.name)
-            let ext = kind == .deb ? "deb" : "dylib"
+            let ext = url.pathExtension.lowercased()
             let row = PackageLibraryRow(
                 name: rowName,
                 icon: manager.packageIconURL(job) ?? job.app.iconURL,
@@ -1217,7 +1217,8 @@ struct PackagesView: View {
                 symbol: "doc.zipper",
                 color: .teal
             )
-            plainPackageRow { row }
+            Button { selectedZIPForPlugins = job } label: { row }
+                .buttonStyle(.plain)
                 .revealActions(
                     id: "pkg.zip." + job.id.uuidString,
                     enabled: !ui.protects(job.id) && !swipingDeleteJobs.contains(job.id),
@@ -1993,7 +1994,7 @@ private struct ZIPPluginSelectionSheet: View {
                 }
                 Section("插件清单（\(files.count)）") {
                     if loading { ProgressView("正在读取 ZIP…") }
-                    else if files.isEmpty { ContentUnavailableView("没有找到插件", systemImage: "puzzlepiece.extension", description: Text("ZIP 内没有可识别的 dylib、framework、so、bundle 或 deb。")) }
+                    else if files.isEmpty { Text("没有找到可识别的插件").foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .center).padding(.vertical, 24) }
                     else {
                         Button(selected.count == files.count ? "取消全选" : "全选") {
                             selected = selected.count == files.count ? [] : Set(files.map { $0.path })
