@@ -127,6 +127,7 @@ enum SigningEngine {
 
         onUpdate(SigningProgress(phase: "签名", progress: 0.45, detail: request.certificateURL.lastPathComponent))
         try signMainApp(appURL: appURL, request: request)
+        try verifySignedApp(appURL: appURL, requireProvision: request.embedProvision)
         onUpdate(SigningProgress(phase: "签名完成", progress: 0.72, detail: request.bundleIdentifier.isEmpty ? appURL.lastPathComponent : request.bundleIdentifier))
 
         onUpdate(SigningProgress(phase: "打包", progress: 0.82, detail: "IPA"))
@@ -272,7 +273,29 @@ enum SigningEngine {
         }
     }
 
-    // MARK: - 主签名
+    // MARK: - 主签名与结果验证
+
+    /// 签名后重新读取主程序，并确认 Mach-O 已带签名；需要安装时同时确认描述文件已嵌入。
+    private static func verifySignedApp(appURL: URL, requireProvision: Bool) throws {
+        let infoURL = appURL.appendingPathComponent("Info.plist")
+        guard let data = try? Data(contentsOf: infoURL),
+              let info = (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String: Any],
+              let executableName = info["CFBundleExecutable"] as? String,
+              !executableName.isEmpty else {
+            throw SigningEngineError.signFailed("签名后无法读取主程序信息")
+        }
+        let executableURL = appURL.appendingPathComponent(executableName)
+        guard FileManager.default.fileExists(atPath: executableURL.path),
+              SigningGateway.isSigned(executablePath: executableURL.path) else {
+            throw SigningEngineError.signFailed("签名后校验失败：主程序未检测到代码签名")
+        }
+        if requireProvision {
+            let provisionURL = appURL.appendingPathComponent("embedded.mobileprovision")
+            guard FileManager.default.fileExists(atPath: provisionURL.path) else {
+                throw SigningEngineError.signFailed("签名后校验失败：缺少内嵌描述文件")
+            }
+        }
+    }
 
     private static func signMainApp(appURL: URL, request: SigningRequest) throws {
         var entitlementsPath = ""

@@ -105,6 +105,11 @@ enum SigningGateway {
         }
     }
 
+    /// 检查 Mach-O 主程序是否包含有效的签名标记。
+    static func isSigned(executablePath: String) -> Bool {
+        Zsign.checkSigned(appExecutable: executablePath)
+    }
+
     /// 列出可执行文件当前的动态库 load command（阶段二注入前用于查重）。
     static func listDylibs(executablePath: String) -> [String] {
         Zsign.listDylibs(appExecutable: executablePath)
