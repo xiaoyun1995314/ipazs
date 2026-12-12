@@ -543,7 +543,28 @@ struct SigningSignView: View {
     @State private var progress: Double = 0
     @State private var phase = ""
     @State private var detail = ""
-    @State private var signingLog: [String] = []
+    @AppStorage("signing_operation_log_v1") private var signingLogStorage = "[]"
+
+    /// 日志持久化到本机设置，限制最近 200 条，避免无限增长。
+    private var signingLog: [String] {
+        get {
+            guard let data = signingLogStorage.data(using: .utf8),
+                  let values = try? JSONDecoder().decode([String].self, from: data) else {
+                return []
+            }
+            return values
+        }
+        set {
+            let bounded = Array(newValue.suffix(200))
+            guard let data = try? JSONEncoder().encode(bounded),
+                  let encoded = String(data: data, encoding: .utf8) else { return }
+            signingLogStorage = encoded
+        }
+    }
+
+    private var signingLogBinding: Binding<[String]> {
+        Binding(get: { signingLog }, set: { signingLog = $0 })
+    }
     @State private var errorText: String?
     @State private var resultURL: URL?
     @State private var batchOutputCount = 0
@@ -667,7 +688,7 @@ struct SigningSignView: View {
                         signing.selectProfile(validProfileID)
                         signing.selectCertificate(validCertificateID)
                     },
-                    signingLog: $signingLog,
+                    signingLog: signingLogBinding,
                     autoInstallAfterSign: $autoInstallAfterSign,
                     autoShareAfterSign: $autoShareAfterSign,
                     onAutoMatch: {
