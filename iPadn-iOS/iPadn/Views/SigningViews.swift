@@ -552,11 +552,12 @@ struct SigningSignView: View {
     private var batchIPAJobs: [DownloadJob] {
         var candidates = manager.jobs.filter { candidate in
             guard candidate.rawFormat == nil, candidate.status == .completed,
-                  manager.fileURL(candidate) != nil else { return false }
-            return (PackageKind(rawValue: candidate.packageKind ?? "") ?? .app) == .app
+                  let url = manager.fileURL(candidate) else { return false }
+            let kind = PackageKind(rawValue: candidate.packageKind ?? "")
+            return kind == .app || (kind == nil && url.pathExtension.lowercased() == "ipa")
         }
         if !candidates.contains(where: { $0.id == job.id }),
-           manager.fileURL(job) != nil {
+           let url = manager.fileURL(job), url.pathExtension.lowercased() == "ipa" {
             candidates.insert(job, at: 0)
         }
         return candidates
@@ -1034,7 +1035,7 @@ struct SigningSignView: View {
             errorText = "所选描述文件已过期，请更换描述文件。"
             return
         }
-        if !profile.covers(bundleID: targetBundleID) {
+        if !batchSigningEnabled && !profile.covers(bundleID: targetBundleID) {
             errorText = "描述文件不允许当前 Bundle ID：\(targetBundleID)"
             return
         }
@@ -1083,48 +1084,85 @@ struct SigningSignView: View {
         let bundleID = customBundleID.trimmingCharacters(in: .whitespacesAndNewlines)
         let displayName = customDisplayName.trimmingCharacters(in: .whitespacesAndNewlines)
 
+        var targets: [(url: URL, name: String)] = []
+        if batchSigningEnabled {
+            let selected = batchIPAJobs.filter { selectedBatchJobIDs.contains($0.id) }
+            guard !selected.isEmpty, selected.count == selectedBatchJobIDs.count else {
+                errorText = "批量任务列表已变化，请重新选择 IPA。"
+                return
+            }
+            for candidate in selected {
+                guard let candidateURL = manager.fileURL(candidate),
+                      let appInfo = try? PackageService.inspect(candidateURL) else {
+                    errorText = "无法读取批量任务中的 IPA：\(candidate.app.name)"
+                    return
+                }
+                guard profile.covers(bundleID: appInfo.bundleID) else {
+                    errorText = "当前描述文件不允许应用「\(appInfo.name)」的 Bundle ID：\(appInfo.bundleID)"
+                    return
+                }
+                targets.append((candidateURL, appInfo.name))
+            }
+        } else {
+            targets.append((ipaURL, job.app.name))
+        }
+
+        let requests = targets.map { target in
+            SigningRequest(
+                ipaURL: target.url,
+                certificateURL: certificateURL,
+                profileURL: profileURL,
+                password: password,
+                sourceName: target.name,
+                bundleIdentifier: batchSigningEnabled ? "" : bundleID,
+                displayName: batchSigningEnabled ? "" : displayName,
+                version: batchSigningEnabled ? "" : customVersion.trimmingCharacters(in: .whitespacesAndNewlines),
+                appIconURL: batchSigningEnabled ? nil : customAppIconURL,
+                embedProvision: true,
+                injections: injections,
+                entitlementsData: customEntitlementsData,
+                outputDirectory: signing.signedOutputDirectory
+            )
+        }
+
         busy = true
         progress = 0
-        phase = "准备"
+        phase = batchSigningEnabled ? "准备批量签名" : "准备"
         detail = ""
-        signingLog = ["开始签名：\(job.app.name)"]
+        signingLog = [batchSigningEnabled ? "开始批量签名：\(requests.count) 个 IPA" : "开始签名：\(job.app.name)"]
         errorText = nil
         resultURL = nil
 
-        let request = SigningRequest(
-            ipaURL: ipaURL,
-            certificateURL: certificateURL,
-            profileURL: profileURL,
-            password: password,
-            sourceName: job.app.name,
-            bundleIdentifier: bundleID,
-            displayName: displayName,
-            version: customVersion.trimmingCharacters(in: .whitespacesAndNewlines),
-            appIconURL: customAppIconURL,
-            embedProvision: true,
-            injections: injections,
-            entitlementsData: customEntitlementsData,
-            outputDirectory: signing.signedOutputDirectory
-        )
-
         Task.detached(priority: .userInitiated) {
             do {
-                let output = try SigningEngine.sign(request: request) { update in
+                let outputs: [URL]
+                let progressHandler: @Sendable (SigningProgress) -> Void = { update in
                     Task { @MainActor in
                         progress = update.progress
                         phase = update.phase
                         detail = update.detail
                         signingLog.append([update.phase, update.detail].filter { !$0.isEmpty }.joined(separator: " · "))
-                        if signingLog.count > 40 { signingLog.removeFirst(signingLog.count - 40) }
+                        if signingLog.count > 100 { signingLog.removeFirst(signingLog.count - 100) }
                     }
+                }
+                if batchSigningEnabled {
+                    outputs = try SigningEngine.signBatch(requests: requests, onUpdate: progressHandler)
+                } else if let request = requests.first {
+                    outputs = [try SigningEngine.sign(request: request, onUpdate: progressHandler)]
+                } else {
+                    throw SigningEngineError.missingInput("签名任务")
                 }
                 await MainActor.run {
                     busy = false
-                    resultURL = output
+                    resultURL = outputs.last
                     progress = 1
-                    signingLog.append("签名完成：\(output.lastPathComponent)")
-                    store.infoMessage = AppText.text("签名完成")
-                    if autoInstallAfterSign { install(output) }
+                    for output in outputs {
+                        signingLog.append("签名完成：\(output.lastPathComponent)")
+                    }
+                    store.infoMessage = AppText.text(batchSigningEnabled ? "批量签名完成（\(outputs.count) 个）" : "签名完成")
+                    if autoInstallAfterSign && !batchSigningEnabled, let output = outputs.last {
+                        install(output)
+                    }
                 }
             } catch {
                 await MainActor.run {
