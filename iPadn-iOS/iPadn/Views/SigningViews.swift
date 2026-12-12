@@ -2247,9 +2247,10 @@ private struct SigningFileManagerView: View {
 
     private func refresh() async {
         loading = true
+        let inputURL = workingIPAURL
         do {
             files = try await Task.detached(priority: .utility) {
-                try SigningEngine.listAppFiles(in: workingIPAURL)
+                try SigningEngine.listAppFiles(in: inputURL)
             }.value
             issue = nil
         } catch {
@@ -2259,10 +2260,11 @@ private struct SigningFileManagerView: View {
     }
 
     private func openForEditing(_ file: SigningEngine.AppArchiveFile) {
+        let inputURL = workingIPAURL
         Task {
             do {
                 let data = try await Task.detached(priority: .utility) {
-                    try SigningEngine.readAppFile(in: workingIPAURL, relativePath: file.relativePath)
+                    try SigningEngine.readAppFile(in: inputURL, relativePath: file.relativePath)
                 }.value
                 guard let text = String(data: data, encoding: .utf8) else {
                     issue = "该文件不是 UTF-8 文本，不能直接编辑。可使用「添加 / 替换文件」导入同名文件。"
@@ -2296,11 +2298,12 @@ private struct SigningFileManagerView: View {
     private func applyChange(path: String, data: Data?, source: URL?, remove: Bool) async {
         saving = true
         issue = nil
+        let inputURL = workingIPAURL
         do {
             let outputDirectory = FileManager.default.temporaryDirectory
                 .appendingPathComponent("ipazs-file-edits", isDirectory: true)
             let output = try await Task.detached(priority: .userInitiated) {
-                try SigningEngine.updateAppFile(in: workingIPAURL,
+                try SigningEngine.updateAppFile(in: inputURL,
                                                 relativePath: path,
                                                 replacementData: data,
                                                 replacementSourceURL: source,
