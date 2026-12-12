@@ -158,6 +158,32 @@ enum SigningEngine {
         return outputURL
     }
 
+    /// 顺序批量签名。每个 IPA 独立解包、签名、验证和打包；任一失败即停止并保留此前已完成的产物。
+    static func signBatch(requests: [SigningRequest],
+                          onUpdate: @escaping @Sendable (SigningProgress) -> Void = { _ in }) throws -> [URL] {
+        guard !requests.isEmpty else {
+            throw SigningEngineError.missingInput("批量签名任务")
+        }
+        var outputs: [URL] = []
+        outputs.reserveCapacity(requests.count)
+        let total = Double(requests.count)
+        for (index, request) in requests.enumerated() {
+            let prefix = "批量 \(index + 1)/\(requests.count)"
+            onUpdate(SigningProgress(phase: prefix, progress: Double(index) / total,
+                                     detail: request.sourceName.isEmpty ? request.ipaURL.lastPathComponent : request.sourceName))
+            let output = try sign(request: request) { update in
+                let overall = (Double(index) + min(max(update.progress, 0), 1)) / total
+                onUpdate(SigningProgress(phase: "\(prefix) · \(update.phase)",
+                                         progress: overall,
+                                         detail: [request.sourceName, update.detail].filter { !$0.isEmpty }.joined(separator: " · ")))
+            }
+            outputs.append(output)
+        }
+        onUpdate(SigningProgress(phase: "批量签名完成", progress: 1,
+                                 detail: "已完成 \(outputs.count) 个 IPA"))
+        return outputs
+    }
+
     /// 仅修改 IPA：不读取证书/描述文件、不调用签名器、不执行安装。
     /// 修改 Info.plist 和可选图标后重新打包，原始 IPA 保持不变。
     static func modifyOnly(ipaURL: URL,
