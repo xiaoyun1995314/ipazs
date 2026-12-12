@@ -3,8 +3,8 @@
 // 实现闭环：解包 IPA → 定位 Payload/*.app → 复制并注入 dylib/framework →
 // Zsign.sign → 重打包为 signed.ipa。
 //
-// 当前已接入：主应用签名、dylib/Framework/SO 注入、受描述文件授权约束的
-// Entitlements 编辑、签名结果校验与 IPA 重打包。
+// 当前已接入：主应用签名、顺序批量签名、dylib/Framework/SO 注入、受描述文件授权
+// 约束的 Entitlements 编辑、签名结果校验与 IPA 重打包。
 // 尚未接入：多扩展 target 逐项签名、Watch App 处理、deb 插件解包注入。
 
 import Foundation
