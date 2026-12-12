@@ -249,6 +249,10 @@ enum SigningEngine {
                     .flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any] }
                 let binaryName = (frameworkInfo?["CFBundleExecutable"] as? String)
                     ?? destination.deletingPathExtension().lastPathComponent
+                let frameworkBinary = destination.appendingPathComponent(binaryName)
+                guard fm.fileExists(atPath: frameworkBinary.path), hasMachOMagic(at: frameworkBinary) else {
+                    throw SigningEngineError.injectionFailed("Framework 主程序不是有效的 iOS Mach-O：\(destinationName)")
+                }
                 loadPath = "@executable_path/Frameworks/\(destinationName)/\(binaryName)"
             } else {
                 let shortName = "inject\(bareIndex).dylib"
@@ -259,6 +263,9 @@ enum SigningEngine {
                     try fm.copyItem(at: injection.fileURL, to: destination)
                 } catch {
                     throw SigningEngineError.injectionFailed("\(shortName) · \(error.localizedDescription)")
+                }
+                guard hasMachOMagic(at: destination) else {
+                    throw SigningEngineError.injectionFailed("插件不是有效的 iOS Mach-O 动态库：\(injection.fileURL.lastPathComponent)")
                 }
                 loadPath = "@executable_path/\(shortName)"
             }
@@ -271,6 +278,18 @@ enum SigningEngine {
             }
             onUpdate(SigningProgress(phase: "注入", progress: 0.38, detail: loadPath))
         }
+    }
+
+    /// 仅允许 iOS Mach-O 动态库进入注入流程，避免把 Android/Linux ELF .so 当作 dylib。
+    private static func hasMachOMagic(at url: URL) -> Bool {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
+        defer { try? handle.close() }
+        guard let data = try? handle.read(upToCount: 4), data.count == 4 else { return false }
+        let magic = UInt32(data[0])
+            | (UInt32(data[1]) << 8)
+            | (UInt32(data[2]) << 16)
+            | (UInt32(data[3]) << 24)
+        return [UInt32(0xFEEDFACE), 0xFEEDFACF, 0xCAFEBABE, 0xCAFEBABF].contains(magic)
     }
 
     // MARK: - 主签名与结果验证
