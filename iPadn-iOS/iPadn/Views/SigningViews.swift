@@ -1173,7 +1173,8 @@ struct SigningSignView: View {
                 injections.append(SigningInjection(
                     fileURL: url,
                     isFramework: url.pathExtension.lowercased() == "framework",
-                    weak: false
+                    weak: false,
+                    isResourceBundle: url.pathExtension.lowercased() == "bundle"
                 ))
             }
         }
