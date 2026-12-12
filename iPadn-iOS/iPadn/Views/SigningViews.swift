@@ -519,6 +519,10 @@ struct SigningSignView: View {
     let job: DownloadJob
 
     @State private var selectedPluginIDs = Set<UUID>()
+    private enum ProcessingMode: String, CaseIterable { case sign = "修改并签名"; case modify = "仅修改不签名" }
+    @State private var processingMode: ProcessingMode = .sign
+    @State private var showingAdvancedSettings = false
+    @State private var customVersion = ""
     /// 证书与描述文件分组默认收起。
     @State private var certProfileExpanded = false
     /// 插件注入分组默认收起。
@@ -552,9 +556,12 @@ struct SigningSignView: View {
         NavigationStack {
             Form {
                 packageHeader
-                certProfileSection
-                pluginSection
-                customSection
+                processingModeSection
+                if processingMode == .sign {
+                    certProfileSection
+                    pluginSection
+                }
+                advancedSettingsEntry
                 actionSection
                 if resultURL != nil {
                     resultSection
@@ -572,6 +579,15 @@ struct SigningSignView: View {
             .sheetNotice()
             .onChange(of: photoItem) { newItem in
                 Task { await loadPhotoIcon(newItem) }
+            }
+            .sheet(isPresented: $showingAdvancedSettings) {
+                SigningAdvancedSettingsView(
+                    bundleID: $customBundleID,
+                    displayName: $customDisplayName,
+                    version: $customVersion,
+                    iconURL: $customAppIconURL,
+                    photoItem: $photoItem
+                )
             }
         }
     }
@@ -594,6 +610,36 @@ struct SigningSignView: View {
                     Text(verbatim: meta)
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private var processingModeSection: some View {
+        Section {
+            Picker("处理方式", selection: $processingMode) {
+                ForEach(ProcessingMode.allCases, id: \\.self) { mode in Text(mode.rawValue).tag(mode) }
+            }
+            .pickerStyle(.segmented)
+            Text(processingMode == .sign
+                 ? "修改应用后，使用证书和描述文件完成正常签名。"
+                 : "只修改 IPA 文件内容并导出，不调用签名引擎，也不会自动安装。未签名包通常不能直接安装。")
+                .font(.footnote).foregroundStyle(.secondary)
+        } header: { Text("处理模式") }
+    }
+
+    private var advancedSettingsEntry: some View {
+        Section {
+            Button { showingAdvancedSettings = true } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "slider.horizontal.3").font(.title3).foregroundStyle(UX.tint)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("高级设置").font(.body.weight(.medium)).foregroundStyle(.primary)
+                        Text("应用信息、图标、权限、插件、液态玻璃和输出选项")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
                 }
             }
         }
@@ -792,7 +838,7 @@ struct SigningSignView: View {
             Button {
                 startSigning()
             } label: {
-                Text(busy ? "正在签名…" : "开始签名")
+                Text(busy ? (processingMode == .sign ? "正在签名…" : "正在修改…") : (processingMode == .sign ? "开始签名" : "开始修改并导出"))
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(PrimaryButtonStyle())
@@ -801,10 +847,9 @@ struct SigningSignView: View {
     }
 
     private var canStart: Bool {
-        guard signing.selectedCertificate != nil,
-              signing.selectedProfile != nil,
-              manager.fileURL(job) != nil else { return false }
-        return true
+        guard manager.fileURL(job) != nil else { return false }
+        if processingMode == .modify { return true }
+        return signing.selectedCertificate != nil && signing.selectedProfile != nil
     }
 
     // MARK: 结果
@@ -829,7 +874,7 @@ struct SigningSignView: View {
                         Button("保存导出", systemImage: "folder") {
                             share(resultURL, kind: .save)
                         }
-                        if installAvailable {
+                        if processingMode == .sign && installAvailable {
                             Button("安装", systemImage: "arrow.down.circle") {
                                 install(resultURL)
                             }
@@ -881,6 +926,10 @@ struct SigningSignView: View {
     }
 
     private func startSigning() {
+        if processingMode == .modify {
+            startModificationOnly()
+            return
+        }
         guard let ipaURL = manager.fileURL(job),
               let certificate = signing.selectedCertificate,
               let profile = signing.selectedProfile else {
@@ -945,6 +994,34 @@ struct SigningSignView: View {
                     errorText = error.localizedDescription
                     store.errorMessage = error.localizedDescription
                 }
+            }
+        }
+    }
+
+    private func startModificationOnly() {
+        guard let ipaURL = manager.fileURL(job) else {
+            errorText = "找不到原始 IPA 文件。"
+            return
+        }
+        let bundleID = customBundleID.trimmingCharacters(in: .whitespacesAndNewlines)
+        let displayName = customDisplayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let version = customVersion.trimmingCharacters(in: .whitespacesAndNewlines)
+        busy = true; progress = 0; phase = "准备修改"; detail = ""; errorText = nil; resultURL = nil
+        let outputDirectory = signing.signedOutputDirectory
+        Task.detached(priority: .userInitiated) {
+            do {
+                let output = try SigningEngine.modifyOnly(
+                    ipaURL: ipaURL, bundleIdentifier: bundleID, displayName: displayName,
+                    version: version, appIconURL: customAppIconURL, outputDirectory: outputDirectory
+                ) { update in
+                    Task { @MainActor in progress = update.progress; phase = update.phase; detail = update.detail }
+                }
+                await MainActor.run {
+                    busy = false; resultURL = output; progress = 1
+                    store.infoMessage = AppText.text("IPA 修改完成，未进行签名")
+                }
+            } catch {
+                await MainActor.run { busy = false; errorText = error.localizedDescription; store.errorMessage = error.localizedDescription }
             }
         }
     }
@@ -1015,3 +1092,135 @@ private func selectableRow(
         }
     }
 }
+
+/// 高级签名设置：把较少使用的修改能力收纳到分类页面，避免主签名页过长。
+private struct SigningAdvancedSettingsView: View {
+    @Environment(\\.dismiss) private var dismiss
+    @Binding var bundleID: String
+    @Binding var displayName: String
+    @Binding var version: String
+    @Binding var iconURL: URL?
+    @Binding var photoItem: PhotosPickerItem?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                NavigationLink { appInfoPage } label: { category("应用信息修改", "名称、Bundle ID、版本、图标和白图标", "app.badge") }
+                NavigationLink { permissionsPage } label: { category("签名权限配置", "描述文件权限、Entitlements、App Groups 等", "lock.shield") }
+                NavigationLink { pluginPage } label: { category("插件注入", "Dylib、Framework、SO、加载顺序和启用状态", "puzzlepiece.extension") }
+                NavigationLink { glassPage } label: { category("液态玻璃", "兼容性检查、配置备份和修改尝试", "sparkles") }
+                NavigationLink { signingPage } label: { category("签名处理", "自动匹配、嵌套签名、完整性检查和批量签名", "signature") }
+                NavigationLink { installPage } label: { category("安装配置", "安装名称、应用共存和签名后安装", "iphone") }
+                NavigationLink { outputPage } label: { category("输出与预设", "保存、分享、原包保留和常用配置", "folder.badge.gearshape") }
+                NavigationLink { checkPage } label: { category("签名前检查与日志", "证书、描述文件、权限、插件和错误记录", "checklist") }
+            }
+            .navigationTitle("高级设置")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
+        }
+    }
+
+    private func category(_ title: String, _ subtitle: String, _ symbol: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol).font(.title3).foregroundStyle(UX.tint).frame(width: 30)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.body.weight(.medium))
+                Text(subtitle).font(.caption).foregroundStyle(.secondary)
+            }
+        }.padding(.vertical, 4)
+    }
+
+    private var appInfoPage: some View {
+        Form {
+            Section("应用信息") {
+                TextField("应用名称（留空保持原样）", text: $displayName)
+                TextField("Bundle ID（留空保持原样）", text: $bundleID).textInputAutocapitalization(.never).autocorrectionDisabled()
+                TextField("版本号（留空保持原样）", text: $version).textInputAutocapitalization(.never)
+            }
+            Section("应用图标") {
+                PhotosPicker(selection: $photoItem, matching: .images, photoLibrary: .shared()) {
+                    Label(iconURL == nil ? "选择替换图标" : "更换已选图标", systemImage: "photo")
+                }
+                if iconURL != nil { Label("已选择图标", systemImage: "checkmark.circle.fill").foregroundStyle(.green) }
+                Text("白图标修复会先检查 IPA 的图标资源。当前可通过选择一张有效 PNG 图标替换原图；自动修复不同应用的图标目录仍需逐类适配。")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        }.navigationTitle("应用信息修改")
+    }
+
+    private var permissionsPage: some View {
+        Form {
+            Section("权限配置") {
+                Label("读取描述文件权限", systemImage: "doc.text.magnifyingglass")
+                Label("Entitlements 编辑", systemImage: "slider.horizontal.3")
+                Label("App Groups / 推送 / iCloud / Keychain Groups", systemImage: "lock.shield")
+            }
+            Section { Text("权限修改必须受证书和描述文件实际授权约束，不能通过编辑 Entitlements 绕过 Apple 签名校验。权限编辑器将在解析描述文件和签名校验流程接通后启用。") }
+                .font(.footnote).foregroundStyle(.secondary)
+        }.navigationTitle("签名权限配置")
+    }
+
+    private var pluginPage: some View {
+        Form {
+            Section("支持范围") {
+                Label("Dylib 注入（现有签名流程）", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                Label("Framework / SO 注入", systemImage: "puzzlepiece.extension")
+                Label("加载顺序、启用状态、注入后重签名", systemImage: "list.number")
+                Label("Deb 注入", systemImage: "clock")
+            }
+            Section { Text("现有签名页已支持 dylib 注入；Framework / SO 和 deb 的完整注入链路需要继续扩展引擎，当前不会显示为已完成。") }
+                .font(.footnote).foregroundStyle(.secondary)
+        }.navigationTitle("插件注入")
+    }
+
+    private var glassPage: some View {
+        Form {
+            Section("液态玻璃修改") {
+                Label("检查系统版本与应用结构兼容性", systemImage: "checkmark.shield")
+                Label("修改前备份原始配置", systemImage: "externaldrive")
+                Label("尝试修改相关界面配置", systemImage: "sparkles")
+            }
+            Section { Text("液态玻璃效果受系统版本、应用自身界面实现和资源限制。这里不会伪造一个开关声称所有旧应用都能强制获得系统级液态玻璃效果；真正修改器需按目标应用结构验证后启用。") }
+                .font(.footnote).foregroundStyle(.secondary)
+        }.navigationTitle("液态玻璃")
+    }
+
+    private var signingPage: some View {
+        Form { Section("签名流程") {
+            Label("证书与描述文件匹配", systemImage: "person.badge.key")
+            Label("嵌套 Framework / 动态库签名", systemImage: "shippingbox")
+            Label("签名前完整性检查与签名后验证", systemImage: "checkmark.seal")
+            Label("批量签名与失败重签", systemImage: "arrow.clockwise")
+        } }.navigationTitle("签名处理")
+    }
+
+    private var installPage: some View {
+        Form { Section("安装配置") {
+            Label("修改安装显示名称", systemImage: "textformat")
+            Label("Bundle ID 变更与应用共存", systemImage: "square.on.square")
+            Label("签名后自动安装", systemImage: "arrow.down.app")
+        }
+        Section { Text("应用共存仍受描述文件 App ID 授权限制；修改 Bundle ID 不代表一定能安装或与原应用共存。") }.font(.footnote).foregroundStyle(.secondary)
+        }.navigationTitle("安装配置")
+    }
+
+    private var outputPage: some View {
+        Form { Section("输出选项") {
+            Label("保存到已签名列表", systemImage: "checkmark.seal")
+            Label("保留原始 IPA", systemImage: "archivebox")
+            Label("分享与导出", systemImage: "square.and.arrow.up")
+            Label("常用签名配置预设", systemImage: "bookmark")
+        } }.navigationTitle("输出与预设")
+    }
+
+    private var checkPage: some View {
+        Form { Section("签名前检查") {
+            Label("证书与描述文件有效性", systemImage: "person.badge.key")
+            Label("Bundle ID 与权限匹配", systemImage: "app.badge.checkmark")
+            Label("插件兼容性与签名状态", systemImage: "puzzlepiece.extension")
+        }
+        Section { Text("签名执行阶段会继续补充逐项检查结果、进度和失败原因日志；本页当前先展示检查范围。") }.font(.footnote).foregroundStyle(.secondary)
+        }.navigationTitle("检查与日志")
+    }
+}
+

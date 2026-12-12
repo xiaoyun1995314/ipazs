@@ -155,6 +155,58 @@ enum SigningEngine {
         return outputURL
     }
 
+    /// 仅修改 IPA：不读取证书/描述文件、不调用签名器、不执行安装。
+    /// 修改 Info.plist 和可选图标后重新打包，原始 IPA 保持不变。
+    static func modifyOnly(ipaURL: URL,
+                           bundleIdentifier: String,
+                           displayName: String,
+                           version: String,
+                           appIconURL: URL?,
+                           outputDirectory: URL,
+                           onUpdate: @escaping @Sendable (SigningProgress) -> Void = { _ in }) throws -> URL {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: ipaURL.path) else { throw SigningEngineError.missingInput(ipaURL.lastPathComponent) }
+        try fm.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
+        let tempRoot = fm.temporaryDirectory.appendingPathComponent("IPAModify-\\(UUID().uuidString)", isDirectory: true)
+        let workRoot = tempRoot.appendingPathComponent("work", isDirectory: true)
+        let outputTemp = tempRoot.appendingPathComponent("modified.ipa")
+        try fm.createDirectory(at: workRoot, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: tempRoot) }
+        onUpdate(SigningProgress(phase: "解包", progress: 0.12, detail: ipaURL.lastPathComponent))
+        do { try fm.unzipItem(at: ipaURL, to: workRoot) }
+        catch { throw SigningEngineError.unpackFailed(error.localizedDescription) }
+        let payload = workRoot.appendingPathComponent("Payload", isDirectory: true)
+        let apps = (try? fm.contentsOfDirectory(at: payload, includingPropertiesForKeys: nil)) ?? []
+        guard let appURL = apps.first(where: { $0.pathExtension == "app" }) else { throw SigningEngineError.noPayload }
+        let infoURL = appURL.appendingPathComponent("Info.plist")
+        guard let data = try? Data(contentsOf: infoURL),
+              var info = (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String: Any] else {
+            throw SigningEngineError.unpackFailed("无法读取应用 Info.plist")
+        }
+        if !bundleIdentifier.isEmpty { info["CFBundleIdentifier"] = bundleIdentifier }
+        if !displayName.isEmpty { info["CFBundleDisplayName"] = displayName; info["CFBundleName"] = displayName }
+        if !version.isEmpty { info["CFBundleShortVersionString"] = version }
+        let format = (try? PropertyListSerialization.propertyList(from: data, format: nil).1) ?? .xml
+        let updated = try PropertyListSerialization.data(fromPropertyList: info, format: format, options: 0)
+        try updated.write(to: infoURL, options: .atomic)
+        if let iconURL = appIconURL {
+            onUpdate(SigningProgress(phase: "替换图标", progress: 0.48, detail: iconURL.lastPathComponent))
+            try replaceAppIcon(iconURL, in: appURL)
+        }
+        onUpdate(SigningProgress(phase: "重新打包", progress: 0.78, detail: "未签名 IPA"))
+        do { try pack(workRoot, to: outputTemp) }
+        catch { throw SigningEngineError.packFailed(error.localizedDescription) }
+        guard fm.fileExists(atPath: outputTemp.path) else { throw SigningEngineError.outputMissing }
+        let stem = PackageService.safeName(displayName.isEmpty ? ipaURL.deletingPathExtension().lastPathComponent : displayName)
+        var outputURL = outputDirectory.appendingPathComponent("\\(stem)-modified.ipa")
+        if fm.fileExists(atPath: outputURL.path) {
+            outputURL = outputDirectory.appendingPathComponent("\\(stem)-modified-\\(Int(Date().timeIntervalSince1970)).ipa")
+        }
+        try fm.moveItem(at: outputTemp, to: outputURL)
+        onUpdate(SigningProgress(phase: "修改完成（未签名）", progress: 1, detail: outputURL.lastPathComponent))
+        return outputURL
+    }
+
     // MARK: - 注入
 
     private static func applyInjections(_ injections: [SigningInjection],
