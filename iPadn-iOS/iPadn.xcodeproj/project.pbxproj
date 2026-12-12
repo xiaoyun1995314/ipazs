@@ -1806,6 +1806,23 @@
 			isa = PBXBuildFile;
 			fileRef = C4C7024636D986EEE9BC4648;
 		};
+		F6C8A7D1E3B2456790ABCDEF = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/tsolomko/SWCompression.git";
+			requirement = {
+				kind = exactVersion;
+				version = 4.8.6;
+			};
+		};
+		F6C8A7D1E3B2456790ABCDE0 = {
+			isa = XCSwiftPackageProductDependency;
+			package = F6C8A7D1E3B2456790ABCDEF;
+			productName = SWCompression;
+		};
+		F6C8A7D1E3B2456790ABCDE1 = {
+			isa = PBXBuildFile;
+			productRef = F6C8A7D1E3B2456790ABCDE0;
+		};
 		9BC77B6C9BFAFB5749CF4757 = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/weichsel/ZIPFoundation.git";
@@ -2249,6 +2266,7 @@
 				0E2952C57168E56459E1915B,
 				FBB0AAA487F509339967ECCE,
 				A720000300000000000000A3,
+				F6C8A7D1E3B2456790ABCDE1,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -2579,6 +2597,7 @@
 				0507EAB0D89D8F0B76FF0550,
 				A1966647F322B78313D4AA7A,
 				A720000200000000000000A2,
+				F6C8A7D1E3B2456790ABCDE0,
 			);
 			productName = iPadn;
 			productReference = DEF93E8F8AC229A0D98BBEFA;
@@ -2996,6 +3015,7 @@
 				9BC77B6C9BFAFB5749CF4757,
 				EE4AA7BC2A1B9AFE2FC641F1,
 				A720000100000000000000A1,
+				F6C8A7D1E3B2456790ABCDEF,
 			);
 		};
 	};
