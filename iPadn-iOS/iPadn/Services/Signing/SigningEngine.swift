@@ -167,7 +167,7 @@ enum SigningEngine {
         let fm = FileManager.default
         guard fm.fileExists(atPath: ipaURL.path) else { throw SigningEngineError.missingInput(ipaURL.lastPathComponent) }
         try fm.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
-        let tempRoot = fm.temporaryDirectory.appendingPathComponent("IPAModify-\\(UUID().uuidString)", isDirectory: true)
+        let tempRoot = fm.temporaryDirectory.appendingPathComponent("IPAModify-\(UUID().uuidString)", isDirectory: true)
         let workRoot = tempRoot.appendingPathComponent("work", isDirectory: true)
         let outputTemp = tempRoot.appendingPathComponent("modified.ipa")
         try fm.createDirectory(at: workRoot, withIntermediateDirectories: true)
@@ -198,9 +198,9 @@ enum SigningEngine {
         catch { throw SigningEngineError.packFailed(error.localizedDescription) }
         guard fm.fileExists(atPath: outputTemp.path) else { throw SigningEngineError.outputMissing }
         let stem = PackageService.safeName(displayName.isEmpty ? ipaURL.deletingPathExtension().lastPathComponent : displayName)
-        var outputURL = outputDirectory.appendingPathComponent("\\(stem)-modified.ipa")
+        var outputURL = outputDirectory.appendingPathComponent("\(stem)-modified.ipa")
         if fm.fileExists(atPath: outputURL.path) {
-            outputURL = outputDirectory.appendingPathComponent("\\(stem)-modified-\\(Int(Date().timeIntervalSince1970)).ipa")
+            outputURL = outputDirectory.appendingPathComponent("\(stem)-modified-\(Int(Date().timeIntervalSince1970)).ipa")
         }
         try fm.moveItem(at: outputTemp, to: outputURL)
         onUpdate(SigningProgress(phase: "修改完成（未签名）", progress: 1, detail: outputURL.lastPathComponent))

@@ -618,7 +618,7 @@ struct SigningSignView: View {
     private var processingModeSection: some View {
         Section {
             Picker("处理方式", selection: $processingMode) {
-                ForEach(ProcessingMode.allCases, id: \\.self) { mode in Text(mode.rawValue).tag(mode) }
+                ForEach(ProcessingMode.allCases, id: \.self) { mode in Text(mode.rawValue).tag(mode) }
             }
             .pickerStyle(.segmented)
             Text(processingMode == .sign
@@ -860,7 +860,7 @@ struct SigningSignView: View {
                 HStack(spacing: 8) {
                     Image(systemName: "checkmark.seal.fill")
                         .foregroundStyle(.green)
-                    Text("签名完成")
+                    Text(processingMode == .sign ? "签名完成" : "修改完成（未签名）")
                         .font(.headline)
                 }
                 if let resultURL {
@@ -1095,7 +1095,7 @@ private func selectableRow(
 
 /// 高级签名设置：把较少使用的修改能力收纳到分类页面，避免主签名页过长。
 private struct SigningAdvancedSettingsView: View {
-    @Environment(\\.dismiss) private var dismiss
+    @Environment(\.dismiss) private var dismiss
     @Binding var bundleID: String
     @Binding var displayName: String
     @Binding var version: String
