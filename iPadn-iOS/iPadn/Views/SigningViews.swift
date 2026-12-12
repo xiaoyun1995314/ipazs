@@ -1134,7 +1134,7 @@ struct SigningSignView: View {
         let bundleID = customBundleID.trimmingCharacters(in: .whitespacesAndNewlines)
         let displayName = customDisplayName.trimmingCharacters(in: .whitespacesAndNewlines)
         let version = customVersion.trimmingCharacters(in: .whitespacesAndNewlines)
-        busy = true; progress = 0; phase = "准备修改"; detail = ""; signingLog = ["开始仅修改模式：\\(job.app.name)"]; errorText = nil; resultURL = nil
+        busy = true; progress = 0; phase = "准备修改"; detail = ""; signingLog = ["开始仅修改模式：\(job.app.name)"]; errorText = nil; resultURL = nil
         let outputDirectory = signing.signedOutputDirectory
         Task.detached(priority: .userInitiated) {
             do {
@@ -1152,14 +1152,14 @@ struct SigningSignView: View {
                 }
                 await MainActor.run {
                     busy = false; resultURL = output; progress = 1
-                    signingLog.append("修改完成（未签名）：\\(output.lastPathComponent)")
+                    signingLog.append("修改完成（未签名）：\(output.lastPathComponent)")
                     store.infoMessage = AppText.text("IPA 修改完成，未进行签名")
                 }
             } catch {
                 await MainActor.run {
                     busy = false
                     errorText = error.localizedDescription
-                    signingLog.append("修改失败：\\(error.localizedDescription)")
+                    signingLog.append("修改失败：\(error.localizedDescription)")
                     store.errorMessage = error.localizedDescription
                 }
             }
