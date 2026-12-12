@@ -2,6 +2,13 @@ import SwiftUI
 import UniformTypeIdentifiers
 import ZIPFoundation
 
+private struct PluginExtractionSource: Identifiable, Hashable {
+    let url: URL
+    let name: String
+    let detail: String
+    var id: String { url.standardizedFileURL.path }
+}
+
 struct PackagesView: View {
     /// Dedicated ZIP and plugin library workspaces reuse the original package actions.
     var isZIPLibrary = false
@@ -115,6 +122,27 @@ struct PackagesView: View {
     /// 应用（IPA）与未明确归类的包，走原有原始 IPA 流程；zip 归压缩包库，排除在外。
     private var appJobs: [DownloadJob] {
         allOriginals.filter { !kind(of: $0).isPlugin && kind(of: $0) != .zip }
+    }
+
+    /// 插件提取只从 IPA 项目读取来源，不调用系统文件选择器。
+    private var pluginExtractionSources: [PluginExtractionSource] {
+        var sources = appJobs.compactMap { job -> PluginExtractionSource? in
+            guard let url = manager.fileURL(job), url.pathExtension.lowercased() == "ipa" else { return nil }
+            let version = job.conciseVersionLabel
+            return PluginExtractionSource(url: url,
+                                          name: PackageStage.displayName(job.app.name),
+                                          detail: [version, job.app.bundleID].filter { !$0.isEmpty }.joined(separator: " · "))
+        }
+        sources.append(contentsOf: standalone.compactMap { url -> PluginExtractionSource? in
+            guard url.pathExtension.lowercased() == "ipa" else { return nil }
+            let meta = ui.localMetadata[url]
+            let name = PackageStage.displayName(meta?.name ?? url.deletingPathExtension().lastPathComponent)
+            let detail = [meta?.version, meta?.bundleID].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+            return PluginExtractionSource(url: url, name: name, detail: detail)
+        })
+        var seen = Set<String>()
+        return sources.filter { seen.insert($0.id).inserted }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
     private var originals: [DownloadJob] {
@@ -273,7 +301,7 @@ struct PackagesView: View {
                 }.ignoresSafeArea()
             }
             .sheet(isPresented: $showingPluginInjection) {
-                PluginInjectionExtractionView(sourceIPAURL: pluginExtractionSourceURL)
+                PluginInjectionExtractionView(sources: pluginExtractionSources, sourceIPAURL: pluginExtractionSourceURL)
                     .environmentObject(manager)
                     .sheetNotice()
             }
@@ -466,12 +494,13 @@ struct PackagesView: View {
     @ViewBuilder private var pluginLibrarySections: some View {
         Section {
             Button {
+                pluginExtractionSourceURL = nil
                 showingPluginInjection = true
             } label: {
                 Label {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("插件注入").font(.body.weight(.medium))
-                        Text("扫描 IPA 内已有插件，勾选后提取并自动导入插件库")
+                        Text("插件提取").font(.body.weight(.medium))
+                        Text("从 IPA 项目选择 APP，扫描并提取已内嵌插件")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 } icon: {
@@ -1853,35 +1882,85 @@ struct UnlinkedPackageView: View {
 }
 
 
-/// 从 IPA 中扫描、选择并提取已内嵌的动态库；提取完成后直接导入当前插件库。
+/// 从 IPA 项目中的 APP 扫描、提取内嵌插件，并直接导入插件库。
 private struct PluginInjectionExtractionView: View {
-    init(sourceIPAURL: URL? = nil) {
+    init(sources: [PluginExtractionSource], sourceIPAURL: URL? = nil) {
+        self.sources = sources
         _sourceIPAURL = State(initialValue: sourceIPAURL)
     }
 
+    let sources: [PluginExtractionSource]
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var manager: DownloadManager
-    @State private var pickingIPA = false
     @State private var sourceIPAURL: URL?
     @State private var embeddedPlugins: [SigningEngine.EmbeddedPlugin] = []
     @State private var selectedPaths = Set<String>()
     @State private var scanning = false
     @State private var extracting = false
-    @State private var message = "请选择一个 IPA 开始扫描。"
+    @State private var message = "请从 IPA 项目选择一个 APP。"
     @State private var issue: String?
+
+    private var selectedSource: PluginExtractionSource? {
+        guard let sourceIPAURL else { return nil }
+        return sources.first { $0.url.standardizedFileURL == sourceIPAURL.standardizedFileURL }
+    }
 
     var body: some View {
         NavigationStack {
             List {
-                Section("选择 IPA") {
-                    if let sourceIPAURL {
-                        Label(sourceIPAURL.lastPathComponent, systemImage: "doc.zipper")
-                            .lineLimit(2)
-                    } else {
-                        Text("尚未选择 IPA").foregroundStyle(.secondary)
-                    }
-                    Button("选择 IPA", systemImage: "folder") { pickingIPA = true }
+                Section("IPA 项目中的 APP") {
+                    if let selectedSource {
+                        Label {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(selectedSource.name).foregroundStyle(.primary)
+                                if !selectedSource.detail.isEmpty {
+                                    Text(selectedSource.detail).font(.caption).foregroundStyle(.secondary)
+                                }
+                                Text(selectedSource.url.lastPathComponent)
+                                    .font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
+                            }
+                        } icon: {
+                            Image(systemName: "app").foregroundStyle(UX.tint)
+                        }
+                        Button("更换 APP", systemImage: "arrow.left.arrow.right") {
+                            sourceIPAURL = nil
+                            embeddedPlugins = []
+                            selectedPaths = []
+                            issue = nil
+                            message = "请选择 IPA 项目中的 APP。"
+                        }
                         .disabled(scanning || extracting)
+                    } else if sources.isEmpty {
+                        Text("IPA 项目中还没有可提取的 APP，请先导入 IPA 或从下载页获取应用。")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(sources) { source in
+                            Button {
+                                sourceIPAURL = source.url
+                                embeddedPlugins = []
+                                selectedPaths = []
+                                issue = nil
+                            } label: {
+                                HStack(spacing: 10) {
+                                    Image(systemName: "app")
+                                        .foregroundStyle(UX.tint)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(source.name).foregroundStyle(.primary)
+                                        if !source.detail.isEmpty {
+                                            Text(source.detail).font(.caption).foregroundStyle(.secondary)
+                                        }
+                                    }
+                                    Spacer()
+                                    Image(systemName: "chevron.right")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(.tertiary)
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(scanning || extracting)
+                        }
+                    }
                     Button("重新扫描", systemImage: "arrow.clockwise") {
                         Task { await scanPlugins() }
                     }
@@ -1889,7 +1968,7 @@ private struct PluginInjectionExtractionView: View {
                 }
                 Section("扫描结果") {
                     if scanning {
-                        ProgressView("正在扫描 IPA 内嵌插件…")
+                        ProgressView("正在扫描 APP 主目录和 Frameworks…")
                     } else if embeddedPlugins.isEmpty {
                         Text(message).foregroundStyle(.secondary)
                     } else {
@@ -1934,7 +2013,7 @@ private struct PluginInjectionExtractionView: View {
                     Section { ProgressView("正在提取并导入插件库…") }
                 }
                 Section {
-                    Text("只识别 IPA 内含 Mach-O 的 dylib 和 Framework。提取不会修改原 IPA；导入成功后可在插件库中查看，并在签名时选择注入。")
+                    Text("扫描范围：APP 主目录直属插件，以及 Frameworks 目录内的 dylib / Framework。提取不会修改原 IPA，完成后自动导入插件库。")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
@@ -1948,30 +2027,6 @@ private struct PluginInjectionExtractionView: View {
                     Button("完成") { dismiss() }
                 }
             }
-            .sheet(isPresented: $pickingIPA) {
-                PackageDocumentPicker(contentTypes: [.data]) { result in
-                    switch result {
-                    case .success(let urls):
-                        guard let url = urls.first else { break }
-                        guard url.pathExtension.lowercased() == "ipa" else {
-                            issue = "请选择 .ipa 文件。"
-                            break
-                        }
-                        if sourceIPAURL == url {
-                            Task { await scanPlugins() }
-                        } else {
-                            sourceIPAURL = url
-                        }
-                        embeddedPlugins = []
-                        selectedPaths = []
-                        issue = nil
-                    case .failure(let error):
-                        issue = error.localizedDescription
-                    }
-                    pickingIPA = false
-                }
-                .ignoresSafeArea()
-            }
         }
     }
 
@@ -1979,14 +2034,14 @@ private struct PluginInjectionExtractionView: View {
         guard let sourceIPAURL else { return }
         scanning = true
         issue = nil
-        message = "正在扫描 IPA 内嵌插件…"
+        message = "正在扫描 APP 内嵌插件…"
         do {
             let found = try await Task.detached(priority: .utility) {
                 try SigningEngine.inspectEmbeddedPlugins(in: sourceIPAURL)
             }.value
             embeddedPlugins = found
             selectedPaths = Set(found.map(\.relativePath))
-            message = found.isEmpty ? "未发现可识别的内嵌插件。" : "扫描完成，请选择要导入的插件。"
+            message = found.isEmpty ? "主目录和 Frameworks 中未发现可识别的内嵌插件。" : "扫描完成，请选择要导入的插件。"
         } catch {
             embeddedPlugins = []
             selectedPaths = []
@@ -2001,7 +2056,7 @@ private struct PluginInjectionExtractionView: View {
         extracting = true
         issue = nil
         let outputDirectory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("ipazs-plugin-extract-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("ipazs-plugin-extract-\\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: outputDirectory) }
         do {
             let paths = selectedPaths
@@ -2011,14 +2066,23 @@ private struct PluginInjectionExtractionView: View {
                                                          outputDirectory: outputDirectory)
             }.value
             var imported = 0
+            var failures: [String] = []
             for url in urls {
-                try await manager.importFile(url)
-                imported += 1
+                do {
+                    try await manager.importFile(url)
+                    imported += 1
+                } catch {
+                    failures.append("\(url.lastPathComponent)：\(error.localizedDescription)")
+                }
             }
-            message = "已提取并导入插件库：\(imported) 项。"
-            issue = nil
+            if failures.isEmpty {
+                message = "已提取并导入插件库：\(imported) 项。"
+            } else {
+                message = "成功导入 \(imported) 项，失败 \(failures.count) 项。"
+                issue = failures.joined(separator: "\n")
+            }
         } catch {
-            issue = "提取或导入失败：\(error.localizedDescription)"
+            issue = "提取失败：\(error.localizedDescription)"
         }
         extracting = false
     }
