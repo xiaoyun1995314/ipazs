@@ -291,11 +291,11 @@ enum SigningEngine {
         guard ipaURL.isFileURL, fm.fileExists(atPath: ipaURL.path) else {
             throw SigningEngineError.missingInput(ipaURL.lastPathComponent)
         }
-        let root = fm.temporaryDirectory.appendingPathComponent("IPAAppName-\\(UUID().uuidString)", isDirectory: true)
+        let root = fm.temporaryDirectory.appendingPathComponent("IPAAppName-\(UUID().uuidString)", isDirectory: true)
         try fm.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: root) }
         do { try fm.unzipItem(at: ipaURL, to: root) }
-        catch { throw SigningEngineError.unpackFailed("IPA 解压失败：\\(error.localizedDescription)") }
+        catch { throw SigningEngineError.unpackFailed("IPA 解压失败：\(error.localizedDescription)") }
         let payload = root.appendingPathComponent("Payload", isDirectory: true)
         let apps = try fm.contentsOfDirectory(at: payload, includingPropertiesForKeys: [.isDirectoryKey])
         guard let app = apps.first(where: { $0.pathExtension.lowercased() == "app" }) else {
