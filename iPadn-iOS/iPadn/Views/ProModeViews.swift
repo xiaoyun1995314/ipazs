@@ -237,7 +237,6 @@ struct PackageContentsView: View {
     @State private var failure: String?
     @State private var query = ""
     @State private var newFileName = ""
-    @State private var showingNewFile = false
     @State private var showingNewFolder = false
     @State private var newFolderName = ""
     @State private var showingImporter = false
@@ -263,7 +262,7 @@ struct PackageContentsView: View {
                                 Label(item.name, systemImage: "folder").lineLimit(1)
                             }
                         } else {
-                            NavigationLink { PackageFileView(file: activeFile, item: item) } label: {
+                            NavigationLink { PackageFileView(file: activeFile, item: item, onChanged: { reloadItems() }) } label: {
                                 HStack {
                                     Label(item.name, systemImage: Self.symbol(item.name)).lineLimit(1)
                                     Spacer(minLength: 8)
@@ -394,6 +393,7 @@ struct PackageContentsView: View {
 private struct PackageFileView: View {
     let file: URL
     let item: PackageItem
+    var onChanged: (() -> Void)? = nil
     @State private var extracted: URL?
     @State private var text: String?
     @State private var image: UIImage?
@@ -427,7 +427,7 @@ private struct PackageFileView: View {
                 }
                 Button("替换文件", systemImage: "arrow.triangle.2.circlepath") { replacing = true }.disabled(busy)
                 Button("删除文件", systemImage: "trash", role: .destructive) {
-                    do { try PackageContents.remove(item.path, from: file); failure = "文件已从工作副本删除。" }
+                    do { try PackageContents.remove(item.path, from: file); failure = "文件已从工作副本删除。"; onChanged?() }
                     catch { failure = error.localizedDescription }
                 }.disabled(busy)
                 Button("导出修改后的 IPA", systemImage: "square.and.arrow.up") { sharing = SharedFile(url: file) }
@@ -462,6 +462,7 @@ private struct PackageFileView: View {
                 defer { if accessed { source.stopAccessingSecurityScopedResource() } }
                 try PackageContents.write(Data(contentsOf: source), to: item.path, in: file)
                 failure = "文件已替换到工作副本。"
+                onChanged?()
                 extracted = nil
             } catch { failure = error.localizedDescription }
         }
@@ -495,6 +496,7 @@ private struct PackageFileView: View {
             editingText = false
             extracted = nil
             failure = "已保存到当前 IPA 工作副本。"
+            onChanged?()
         } catch { failure = error.localizedDescription }
     }
 
