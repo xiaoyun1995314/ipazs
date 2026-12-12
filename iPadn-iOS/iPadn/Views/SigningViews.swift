@@ -607,6 +607,9 @@ struct SigningSignView: View {
             .onChange(of: signingLog) { value in
                 UserDefaults.standard.set(Array(value.suffix(100)), forKey: "signing_recent_log")
             }
+            .onChange(of: processingMode) { newMode in
+                if newMode == .modify { batchSigningEnabled = false }
+            }
             .onChange(of: photoItem) { newItem in
                 Task { await loadPhotoIcon(newItem) }
             }
