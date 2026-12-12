@@ -618,6 +618,7 @@ struct SigningSignView: View {
                     certificateFileExists: signing.selectedCertificate.map { FileManager.default.fileExists(atPath: signing.certificateURL(for: $0).path) } ?? false,
                     profileFileExists: signing.selectedProfile.map { FileManager.default.fileExists(atPath: signing.profileURL(for: $0).path) } ?? false,
                     passwordAvailable: signing.selectedCertificate.flatMap { signing.password(for: $0) } != nil,
+                    entitlementsValid: entitlementsAreValid(for: signing.selectedProfile),
                     selectedPluginFilesValid: injectablePlugins.filter { selectedPluginIDs.contains($0.id) }.allSatisfy { manager.fileURL($0) != nil },
                     signingLog: $signingLog,
                     autoInstallAfterSign: $autoInstallAfterSign,
@@ -1113,6 +1114,16 @@ struct SigningSignView: View {
         }
     }
 
+    private func entitlementsAreValid(for profile: SigningProfile?) -> Bool {
+        guard let profile else { return false }
+        do {
+            _ = try validatedEntitlementsData(for: profile)
+            return true
+        } catch {
+            return false
+        }
+    }
+
     private func validatedEntitlementsData(for profile: SigningProfile) throws -> Data? {
         let trimmed = customEntitlementsXML.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
@@ -1276,6 +1287,7 @@ private struct SigningAdvancedSettingsView: View {
     let certificateFileExists: Bool
     let profileFileExists: Bool
     let passwordAvailable: Bool
+    let entitlementsValid: Bool
     let selectedPluginFilesValid: Bool
     @Binding var signingLog: [String]
     @Binding var autoInstallAfterSign: Bool
@@ -1607,6 +1619,8 @@ private struct SigningAdvancedSettingsView: View {
                              detail: targetBundleID.isEmpty ? "IPA 未提供 Bundle ID" : targetBundleID)
                 preflightRow("证书在描述文件允许列表中", passed: certificateAllowed,
                              detail: certificateAllowed ? "匹配或描述文件未限制证书列表" : "当前证书不在允许列表")
+                preflightRow("Entitlements 编辑内容", passed: entitlementsValid,
+                             detail: entitlementsValid ? "格式正确且未超出描述文件授权" : "格式错误或包含未授权权限")
                 preflightRow("插件文件", passed: selectedPluginFilesValid,
                              detail: selectedPluginFilesValid ? "所选插件文件均可读取" : "有插件文件丢失")
             } footer: {
