@@ -686,7 +686,7 @@ enum SigningEngine {
         guard !outputs.isEmpty else { return [] }
         let appName = PackageService.safeName(app.deletingPathExtension().lastPathComponent)
         let zipURL = outputDirectory.deletingLastPathComponent()
-            .appendingPathComponent("\\(appName)-plugins.zip")
+            .appendingPathComponent("\(appName)-plugins.zip")
         try pack(outputDirectory, to: zipURL)
         return [zipURL]
     }
