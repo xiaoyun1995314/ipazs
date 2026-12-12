@@ -321,7 +321,7 @@ struct PackageContentsView: View {
     @State private var showingImporter = false
     @State private var sharing: SharedFile?
     private var activeFile: URL { workingFile ?? file }
-    private var title: String { folder.isEmpty ? AppText.text("文件管理") : (folder as NSString).lastPathComponent }
+    private var title: String { folder.isEmpty ? AppText.text("修改APP包内文件") : (folder as NSString).lastPathComponent }
 
     var body: some View {
         let all = items ?? preloaded
