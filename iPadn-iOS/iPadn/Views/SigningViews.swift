@@ -904,9 +904,15 @@ struct SigningSignView: View {
     }
 
     private var canStart: Bool {
-        guard manager.fileURL(job) != nil else { return false }
+        guard let ipaURL = manager.fileURL(job),
+              FileManager.default.fileExists(atPath: ipaURL.path) else { return false }
         if processingMode == .modify { return true }
-        return signing.selectedCertificate != nil && signing.selectedProfile != nil
+        guard let certificate = signing.selectedCertificate,
+              let profile = signing.selectedProfile,
+              signing.password(for: certificate) != nil,
+              FileManager.default.fileExists(atPath: signing.certificateURL(for: certificate).path),
+              FileManager.default.fileExists(atPath: signing.profileURL(for: profile).path) else { return false }
+        return true
     }
 
     // MARK: 结果
@@ -1029,7 +1035,10 @@ struct SigningSignView: View {
         }
         let certificateURL = signing.certificateURL(for: certificate)
         let profileURL = signing.profileURL(for: profile)
-        let password = signing.password(for: certificate) ?? ""
+        guard let password = signing.password(for: certificate) else {
+            errorText = "无法从钥匙串读取证书密码，请重新导入证书。"
+            return
+        }
 
         // 收集勾选的 dylib 插件注入。
         var injections: [SigningInjection] = []
@@ -1547,10 +1556,11 @@ private struct SigningAdvancedSettingsView: View {
             (certificate!.teamID.isEmpty || profile!.teamID.isEmpty || certificate!.teamID == profile!.teamID)
         let bundleMatches = profile?.covers(bundleID: targetBundleID) ?? false
         let certificateAllowed: Bool = {
-            guard let certificate, let profile, let allowed = profile.certificates, !allowed.isEmpty,
-                  let fingerprint = certificate.fingerprint?.replacingOccurrences(of: ":", with: "").uppercased() else { return profile != nil }
+            guard let certificate, let profile else { return false }
+            guard let allowed = profile.certificates, !allowed.isEmpty else { return true }
+            guard let fingerprint = certificate.fingerprint?.replacingOccurrences(of: ":", with: "").uppercased() else { return false }
             let values = allowed.compactMap { $0.fingerprint?.replacingOccurrences(of: ":", with: "").uppercased() }
-            return values.isEmpty || values.contains(fingerprint)
+            return !values.isEmpty && values.contains(fingerprint)
         }()
         let ipaReady = sourceIPAURL.map { url in
             url.pathExtension.lowercased() == "ipa" &&
