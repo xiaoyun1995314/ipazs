@@ -45,6 +45,7 @@ struct PackagesView: View {
     @State private var confirmingBatchDelete = false
     @State private var showingSigningCertificates = false
     @State private var showingPluginInjection = false
+    @State private var pluginExtractionSourceURL: URL?
     @State private var signingJob: DownloadJob?
     @State private var signingSourceURL: URL?
     #if canImport(TestFlightKit)
@@ -272,7 +273,7 @@ struct PackagesView: View {
                 }.ignoresSafeArea()
             }
             .sheet(isPresented: $showingPluginInjection) {
-                PluginInjectionExtractionView()
+                PluginInjectionExtractionView(sourceIPAURL: pluginExtractionSourceURL)
                     .environmentObject(manager)
                     .sheetNotice()
             }
@@ -947,6 +948,11 @@ struct PackagesView: View {
                         installStandaloneIPA(url)
                     })
                 }
+                actions.append(RevealAction(title: "插件提取", systemImage: "puzzlepiece.extension", tint: .purple, role: nil) {
+                    pluginExtractionSourceURL = url
+                    showingPluginInjection = true
+                    UX.feedback()
+                })
                 if (ui.detections[url]?.state == .plain || ui.detections[url]?.state == .unknown) {
                     actions.append(RevealAction(title: "签名", systemImage: "ipazs.signature", tint: .purple, role: nil) {
                         signingSourceURL = url
@@ -973,6 +979,11 @@ struct PackagesView: View {
                         jobActions
                     )
                     .contextMenu {
+                        Button("插件提取", systemImage: "puzzlepiece.extension") {
+                            pluginExtractionSourceURL = url
+                            showingPluginInjection = true
+                            UX.feedback()
+                        }
                         if ui.detections[url]?.state != .encrypted {
                             if installingStandalone == url {
                                 ProgressView()
@@ -1844,6 +1855,10 @@ struct UnlinkedPackageView: View {
 
 /// 从 IPA 中扫描、选择并提取已内嵌的动态库；提取完成后直接导入当前插件库。
 private struct PluginInjectionExtractionView: View {
+    init(sourceIPAURL: URL? = nil) {
+        _sourceIPAURL = State(initialValue: sourceIPAURL)
+    }
+
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var manager: DownloadManager
     @State private var pickingIPA = false
@@ -1923,8 +1938,11 @@ private struct PluginInjectionExtractionView: View {
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
-            .navigationTitle("插件注入")
+            .navigationTitle("插件提取")
             .navigationBarTitleDisplayMode(.inline)
+            .task(id: sourceIPAURL) {
+                if sourceIPAURL != nil { await scanPlugins() }
+            }
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("完成") { dismiss() }
