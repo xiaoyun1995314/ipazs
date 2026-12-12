@@ -1531,8 +1531,8 @@ private struct SigningAdvancedSettingsView: View {
                     Text("尚无处理记录。开始签名或仅修改后，阶段进度和失败原因会显示在这里。")
                         .foregroundStyle(.secondary)
                 } else {
-                    ForEach(Array(signingLog.enumerated()), id: \.offset) { _, entry in
-                        Text(entry).font(.footnote).textSelection(.enabled)
+                    ForEach(signingLog.indices, id: \.self) { index in
+                        Text(signingLog[index]).font(.footnote).textSelection(.enabled)
                     }
                 }
             }
