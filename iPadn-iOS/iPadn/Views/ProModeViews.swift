@@ -238,6 +238,53 @@ enum PackageContents {
         }
     }
 
+    /// Copy a file or complete folder tree to another path in the same working IPA.
+    static func copy(_ path: String, to destination: String, in file: URL) throws {
+        guard PackageService.isSafeArchivePath(path), PackageService.isSafeArchivePath(destination),
+              path != destination, !destination.hasPrefix(path + "/") else {
+            throw ToolError.message(AppText.text("复制路径无效"))
+        }
+        let archive = try Archive(url: file, accessMode: .update)
+        let isFolder = archive[path + "/"] != nil || archive.contains(where: { $0.path.hasPrefix(path + "/") })
+        let sourcePrefix = isFolder ? path + "/" : path
+        let targets = archive.filter { $0.path == path || $0.path == sourcePrefix || (isFolder && $0.path.hasPrefix(sourcePrefix)) }
+        guard !targets.isEmpty else { throw ToolError.message(AppText.text("找不到要复制的项目")) }
+        let destinationPrefix = isFolder ? destination + "/" : destination
+        guard !archive.contains(where: { $0.path == destination || $0.path == destinationPrefix || $0.path.hasPrefix(destinationPrefix) }) else {
+            throw ToolError.message(AppText.text("目标位置已存在同名项目"))
+        }
+        for entry in targets {
+            let suffix = isFolder ? String(entry.path.dropFirst(sourcePrefix.count)) : ""
+            let targetPath = isFolder ? destinationPrefix + suffix : destination
+            if entry.type == .directory {
+                try archive.addEntry(with: targetPath.hasSuffix("/") ? targetPath : targetPath + "/", type: .directory, uncompressedSize: Int64(0)) { _, _ in Data() }
+            } else {
+                let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("PackageCopy-" + UUID().uuidString, isDirectory: true)
+                let sourceURL = scratch.appendingPathComponent(targetPath)
+                try FileManager.default.createDirectory(at: sourceURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+                defer { try? FileManager.default.removeItem(at: scratch) }
+                let checksum = try archive.extract(entry, to: sourceURL)
+                guard checksum == entry.checksum else { throw ToolError.message(AppText.text("文件校验失败")) }
+                try archive.addEntry(with: targetPath, relativeTo: scratch, compressionMethod: .deflate)
+            }
+        }
+    }
+
+    /// Move is deliberately implemented as copy-then-remove so a failed copy
+    /// never destroys the original entry in the working archive.
+    static func move(_ path: String, to destination: String, in file: URL) throws {
+        guard PackageService.isSafeArchivePath(path), PackageService.isSafeArchivePath(destination) else {
+            throw ToolError.message(AppText.text("移动路径无效"))
+        }
+        try copy(path, to: destination, in: file)
+        do { try remove(path, from: file) }
+        catch {
+            // Best-effort rollback of the copied destination.
+            try? remove(destination, from: file)
+            throw error
+        }
+    }
+
     static func textForEditing(_ path: String, from file: URL) throws -> String {
         let archive = try Archive(url: file, accessMode: .read)
         guard PackageService.isSafeArchivePath(path), let entry = archive[path], entry.type == .file,
@@ -291,9 +338,18 @@ struct PackageContentsView: View {
                             NavigationLink {
                                 PackageContentsView(file: activeFile, folder: item.path, preloaded: all, isWorkingCopy: true)
                             } label: {
-                                Label(item.name, systemImage: "folder").lineLimit(1)
+                                HStack {
+                                    if selectionMode { Image(systemName: selectedPaths.contains(item.path) ? "checkmark.circle.fill" : "circle").foregroundStyle(selectedPaths.contains(item.path) ? .tint : .secondary) }
+                                    Label(item.name, systemImage: "folder").lineLimit(1)
+                                }
                             }
+                            .simultaneousGesture(TapGesture().onEnded {
+                                if selectionMode { toggleSelection(item) }
+                            })
                             .contextMenu {
+                                Button(selectedPaths.contains(item.path) ? "取消选择" : "选择", systemImage: "checkmark.circle") { toggleSelection(item) }
+                                Button("复制文件夹到当前目录", systemImage: "doc.on.doc") { copyItem(item) }
+                                Button("移动文件夹到…", systemImage: "folder") { prepareMove(item) }
                                 Button("重命名文件夹", systemImage: "pencil") {
                                     newFileName = item.name
                                     renameTarget = item
@@ -307,12 +363,19 @@ struct PackageContentsView: View {
                         } else {
                             NavigationLink { PackageFileView(file: activeFile, item: item, onChanged: { reloadItems() }) } label: {
                                 HStack {
+                                    if selectionMode { Image(systemName: selectedPaths.contains(item.path) ? "checkmark.circle.fill" : "circle").foregroundStyle(selectedPaths.contains(item.path) ? .tint : .secondary) }
                                     Label(item.name, systemImage: Self.symbol(item.name)).lineLimit(1)
                                     Spacer(minLength: 8)
                                     Text(Int64(clamping: item.size).byteLabel).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                                 }
                             }
+                            .simultaneousGesture(TapGesture().onEnded {
+                                if selectionMode { toggleSelection(item) }
+                            })
                             .contextMenu {
+                                Button(selectedPaths.contains(item.path) ? "取消选择" : "选择", systemImage: "checkmark.circle") { toggleSelection(item) }
+                                Button("复制文件到当前目录", systemImage: "doc.on.doc") { copyItem(item) }
+                                Button("移动文件到…", systemImage: "folder") { prepareMove(item) }
                                 Button("重命名", systemImage: "pencil") {
                                     newFileName = item.name
                                     renameTarget = item
@@ -344,6 +407,25 @@ struct PackageContentsView: View {
                     Button("导出修改后的 IPA", systemImage: "square.and.arrow.up") {
                         sharing = SharedFile(url: activeFile)
                     }.disabled(workingFile == nil)
+                    Divider()
+                    Button(selectionMode ? "退出多选" : "多选项目", systemImage: selectionMode ? "checkmark.circle" : "checklist") {
+                        selectionMode.toggle()
+                        if !selectionMode { selectedPaths.removeAll() }
+                    }
+                    if selectionMode {
+                        Button("全选当前目录", systemImage: "checkmark.circle.fill") {
+                            selectedPaths = Set(PackageContents.children(of: folder, in: all ?? []).map(\.path))
+                        }
+                        Button("批量复制到…", systemImage: "doc.on.doc") {
+                            batchOperation = .copy; batchDestination = folder; showingBatchDestination = true
+                        }.disabled(selectedPaths.isEmpty)
+                        Button("批量移动到…", systemImage: "folder") {
+                            batchOperation = .move; batchDestination = folder; showingBatchDestination = true
+                        }.disabled(selectedPaths.isEmpty)
+                        Button("批量删除", systemImage: "trash", role: .destructive) {
+                            deleteTarget = nil; showingBatchDelete = true
+                        }.disabled(selectedPaths.isEmpty)
+                    }
                 } label: { Image(systemName: "ellipsis.circle") }
             }
         }
@@ -364,6 +446,17 @@ struct PackageContentsView: View {
             Button("删除", role: .destructive) { performDelete() }
             Button("取消", role: .cancel) {}
         } message: { Text("原始 IPA 不会被修改。") }
+        .alert("批量操作目标文件夹", isPresented: $showingBatchDestination) {
+            TextField("目标路径（留空表示 IPA 根目录）", text: $batchDestination)
+            Button("执行") { performBatchTransfer() }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("输入 IPA 内目标文件夹路径，例如 Payload/App.app。不存在的文件夹不会自动创建。")
+        }
+        .alert("批量删除所选项目？", isPresented: $showingBatchDelete) {
+            Button("删除 \(selectedPaths.count) 项", role: .destructive) { performBatchDelete() }
+            Button("取消", role: .cancel) {}
+        } message: { Text("删除只作用于当前工作副本。") }
         .sheet(item: $sharing) { ShareSheet(items: [$0.url]) }
         .task {
             guard items == nil else { return }
@@ -380,6 +473,62 @@ struct PackageContentsView: View {
     @State private var deleteTarget: PackageItem?
     @State private var showingRename = false
     @State private var showingDelete = false
+    @State private var showingBatchDelete = false
+    @State private var selectedPaths = Set<String>()
+    @State private var selectionMode = false
+    @State private var showingBatchDestination = false
+    @State private var batchDestination = ""
+    @State private var batchOperation: BatchOperation = .copy
+    private enum BatchOperation { case copy, move }
+
+    private func toggleSelection(_ item: PackageItem) {
+        if selectedPaths.contains(item.path) { selectedPaths.remove(item.path) }
+        else { selectedPaths.insert(item.path) }
+    }
+
+    private func copyItem(_ item: PackageItem) {
+        let parent = (item.path as NSString).deletingLastPathComponent
+        let base = (item.path as NSString).lastPathComponent
+        let destination = (parent.isEmpty ? "" : parent + "/") + base + " copy"
+        do { try PackageContents.copy(item.path, to: destination, in: activeFile); reloadItems() }
+        catch { failure = error.localizedDescription }
+    }
+
+    private func prepareMove(_ item: PackageItem) {
+        selectedPaths = [item.path]
+        batchOperation = .move
+        batchDestination = ""
+        showingBatchDestination = true
+    }
+
+    private func performBatchDelete() {
+        do {
+            for path in selectedPaths.sorted(by: { $0.count > $1.count }) {
+                try PackageContents.remove(path, from: activeFile)
+            }
+            selectedPaths.removeAll()
+            selectionMode = false
+            reloadItems()
+        } catch { failure = error.localizedDescription }
+    }
+
+    private func performBatchTransfer() {
+        let destinationFolder = batchDestination.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard destinationFolder.isEmpty || PackageService.isSafeArchivePath(destinationFolder) else {
+            failure = AppText.text("目标文件夹路径无效"); return
+        }
+        do {
+            for path in selectedPaths.sorted() {
+                let name = (path as NSString).lastPathComponent
+                let destination = destinationFolder.isEmpty ? name : destinationFolder + "/" + name
+                if batchOperation == .copy { try PackageContents.copy(path, to: destination, in: activeFile) }
+                else { try PackageContents.move(path, to: destination, in: activeFile) }
+            }
+            selectedPaths.removeAll()
+            selectionMode = false
+            reloadItems()
+        } catch { failure = error.localizedDescription }
+    }
 
     private func importFiles(_ result: Result<[URL], Error>) {
         do {
