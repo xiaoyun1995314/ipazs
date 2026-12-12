@@ -1843,6 +1843,19 @@
 			isa = PBXBuildFile;
 			productRef = F6C8A7D1E3B2456790ABCDE0;
 		};
+		B1B1B1B1B1B1B1B1B1B1B1B1 = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/tsolomko/BitByteData.git";
+			requirement = {
+				kind = exactVersion;
+				version = 2.0.1;
+			};
+		};
+		B1B1B1B1B1B1B1B1B1B1B1B2 = {
+			isa = XCSwiftPackageProductDependency;
+			package = B1B1B1B1B1B1B1B1B1B1B1B1;
+			productName = BitByteData;
+		};
 		9BC77B6C9BFAFB5749CF4757 = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/weichsel/ZIPFoundation.git";
@@ -2622,6 +2635,7 @@
 				A1966647F322B78313D4AA7A,
 				A720000200000000000000A2,
 				F6C8A7D1E3B2456790ABCDE0,
+				B1B1B1B1B1B1B1B1B1B1B1B2,
 			);
 			productName = iPadn;
 			productReference = DEF93E8F8AC229A0D98BBEFA;
@@ -3040,6 +3054,7 @@
 				EE4AA7BC2A1B9AFE2FC641F1,
 				A720000100000000000000A1,
 				F6C8A7D1E3B2456790ABCDEF,
+				B1B1B1B1B1B1B1B1B1B1B1B1,
 			);
 		};
 	};
