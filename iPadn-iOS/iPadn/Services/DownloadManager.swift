@@ -1362,7 +1362,8 @@ final class DownloadManager: NSObject, ObservableObject {
         try saveNewJobs(next)
     }
 
-    func importFile(_ source: URL) async throws {
+    @discardableResult
+    func importFile(_ source: URL) async throws -> UUID {
         guard storageError == nil else { throw ToolError.message(storageError!) }
         let id = UUID()
         let inspected = try await Task.detached(priority: .userInitiated) {
@@ -1379,6 +1380,7 @@ final class DownloadManager: NSObject, ObservableObject {
         do { try saveNewJobs(next) }
         catch { try? FileManager.default.removeItem(at: LocalResources.stagingURL(id)); throw error }
         process(id)
+        return id
     }
 
     private func process(_ id: UUID) {
