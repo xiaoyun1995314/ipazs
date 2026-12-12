@@ -517,6 +517,9 @@ struct SigningSignView: View {
     @StateObject private var installation = InstallationService()
 
     let job: DownloadJob
+    let sourceIPAURL: URL?
+
+    private var signingInputURL: URL? { sourceIPAURL ?? manager.fileURL(job) }
 
     @State private var selectedPluginIDs = Set<UUID>()
     @State private var pluginLoadOrder: [UUID] = []
@@ -658,7 +661,7 @@ struct SigningSignView: View {
                     plugins: injectablePlugins,
                     selectedProfile: signing.selectedProfile,
                     selectedCertificate: signing.selectedCertificate,
-                    sourceIPAURL: manager.fileURL(job),
+                    sourceIPAURL: signingInputURL,
                     signingEnabled: processingMode == .sign,
                     targetBundleID: customBundleID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? job.app.bundleID : customBundleID.trimmingCharacters(in: .whitespacesAndNewlines),
                     certificateFileExists: signing.selectedCertificate.map { FileManager.default.fileExists(atPath: signing.certificateURL(for: $0).path) } ?? false,
@@ -967,7 +970,7 @@ struct SigningSignView: View {
     }
 
     private var canStart: Bool {
-        guard let ipaURL = manager.fileURL(job),
+        guard let ipaURL = signingInputURL,
               FileManager.default.fileExists(atPath: ipaURL.path) else { return false }
         if processingMode == .modify { return true }
         if batchSigningEnabled {
@@ -1281,7 +1284,7 @@ struct SigningSignView: View {
     }
 
     private func startModificationOnly() {
-        guard let ipaURL = manager.fileURL(job) else {
+        guard let ipaURL = signingInputURL else {
             errorText = "找不到原始 IPA 文件。"
             return
         }
@@ -1575,7 +1578,7 @@ private struct SigningAdvancedSettingsView: View {
                 }
             }
             Section {
-                Text("勾选的权限会写入签名，未勾选的权限会在签名时剔除。这里只能选择当前描述文件已授权的项目。")
+                Text("选择此应用需要保留的权限。已勾选的项目会写入签名，取消勾选的项目会从签名权限中移除。列表只显示当前描述文件允许的权限；一般保持默认即可。")
                     .font(.footnote).foregroundStyle(.secondary)
                 HStack {
                     Button("全选") { selectedPermissionKeys = Set(profilePermissionDictionary.keys) }

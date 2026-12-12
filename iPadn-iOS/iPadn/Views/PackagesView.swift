@@ -45,6 +45,7 @@ struct PackagesView: View {
     @State private var confirmingBatchDelete = false
     @State private var showingSigningCertificates = false
     @State private var signingJob: DownloadJob?
+    @State private var signingSourceURL: URL?
     #if canImport(TestFlightKit)
     @ObservedObject private var tfProducts = TFProductIndex.shared
     @ObservedObject private var tfModel = TFHomeModel.shared
@@ -276,7 +277,7 @@ struct PackagesView: View {
                     .environmentObject(store.downloads)
             }
             .sheet(item: $signingJob) { job in
-                SigningSignView(job: job)
+                SigningSignView(job: job, sourceIPAURL: signingSourceURL)
                     .sheetNotice()
                     .environmentObject(store)
                     .environmentObject(store.downloads)
@@ -956,9 +957,14 @@ struct PackagesView: View {
                         } else if ui.detections[url]?.state != .plain {
                             Button("解密 IPA", systemImage: "lock.open") { ui.requestStart(url: url, job: job) }
                         }
-                        Button("签名", systemImage: "signature") {
-                            signingJob = job
-                            UX.feedback()
+                        if let output = result,
+                           DecryptOutcomeStyle(output) == .success,
+                           let decryptedURL = ui.currentOutput(output) {
+                            Button("签名", systemImage: "signature") {
+                                signingSourceURL = decryptedURL
+                                signingJob = job
+                                UX.feedback()
+                            }
                         }
                         Button("保存原始 IPA", systemImage: "folder") { exportFile(url, suggestedName: rowName + ".ipa", kind: .save) }
                         Button("分享原始 IPA", systemImage: "square.and.arrow.up") { exportFile(url, suggestedName: rowName + ".ipa", kind: .share) }
