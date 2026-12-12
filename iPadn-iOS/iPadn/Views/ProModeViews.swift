@@ -176,11 +176,7 @@ enum PackageContents {
               !archive.contains(where: { $0.path == path || $0.path.hasPrefix(path + "/") }) else {
             throw ToolError.message(AppText.text("同名文件或文件夹已存在"))
         }
-        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("PackageFolder-" + UUID().uuidString, isDirectory: true)
-        let directory = scratch.appendingPathComponent(path, isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: scratch) }
-        try archive.addEntry(with: path + "/", relativeTo: scratch, compressionMethod: .none)
+        try archive.addEntry(with: path + "/", type: .directory, uncompressedSize: Int64(0)) { _, _ in Data() }
     }
 
     static func remove(_ path: String, from file: URL) throws {
