@@ -2020,10 +2020,10 @@ private struct PluginInjectionExtractionView: View {
                     Section { Text(issue).font(.footnote).foregroundStyle(.red) }
                 }
                 if extracting {
-                    Section { ProgressView("正在提取并导入插件库…") }
+                    Section { ProgressView("正在提取并生成 ZIP…") }
                 }
                 Section {
-                    Text("扫描 Dylib、iOS Mach-O SO、Framework、资源 Bundle 和 Deb 插件包。普通 Dylib 无法确认插件身份时会标记“待识别”且默认不勾选；Deb 仅提取插件文件，不执行安装脚本。原 IPA 不会修改，提取结果自动导入插件库。")
+                    Text("扫描 Dylib、iOS Mach-O SO、Framework、资源 Bundle 和 Deb 插件包。普通 Dylib 无法确认插件身份时会标记“待识别”且默认不勾选；Deb 仅提取插件文件，不执行安装脚本。原 IPA 不会修改；一个 APP 本次选中的插件统一打包成一个 ZIP，保存到 ZIP 库，不会自动解压或导入插件库。")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
@@ -2075,21 +2075,17 @@ private struct PluginInjectionExtractionView: View {
                                                          relativePaths: paths,
                                                          outputDirectory: outputDirectory)
             }.value
-            var imported = 0
-            var failures: [String] = []
-            for url in urls {
-                do {
-                    try await manager.importFile(url)
-                    imported += 1
-                } catch {
-                    failures.append("\(url.lastPathComponent)：\(error.localizedDescription)")
-                }
+            guard let archiveURL = urls.first else {
+                message = "没有生成插件 ZIP。"
+                extracting = false
+                return
             }
-            if failures.isEmpty {
-                message = "已提取并导入插件库：\(imported) 项。"
-            } else {
-                message = "成功导入 \(imported) 项，失败 \(failures.count) 项。"
-                issue = failures.joined(separator: "\n")
+            do {
+                // 提取结果统一作为一个 ZIP 保存到 ZIP 库，不自动解压或导入插件库。
+                try await manager.importFile(archiveURL)
+                message = "已将本次提取的 \(paths.count) 个插件打包为一个 ZIP，并保存到 ZIP 库。"
+            } catch {
+                issue = "ZIP 保存失败：\(error.localizedDescription)"
             }
         } catch {
             issue = "提取失败：\(error.localizedDescription)"
