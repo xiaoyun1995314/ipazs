@@ -924,7 +924,7 @@ struct PackagesView: View {
                     })
                 }
                 if (ui.detections[url]?.state == .plain || ui.detections[url]?.state == .unknown) {
-                    actions.append(RevealAction(title: "签名", systemImage: "signature", tint: .purple, role: nil) {
+                    actions.append(RevealAction(title: "签名", systemImage: "ipazs.signature", tint: .purple, role: nil) {
                         signingSourceURL = url
                         signingJob = job
                         UX.feedback()
@@ -932,7 +932,7 @@ struct PackagesView: View {
                 } else if let output = result,
                           DecryptOutcomeStyle(output) == .success,
                           let decryptedURL = ui.currentOutput(output) {
-                    actions.append(RevealAction(title: "签名", systemImage: "signature", tint: .purple, role: nil) {
+                    actions.append(RevealAction(title: "签名", systemImage: "ipazs.signature", tint: .purple, role: nil) {
                         signingSourceURL = decryptedURL
                         signingJob = job
                         UX.feedback()
@@ -965,7 +965,7 @@ struct PackagesView: View {
                             Button("解密 IPA", systemImage: "lock.open") { ui.requestStart(url: url, job: job) }
                         }
                         if (ui.detections[url]?.state == .plain || ui.detections[url]?.state == .unknown) {
-                            Button("签名", systemImage: "signature") {
+                            Button("签名", systemImage: "ipazs.signature") {
                                 signingSourceURL = url
                                 signingJob = job
                                 UX.feedback()
@@ -973,7 +973,7 @@ struct PackagesView: View {
                         } else if let output = result,
                                   DecryptOutcomeStyle(output) == .success,
                                   let decryptedURL = ui.currentOutput(output) {
-                            Button("签名", systemImage: "signature") {
+                            Button("签名", systemImage: "ipazs.signature") {
                                 signingSourceURL = decryptedURL
                                 signingJob = job
                                 UX.feedback()

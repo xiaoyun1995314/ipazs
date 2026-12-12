@@ -265,6 +265,50 @@ final class RevealIconView: UIView {
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
+    
+    /// Original handwritten-signature mark with a pen nib; kept local so it
+    /// does not depend on an SF Symbol that differs across iOS releases.
+    private static func makeSignatureImage() -> UIImage {
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 100, height: 100))
+        return renderer.image { _ in
+            UIColor.white.setStroke()
+            let signature = UIBezierPath()
+            signature.lineWidth = 5.2
+            signature.lineCapStyle = .round
+            signature.lineJoinStyle = .round
+            signature.move(to: CGPoint(x: 7, y: 65))
+            signature.addCurve(to: CGPoint(x: 28, y: 43), controlPoint1: CGPoint(x: 17, y: 49), controlPoint2: CGPoint(x: 20, y: 36))
+            signature.addCurve(to: CGPoint(x: 25, y: 76), controlPoint1: CGPoint(x: 35, y: 54), controlPoint2: CGPoint(x: 32, y: 72))
+            signature.addCurve(to: CGPoint(x: 48, y: 55), controlPoint1: CGPoint(x: 19, y: 82), controlPoint2: CGPoint(x: 42, y: 43))
+            signature.addCurve(to: CGPoint(x: 55, y: 68), controlPoint1: CGPoint(x: 51, y: 70), controlPoint2: CGPoint(x: 53, y: 70))
+            signature.addCurve(to: CGPoint(x: 72, y: 51), controlPoint1: CGPoint(x: 61, y: 65), controlPoint2: CGPoint(x: 67, y: 47))
+            signature.addCurve(to: CGPoint(x: 87, y: 61), controlPoint1: CGPoint(x: 78, y: 54), controlPoint2: CGPoint(x: 82, y: 63))
+            signature.stroke()
+
+            let flourish = UIBezierPath()
+            flourish.lineWidth = 4.2
+            flourish.lineCapStyle = .round
+            flourish.move(to: CGPoint(x: 12, y: 84))
+            flourish.addCurve(to: CGPoint(x: 91, y: 79), controlPoint1: CGPoint(x: 38, y: 92), controlPoint2: CGPoint(x: 70, y: 74))
+            flourish.stroke()
+
+            let pen = UIBezierPath()
+            pen.lineWidth = 5.4
+            pen.lineCapStyle = .round
+            pen.move(to: CGPoint(x: 66, y: 31))
+            pen.addLine(to: CGPoint(x: 87, y: 10))
+            pen.move(to: CGPoint(x: 72, y: 37))
+            pen.addLine(to: CGPoint(x: 93, y: 16))
+            pen.stroke()
+            let nib = UIBezierPath()
+            nib.move(to: CGPoint(x: 64, y: 33))
+            nib.addLine(to: CGPoint(x: 70, y: 39))
+            nib.addLine(to: CGPoint(x: 66, y: 46))
+            nib.close()
+            nib.fill()
+        }
+    }
+
     func configure(symbol: String, visibility: Double, reduced: Bool) {
         self.visibility = visibility
         self.reduced = reduced
@@ -277,7 +321,7 @@ final class RevealIconView: UIView {
             prepared = nil
             playback = RevealIconPlayback()
             kind = next
-            fallback.image = UIImage(systemName: symbol)
+            fallback.image = symbol == "ipazs.signature" ? Self.makeSignatureImage() : UIImage(systemName: symbol)
             fallback.isHidden = false
             if let next {
                 loading = Task { [weak self] in
