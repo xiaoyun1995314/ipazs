@@ -423,8 +423,8 @@ enum SigningEngine {
                     let scaleText = image["scale"] as? String ?? "1x"
                     let scale = Double(scaleText.replacingOccurrences(of: "x", with: "")) ?? 1
                     if parts.count == 2,
-                       let pointWidth = Double(parts[0]),
-                       let pointHeight = Double(parts[1]),
+                       let pointWidth = Double(String(parts[0])),
+                       let pointHeight = Double(String(parts[1])),
                        pointWidth > 0, pointHeight > 0, scale > 0 {
                         rendered = scaledPNG(cgImage,
                                              width: Int((pointWidth * scale).rounded()),
