@@ -1489,6 +1489,78 @@ private struct SigningAdvancedSettingsView: View {
         }.navigationTitle("应用信息修改")
     }
 
+    @State private var permissionSearchText = ""
+    @State private var selectedPermissionKeys: Set<String> = []
+    @State private var permissionSelectionLoaded = false
+
+    private var profilePermissionDictionary: [String: Any] {
+        guard let data = selectedProfile?.entitlementsData,
+              let value = try? PropertyListSerialization.propertyList(from: data, format: nil),
+              let dictionary = value as? [String: Any] else { return [:] }
+        return dictionary
+    }
+
+    private var visiblePermissionKeys: [String] {
+        profilePermissionDictionary.keys.sorted().filter { key in
+            permissionSearchText.isEmpty ||
+            permissionDisplayName(for: key).localizedCaseInsensitiveContains(permissionSearchText) ||
+            key.localizedCaseInsensitiveContains(permissionSearchText)
+        }
+    }
+
+    private func permissionDisplayName(for key: String) -> String {
+        let names: [String: String] = [
+            "com.apple.developer.coremedia.hls.low-latency": "低延迟 HLS",
+            "com.apple.developer.networking.multipath": "多路径访问",
+            "com.apple.developer.networking.wifi-info": "访问 Wi-Fi 信息",
+            "com.apple.developer.networking.vpn.api": "个人 VPN",
+            "com.apple.developer.associated-domains": "关联域",
+            "com.apple.developer.kernel.extended-virtual-addressing": "扩展虚拟寻址",
+            "com.apple.developer.networking.HotspotConfiguration": "热点配置",
+            "com.apple.developer.usernotifications.time-sensitive": "时间敏感通知",
+            "com.apple.developer.applesignin": "使用 Apple 登录",
+            "com.apple.developer.usernotifications.communication": "通讯通知",
+            "com.apple.developer.ubiquity-kvstore-identifier": "通用键值储存标识符",
+            "com.apple.developer.team-identifier": "团队标识符",
+            "application-identifier": "应用标识符",
+            "keychain-access-groups": "钥匙串访问组",
+            "get-task-allow": "允许调试",
+            "aps-environment": "推送通知环境",
+            "com.apple.security.application-groups": "App Groups（应用组）",
+            "com.apple.developer.icloud-container-identifiers": "iCloud 容器",
+            "com.apple.developer.icloud-services": "iCloud 服务",
+            "com.apple.developer.healthkit": "健康数据",
+            "com.apple.developer.in-app-payments": "Apple Pay"
+        ]
+        return names[key] ?? key
+    }
+
+    private func loadPermissionSelection(useDefaults: Bool) {
+        let allowed = profilePermissionDictionary
+        guard !allowed.isEmpty else {
+            selectedPermissionKeys = []
+            permissionSelectionLoaded = true
+            return
+        }
+        if useDefaults {
+            selectedPermissionKeys = Set(allowed.keys)
+        } else if let data = entitlementsXML.data(using: .utf8),
+                  let current = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] {
+            selectedPermissionKeys = Set(current.keys.filter { allowed[$0] != nil })
+        } else {
+            selectedPermissionKeys = Set(allowed.keys)
+        }
+        permissionSelectionLoaded = true
+    }
+
+    private func applyPermissionSelection() {
+        let filtered = profilePermissionDictionary.filter { selectedPermissionKeys.contains($0.key) }
+        guard !filtered.isEmpty,
+              let data = try? PropertyListSerialization.data(fromPropertyList: filtered, format: .xml, options: 0),
+              let xml = String(data: data, encoding: .utf8) else { return }
+        entitlementsXML = xml
+    }
+
     private var permissionsPage: some View {
         Form {
             Section("当前描述文件") {
@@ -1503,23 +1575,69 @@ private struct SigningAdvancedSettingsView: View {
                     Text("尚未选择描述文件。").foregroundStyle(.secondary)
                 }
             }
-            Section("Entitlements 编辑（XML plist）") {
-                TextEditor(text: $entitlementsXML)
-                    .font(.system(.footnote, design: .monospaced))
-                    .frame(minHeight: 220)
-                Button("重新载入描述文件默认权限") {
-                    if let data = selectedProfile?.entitlementsData,
-                       let xml = String(data: data, encoding: .utf8) {
-                        entitlementsXML = xml
+            Section {
+                Text("勾选的权限会写入签名，未勾选的权限会在签名时剔除。这里只能选择当前描述文件已授权的项目。")
+                    .font(.footnote).foregroundStyle(.secondary)
+                HStack {
+                    Button("全选") { selectedPermissionKeys = Set(profilePermissionDictionary.keys) }
+                    Spacer()
+                    Button("恢复默认") { loadPermissionSelection(useDefaults: true) }
+                }
+                .font(.subheadline)
+                if profilePermissionDictionary.isEmpty {
+                    ContentUnavailableView("没有可配置的权限", systemImage: "lock.shield",
+                                           description: Text("请先选择包含权限数据的描述文件。"))
+                } else {
+                    TextField("搜索权限名称或标识符", text: $permissionSearchText)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    ForEach(visiblePermissionKeys, id: \.self) { key in
+                        Button {
+                            if selectedPermissionKeys.contains(key) {
+                                selectedPermissionKeys.remove(key)
+                            } else {
+                                selectedPermissionKeys.insert(key)
+                            }
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: selectedPermissionKeys.contains(key) ? "checkmark.circle.fill" : "circle")
+                                    .font(.title3)
+                                    .foregroundStyle(selectedPermissionKeys.contains(key) ? UX.tint : .secondary)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(permissionDisplayName(for: key))
+                                        .font(.body.weight(.medium))
+                                        .foregroundStyle(.primary)
+                                    Text(key)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .textSelection(.enabled)
+                                }
+                                Spacer(minLength: 0)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
-                .disabled(selectedProfile?.entitlementsData == nil)
+            } header: {
+                Text("证书权限列表（已选 \(selectedPermissionKeys.count) 项）")
             }
             Section {
-                Text("已接通权限读取与编辑。为避免伪造 Apple 授权，编辑后的权限只能保留或删减描述文件原有项目，不能新增未授权权限、扩大数组授权范围或修改授权值。")
+                Text("权限选择会在确认后应用到本次签名。未获描述文件授权的权限不会出现在列表中，也不能通过这里新增。")
                     .font(.footnote).foregroundStyle(.secondary)
             }
-        }.navigationTitle("签名权限配置")
+        }
+        .navigationTitle("证书权限配置")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("确定") { applyPermissionSelection() }
+                    .disabled(profilePermissionDictionary.isEmpty || selectedPermissionKeys.isEmpty)
+            }
+        }
+        .onAppear {
+            if !permissionSelectionLoaded { loadPermissionSelection(useDefaults: false) }
+        }
     }
 
     private var pluginPage: some View {
