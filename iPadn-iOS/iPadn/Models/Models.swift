@@ -246,6 +246,8 @@ struct DownloadJob: Codable, Identifiable {
     var rawFormat: String?
     /// 下载完成后嗅探出的文件种类（应用 / dylib插件 / deb插件 / 压缩包）。
     var packageKind: String?
+    /// 插件库归属文件夹；nil 表示默认库，兼容旧任务数据。
+    var pluginFolder: String?
     // Mac App Store package that must be processed by StoreAgent on device;
     // its dpInfo lives in MacPackageSecrets until processing succeeds.
     var protectedMacPackage: Bool?
