@@ -519,6 +519,7 @@ struct SigningSignView: View {
     let job: DownloadJob
 
     @State private var selectedPluginIDs = Set<UUID>()
+    @AppStorage("signing_auto_install_after_sign") private var autoInstallAfterSign = false
     private enum ProcessingMode: String, CaseIterable { case sign = "修改并签名"; case modify = "仅修改不签名" }
     @State private var processingMode: ProcessingMode = .sign
     @State private var showingAdvancedSettings = false
@@ -590,6 +591,7 @@ struct SigningSignView: View {
                     selectedPluginIDs: $selectedPluginIDs,
                     plugins: injectablePlugins,
                     selectedProfile: signing.selectedProfile,
+                    autoInstallAfterSign: $autoInstallAfterSign,
                     onAutoMatch: {
                         let targetID = customBundleID.trimmingCharacters(in: .whitespacesAndNewlines)
                         _ = signing.selectBestProfile(
@@ -1028,6 +1030,7 @@ struct SigningSignView: View {
                     resultURL = output
                     progress = 1
                     store.infoMessage = AppText.text("签名完成")
+                    if autoInstallAfterSign { install(output) }
                 }
             } catch {
                 await MainActor.run {
@@ -1145,6 +1148,13 @@ private struct SigningAdvancedSettingsView: View {
     @Binding var selectedPluginIDs: Set<UUID>
     let plugins: [DownloadJob]
     let selectedProfile: SigningProfile?
+    @Binding var autoInstallAfterSign: Bool
+    @AppStorage("signing_preset_exists") private var savedPresetExists = false
+    @AppStorage("signing_preset_bundle_id") private var savedPresetBundleID = ""
+    @AppStorage("signing_preset_display_name") private var savedPresetDisplayName = ""
+    @AppStorage("signing_preset_version") private var savedPresetVersion = ""
+    @AppStorage("signing_preset_plugin_ids") private var savedPresetPluginIDs = ""
+    @AppStorage("signing_preset_auto_install") private var savedPresetAutoInstall = false
     let onAutoMatch: () -> Void
 
     var body: some View {
@@ -1301,22 +1311,61 @@ private struct SigningAdvancedSettingsView: View {
     }
 
     private var installPage: some View {
-        Form { Section("安装配置") {
-            Label("修改安装显示名称", systemImage: "textformat")
-            Label("Bundle ID 变更与应用共存", systemImage: "square.on.square")
-            Label("签名后自动安装", systemImage: "arrow.down.app")
-        }
-        Section { Text("应用共存仍受描述文件 App ID 授权限制；修改 Bundle ID 不代表一定能安装或与原应用共存。") }.font(.footnote).foregroundStyle(.secondary)
+        Form {
+            Section("安装配置") {
+                Label("修改安装显示名称", systemImage: "textformat")
+                Label("Bundle ID 变更与应用共存", systemImage: "square.on.square")
+                Toggle("签名完成后自动发起安装", isOn: $autoInstallAfterSign)
+            }
+            Section {
+                Text("自动安装只作用于「修改并签名」模式；「仅修改不签名」始终只导出文件，不会自动安装。应用共存仍受描述文件 App ID 授权限制。")
+            }.font(.footnote).foregroundStyle(.secondary)
         }.navigationTitle("安装配置")
     }
 
     private var outputPage: some View {
-        Form { Section("输出选项") {
-            Label("保存到已签名列表", systemImage: "checkmark.seal")
-            Label("保留原始 IPA", systemImage: "archivebox")
-            Label("分享与导出", systemImage: "square.and.arrow.up")
-            Label("常用签名配置预设", systemImage: "bookmark")
-        } }.navigationTitle("输出与预设")
+        Form {
+            Section("输出行为") {
+                Label("签名产物自动保存到「已签名」", systemImage: "checkmark.seal.fill")
+                    .foregroundStyle(.green)
+                Label("原始 IPA 保持不变", systemImage: "archivebox.fill")
+                    .foregroundStyle(.green)
+                Label("签名结果可分享或保存到文件", systemImage: "square.and.arrow.up")
+                    .foregroundStyle(.green)
+            }
+            Section("常用签名配置") {
+                Button("保存当前设置为预设") {
+                    savedPresetBundleID = bundleID
+                    savedPresetDisplayName = displayName
+                    savedPresetVersion = version
+                    savedPresetPluginIDs = selectedPluginIDs.map(\\.uuidString).sorted().joined(separator: ",")
+                    savedPresetAutoInstall = autoInstallAfterSign
+                    savedPresetExists = true
+                }
+                .disabled(bundleID.isEmpty && displayName.isEmpty && version.isEmpty && selectedPluginIDs.isEmpty && !autoInstallAfterSign)
+                Button("载入已保存的预设") {
+                    bundleID = savedPresetBundleID
+                    displayName = savedPresetDisplayName
+                    version = savedPresetVersion
+                    selectedPluginIDs = Set(savedPresetPluginIDs.split(separator: ",").compactMap { UUID(uuidString: String($0)) })
+                    autoInstallAfterSign = savedPresetAutoInstall
+                }
+                .disabled(!savedPresetExists)
+                Button("恢复默认设置", role: .destructive) {
+                    bundleID = ""
+                    displayName = ""
+                    version = ""
+                    iconURL = nil
+                    photoItem = nil
+                    selectedPluginIDs = []
+                    autoInstallAfterSign = false
+                }
+            }
+            Section {
+                Text("预设保存在本机设置中，不包含证书文件或证书密码。")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        }.navigationTitle("输出与预设")
     }
 
     private var checkPage: some View {
