@@ -410,7 +410,7 @@ struct PackagesView: View {
 
     private var completionKey: [String] { manager.jobs.map { "\($0.id):\($0.status.rawValue)" } }
     private var pluginAssignmentPromptKey: [String] {
-        manager.jobs.filter { $0.status == .completed && $0.origin == "download" && PackageKind(rawValue: $0.packageKind ?? "")?.isPlugin == true && $0.pluginFolderConfirmed != true }.map { $0.id.uuidString }
+        manager.jobs.filter { $0.status == .completed && ["download", "source"].contains($0.origin) && PackageKind(rawValue: $0.packageKind ?? "")?.isPlugin == true && $0.pluginFolderConfirmed == false }.map { $0.id.uuidString }
     }
     private var outputRevision: [String] {
         records.records.map { "\($0.id):\($0.state.rawValue):\($0.outputName ?? ""):\($0.outputIdentity ?? "")" }
