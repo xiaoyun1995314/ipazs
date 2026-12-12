@@ -2065,13 +2065,14 @@ private struct SigningAdvancedSettingsView: View {
 
 
 
-/// IPA 内部文件管理：所有改动生成新的 IPA，并回传给签名页作为后续签名输入。
+/// IPA 内部文件管理：按目录浏览主 App 内容，所有改动生成新的 IPA。
 private struct SigningFileManagerView: View {
     let sourceIPAURL: URL
     let onChanged: (URL) -> Void
     @State private var workingIPAURL: URL
     @State private var files: [SigningEngine.AppArchiveFile] = []
     @State private var appDisplayName = ""
+    @State private var currentDirectory = ""
     @State private var loading = false
     @State private var issue: String?
     @State private var editorPath: String?
@@ -2085,57 +2086,112 @@ private struct SigningFileManagerView: View {
         _workingIPAURL = State(initialValue: sourceIPAURL)
     }
 
+    private var visibleFiles: [SigningEngine.AppArchiveFile] {
+        files.filter { file in
+            let remainder = currentDirectory.isEmpty
+                ? file.relativePath
+                : String(file.relativePath.dropFirst(currentDirectory.count + 1))
+            return !remainder.isEmpty && !remainder.contains("/")
+        }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    private var visibleFolders: [String] {
+        let prefix = currentDirectory.isEmpty ? "" : currentDirectory + "/"
+        return Array(Set(files.compactMap { file -> String? in
+            guard file.relativePath.hasPrefix(prefix) else { return nil }
+            let remainder = String(file.relativePath.dropFirst(prefix.count))
+            guard let component = remainder.split(separator: "/", omittingEmptySubsequences: false).first,
+                  remainder.contains("/") else { return nil }
+            return String(component)
+        })).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+
+    private var directoryTitle: String {
+        currentDirectory.isEmpty ? "APP 根目录" : URL(fileURLWithPath: currentDirectory).lastPathComponent
+    }
+
     var body: some View {
         List {
             Section {
                 LabeledContent("当前 APP", value: appDisplayName.isEmpty ? workingIPAURL.deletingPathExtension().lastPathComponent : appDisplayName)
-                Text("所有修改都会另存为新的 IPA，不覆盖原始包。文本文件可直接编辑；其他文件可导入同名文件替换，或删除。")
+                Text("按文件夹逐层浏览和修改 APP 包内文件。修改会另存为新的 IPA，不覆盖原始包。文本文件可直接编辑；其他文件可导入替换或删除。")
                     .font(.footnote).foregroundStyle(.secondary)
-                Button("添加 / 替换文件", systemImage: "plus") { importing = true }
+                Button("添加 / 替换到当前目录", systemImage: "plus") { importing = true }
                     .disabled(loading || saving)
+            }
+            Section {
+                if !currentDirectory.isEmpty {
+                    Button {
+                        currentDirectory = (currentDirectory as NSString).deletingLastPathComponent
+                    } label: {
+                        Label("返回上一级", systemImage: "arrowturn-up-left")
+                    }
+                }
+                HStack(spacing: 6) {
+                    Image(systemName: "folder").foregroundStyle(UX.tint)
+                    Text(directoryTitle).font(.headline)
+                    Spacer()
+                    Text("\(visibleFolders.count) 个文件夹 · \(visibleFiles.count) 个文件")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             }
             if let issue {
                 Section { Text(issue).font(.footnote).foregroundStyle(.red) }
             }
-            Section("App 内部文件（\(files.count)）") {
-                if loading {
-                    ProgressView("正在读取 IPA 文件目录…")
-                } else if files.isEmpty {
-                    Text("没有读取到文件。").foregroundStyle(.secondary)
-                } else {
-                    ForEach(files) { file in
-                        Button {
-                            openForEditing(file)
-                        } label: {
-                            HStack(spacing: 10) {
-                                Image(systemName: file.name.lowercased() == "info.plist" ? "doc.text" : "doc")
-                                    .foregroundStyle(UX.tint)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(file.name).foregroundStyle(.primary).lineLimit(1)
-                                    Text(file.relativePath).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+            if loading {
+                Section { ProgressView("正在读取 IPA 文件目录…") }
+            } else {
+                if !visibleFolders.isEmpty {
+                    Section("文件夹") {
+                        ForEach(visibleFolders, id: \.self) { folder in
+                            Button {
+                                currentDirectory = currentDirectory.isEmpty ? folder : currentDirectory + "/" + folder
+                            } label: {
+                                HStack(spacing: 10) {
+                                    Image(systemName: "folder.fill").foregroundStyle(UX.tint)
+                                    Text(folder).foregroundStyle(.primary)
+                                    Spacer()
+                                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
                                 }
-                                Spacer()
-                                Text(file.byteCount.byteLabel).font(.caption2).foregroundStyle(.secondary)
-                            }
+                            }.buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
-                        .swipeActions {
-                            Button("删除", systemImage: "trash", role: .destructive) {
-                                Task { await remove(file) }
+                    }
+                }
+                Section("文件（\(visibleFiles.count)）") {
+                    if visibleFiles.isEmpty {
+                        Text(visibleFolders.isEmpty ? "此目录为空。" : "此目录没有直接文件。")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(visibleFiles) { file in
+                            Button { openForEditing(file) } label: {
+                                HStack(spacing: 10) {
+                                    Image(systemName: file.name.lowercased() == "info.plist" ? "doc.text" : "doc")
+                                        .foregroundStyle(UX.tint)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(file.name).foregroundStyle(.primary).lineLimit(1)
+                                        Text(file.byteCount.byteLabel).font(.caption).foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            .swipeActions {
+                                Button("删除", systemImage: "trash", role: .destructive) {
+                                    Task { await remove(file) }
+                                }
                             }
                         }
                     }
                 }
             }
         }
-        .overlay {
-            if saving { ProgressView("正在重新打包 IPA…") }
-        }
+        .overlay { if saving { ProgressView("正在重新打包 IPA…") } }
         .task { await refresh() }
         .refreshable { await refresh() }
         .onChange(of: sourceIPAURL) { newURL in
-            // 父级切换或文件修改后，必须同步当前工作副本，避免继续读取旧 IPA。
             workingIPAURL = newURL
+            currentDirectory = ""
             Task { await refresh() }
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.data], allowsMultipleSelection: false) { result in
@@ -2143,8 +2199,7 @@ private struct SigningFileManagerView: View {
             case .success(let urls):
                 guard let url = urls.first else { return }
                 Task { await importReplacement(url) }
-            case .failure(let error):
-                issue = error.localizedDescription
+            case .failure(let error): issue = error.localizedDescription
             }
         }
         .sheet(isPresented: Binding(get: { editorPath != nil }, set: { if !$0 { editorPath = nil } })) {
@@ -2155,9 +2210,7 @@ private struct SigningFileManagerView: View {
                     .navigationTitle(editorPath.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "编辑文件")
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("取消") { editorPath = nil }
-                        }
+                        ToolbarItem(placement: .cancellationAction) { Button("取消") { editorPath = nil } }
                         ToolbarItem(placement: .confirmationAction) {
                             Button("保存") { Task { await saveTextFile() } }.disabled(saving)
                         }
@@ -2171,16 +2224,16 @@ private struct SigningFileManagerView: View {
         let inputURL = workingIPAURL
         do {
             let result = try await Task.detached(priority: .utility) {
-                let listedFiles = try SigningEngine.listAppFiles(in: inputURL)
-                let displayName = try SigningEngine.appDisplayName(in: inputURL)
-                return (listedFiles, displayName)
+                (try SigningEngine.listAppFiles(in: inputURL), try SigningEngine.appDisplayName(in: inputURL))
             }.value
             files = result.0
             appDisplayName = result.1
+            if !currentDirectory.isEmpty &&
+                !files.contains(where: { $0.relativePath.hasPrefix(currentDirectory + "/") }) {
+                currentDirectory = ""
+            }
             issue = nil
-        } catch {
-            issue = "读取失败：\(error.localizedDescription)"
-        }
+        } catch { issue = "读取失败：\(error.localizedDescription)" }
         loading = false
     }
 
@@ -2192,15 +2245,13 @@ private struct SigningFileManagerView: View {
                     try SigningEngine.readAppFile(in: inputURL, relativePath: file.relativePath)
                 }.value
                 guard let text = String(data: data, encoding: .utf8) else {
-                    issue = "该文件不是 UTF-8 文本，不能直接编辑。可使用「添加 / 替换文件」导入同名文件。"
+                    issue = "该文件不是 UTF-8 文本，不能直接编辑。可导入同名文件进行替换。"
                     return
                 }
                 editorPath = file.relativePath
                 editorText = text
                 issue = nil
-            } catch {
-                issue = error.localizedDescription
-            }
+            } catch { issue = error.localizedDescription }
         }
     }
 
@@ -2217,7 +2268,8 @@ private struct SigningFileManagerView: View {
     private func importReplacement(_ url: URL) async {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        await applyChange(path: url.lastPathComponent, data: nil, source: url, remove: false)
+        let path = currentDirectory.isEmpty ? url.lastPathComponent : currentDirectory + "/" + url.lastPathComponent
+        await applyChange(path: path, data: nil, source: url, remove: false)
     }
 
     private func applyChange(path: String, data: Data?, source: URL?, remove: Bool) async {
@@ -2225,23 +2277,16 @@ private struct SigningFileManagerView: View {
         issue = nil
         let inputURL = workingIPAURL
         do {
-            let outputDirectory = FileManager.default.temporaryDirectory
-                .appendingPathComponent("ipazs-file-edits", isDirectory: true)
+            let outputDirectory = FileManager.default.temporaryDirectory.appendingPathComponent("ipazs-file-edits", isDirectory: true)
             let output = try await Task.detached(priority: .userInitiated) {
-                try SigningEngine.updateAppFile(in: inputURL,
-                                                relativePath: path,
-                                                replacementData: data,
-                                                replacementSourceURL: source,
-                                                remove: remove,
-                                                outputDirectory: outputDirectory)
+                try SigningEngine.updateAppFile(in: inputURL, relativePath: path,
+                                                replacementData: data, replacementSourceURL: source,
+                                                remove: remove, outputDirectory: outputDirectory)
             }.value
             workingIPAURL = output
             onChanged(output)
             await refresh()
-        } catch {
-            issue = "修改失败：\(error.localizedDescription)"
-        }
+        } catch { issue = "修改失败：\(error.localizedDescription)" }
         saving = false
     }
 }
-
