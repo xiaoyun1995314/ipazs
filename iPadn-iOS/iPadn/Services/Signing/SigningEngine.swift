@@ -481,57 +481,90 @@ enum SigningEngine {
         var id: String { relativePath }
     }
 
-    /// 扫描主 App 内嵌的 Framework 与 dylib；不把主程序或普通资源误报为插件。
+    /// 扫描主 App 根目录直属插件，以及 Frameworks 目录内的 dylib / Framework。
     static func inspectEmbeddedPlugins(in ipaURL: URL) throws -> [EmbeddedPlugin] {
         let fm = FileManager.default
         guard fm.fileExists(atPath: ipaURL.path) else {
             throw SigningEngineError.missingInput(ipaURL.lastPathComponent)
         }
-        let root = fm.temporaryDirectory.appendingPathComponent("IPAPluginScan-\(UUID().uuidString)", isDirectory: true)
+        let root = fm.temporaryDirectory.appendingPathComponent("IPAPluginScan-\\(UUID().uuidString)", isDirectory: true)
         try fm.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: root) }
         do { try fm.unzipItem(at: ipaURL, to: root) }
         catch { throw SigningEngineError.unpackFailed(error.localizedDescription) }
-        let payload = root.appendingPathComponent("Payload", isDirectory: true)
-        let apps = (try? fm.contentsOfDirectory(at: payload, includingPropertiesForKeys: [.isDirectoryKey])) ?? []
-        guard let app = apps.first(where: { $0.pathExtension.lowercased() == "app" }) else {
-            throw SigningEngineError.noPayload
-        }
-        let appPrefix = app.path + "/"
+
+        let app = try mainAppURL(in: root)
+        let appPrefix = app.standardizedFileURL.path + "/"
         let infoURL = app.appendingPathComponent("Info.plist")
         let info = (try? Data(contentsOf: infoURL))
             .flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any] }
         let mainExecutable = info?["CFBundleExecutable"] as? String ?? ""
-        var found: [EmbeddedPlugin] = []
-        guard let enumerator = fm.enumerator(at: app, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey], options: [.skipsHiddenFiles]) else {
-            return []
+        var candidates: [URL] = []
+
+        // 主目录只检查直属项，避免把 PlugIns 等其他子目录误认为本次扫描范围。
+        let rootItems = (try? fm.contentsOfDirectory(at: app,
+                                                      includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
+                                                      options: [.skipsHiddenFiles])) ?? []
+        candidates.append(contentsOf: rootItems.filter {
+            let ext = $0.pathExtension.lowercased()
+            return ext == "dylib" || ext == "framework"
+        })
+
+        // Frameworks 目录递归扫描，覆盖常见的嵌套 Framework 和散落 dylib。
+        let frameworksDirectory = app.appendingPathComponent("Frameworks", isDirectory: true)
+        if let values = try? frameworksDirectory.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
+           values.isDirectory == true, values.isSymbolicLink != true,
+           let enumerator = fm.enumerator(at: frameworksDirectory,
+                                          includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
+                                          options: [.skipsHiddenFiles]) {
+            for case let item as URL in enumerator {
+                let ext = item.pathExtension.lowercased()
+                if ext == "dylib" || ext == "framework" {
+                    candidates.append(item)
+                }
+            }
         }
-        for case let item as URL in enumerator {
+
+        var found: [EmbeddedPlugin] = []
+        var seen = Set<String>()
+        for item in candidates {
             let ext = item.pathExtension.lowercased()
-            guard ext == "dylib" || ext == "framework" else { continue }
             let standardized = item.standardizedFileURL.path
             guard standardized.hasPrefix(appPrefix),
                   !standardized.contains("/../"),
                   let values = try? item.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
                   values.isSymbolicLink != true else { continue }
+
             if ext == "dylib" {
                 guard values.isDirectory != true,
                       item.lastPathComponent != mainExecutable,
                       hasMachOMagic(at: item) else { continue }
-            } else {
+            } else if ext == "framework" {
                 guard values.isDirectory == true else { continue }
                 let frameworkInfoURL = item.appendingPathComponent("Info.plist")
                 let frameworkInfo = (try? Data(contentsOf: frameworkInfoURL))
                     .flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any] }
-                let executable = (frameworkInfo?["CFBundleExecutable"] as? String) ?? item.deletingPathExtension().lastPathComponent
-                guard !executable.contains("/"), !executable.contains(".."),
-                      hasMachOMagic(at: item.appendingPathComponent(executable)) else { continue }
+                let executable = (frameworkInfo?["CFBundleExecutable"] as? String)
+                    ?? item.deletingPathExtension().lastPathComponent
+                guard !executable.contains("/"), !executable.contains("..") else { continue }
+
+                var binaryCandidates = [item.appendingPathComponent(executable)]
+                let versions = item.appendingPathComponent("Versions", isDirectory: true)
+                if let versionItems = try? fm.contentsOfDirectory(at: versions, includingPropertiesForKeys: [.isDirectoryKey]) {
+                    binaryCandidates.append(contentsOf: versionItems.map { $0.appendingPathComponent(executable) })
+                }
+                guard binaryCandidates.contains(where: { hasMachOMagic(at: $0) }) else { continue }
+            } else {
+                continue
             }
+
             let relative = String(standardized.dropFirst(appPrefix.count))
-            guard isSafeArchivePath(relative) else { continue }
+            guard isSafeArchivePath(relative), seen.insert(relative).inserted else { continue }
             let inFrameworks = relative.hasPrefix("Frameworks/")
-            let kind = ext == "framework" ? "Framework" : (inFrameworks ? "Frameworks 内动态库" : "Dylib")
-            found.append(EmbeddedPlugin(relativePath: relative, displayName: item.lastPathComponent, kind: kind))
+            let kind = ext == "framework" ? "Framework" : (inFrameworks ? "Frameworks 内动态库" : "主目录 Dylib")
+            found.append(EmbeddedPlugin(relativePath: relative,
+                                        displayName: item.lastPathComponent,
+                                        kind: kind))
         }
         return found.sorted { $0.relativePath.localizedStandardCompare($1.relativePath) == .orderedAscending }
     }
