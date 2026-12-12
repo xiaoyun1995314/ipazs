@@ -958,7 +958,7 @@ struct SigningSignView: View {
             return
         }
         if !profile.covers(bundleID: targetBundleID) {
-            errorText = "描述文件不允许当前 Bundle ID：\\(targetBundleID)"
+            errorText = "描述文件不允许当前 Bundle ID：\(targetBundleID)"
             return
         }
         if !certificate.teamID.isEmpty, !profile.teamID.isEmpty, certificate.teamID != profile.teamID {
@@ -1209,7 +1209,7 @@ private struct SigningAdvancedSettingsView: View {
             }
             Section("描述文件已授权的 Entitlements") {
                 if let keys = selectedProfile?.entitlementKeys, !keys.isEmpty {
-                    ForEach(keys, id: \\.self) { key in
+                    ForEach(keys, id: \.self) { key in
                         VStack(alignment: .leading, spacing: 3) {
                             Text(key).font(.subheadline.weight(.medium))
                             if let detail = selectedProfile?.entitlementDescriptions?[key] {
