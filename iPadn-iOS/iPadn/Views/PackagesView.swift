@@ -1957,11 +1957,14 @@ private struct PluginInjectionExtractionView: View {
                             issue = "请选择 .ipa 文件。"
                             break
                         }
-                        sourceIPAURL = url
+                        if sourceIPAURL == url {
+                            Task { await scanPlugins() }
+                        } else {
+                            sourceIPAURL = url
+                        }
                         embeddedPlugins = []
                         selectedPaths = []
                         issue = nil
-                        Task { await scanPlugins() }
                     case .failure(let error):
                         issue = error.localizedDescription
                     }
