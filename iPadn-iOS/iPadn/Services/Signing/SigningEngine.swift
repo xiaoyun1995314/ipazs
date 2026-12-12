@@ -3,9 +3,9 @@
 // 实现闭环：解包 IPA → 定位 Payload/*.app → 复制并注入 dylib/framework →
 // Zsign.sign → 重打包为 signed.ipa。
 //
-// 刻意砍掉訫云大杂烩里的：多扩展 target 扫描与逐 target 签名、Watch App 删除、
-// 嵌套描述文件嵌入、自定义 entitlements 编辑、安装器 / OTA / 历史 / 灵动岛 /
-// 本地 HTTP 服务器（这些属阶段三或不做）。deb 插件的解包留到阶段三。
+// 当前已接入：主应用签名、dylib/Framework/SO 注入、受描述文件授权约束的
+// Entitlements 编辑、签名结果校验与 IPA 重打包。
+// 尚未接入：多扩展 target 逐项签名、Watch App 处理、deb 插件解包注入。
 
 import Foundation
 import ZIPFoundation
