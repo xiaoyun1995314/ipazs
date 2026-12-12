@@ -285,11 +285,16 @@ enum SigningEngine {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
         defer { try? handle.close() }
         guard let data = try? handle.read(upToCount: 4), data.count == 4 else { return false }
-        let magic = UInt32(data[0])
+        let littleEndian = UInt32(data[0])
             | (UInt32(data[1]) << 8)
             | (UInt32(data[2]) << 16)
             | (UInt32(data[3]) << 24)
-        return [UInt32(0xFEEDFACE), 0xFEEDFACF, 0xCAFEBABE, 0xCAFEBABF].contains(magic)
+        let bigEndian = (UInt32(data[0]) << 24)
+            | (UInt32(data[1]) << 16)
+            | (UInt32(data[2]) << 8)
+            | UInt32(data[3])
+        let knownMagics: Set<UInt32> = [0xFEEDFACE, 0xFEEDFACF, 0xCAFEBABE, 0xCAFEBABF]
+        return knownMagics.contains(littleEndian) || knownMagics.contains(bigEndian)
     }
 
     // MARK: - 主签名与结果验证
