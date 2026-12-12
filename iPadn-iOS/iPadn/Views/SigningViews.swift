@@ -1296,7 +1296,7 @@ private struct SigningAdvancedSettingsView: View {
                     Label(iconURL == nil ? "选择替换图标" : "更换已选图标", systemImage: "photo")
                 }
                 if iconURL != nil { Label("已选择图标", systemImage: "checkmark.circle.fill").foregroundStyle(.green) }
-                Text("白图标修复会先检查 IPA 的图标资源。当前可通过选择一张有效 PNG 图标替换原图；自动修复不同应用的图标目录仍需逐类适配。")
+                Text("可替换 IPA 内可识别的 PNG 图标资源。若图标只存在于 Assets.car，当前不会假装修复成功，会明确提示暂不支持；白图标自动修复仍需逐类适配。")
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }.navigationTitle("应用信息修改")

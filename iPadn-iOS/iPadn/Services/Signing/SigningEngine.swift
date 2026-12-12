@@ -372,15 +372,23 @@ enum SigningEngine {
         }
         guard let setDir = iconSet else {
             // 没有 xcassets 图集：退而覆盖 .app 根下 CFBundleIconFiles 声明的 png。
-            try replaceDeclaredIcons(cgImage, in: appURL)
+            let replaced = try replaceDeclaredIcons(cgImage, in: appURL)
+            guard replaced > 0 else {
+                throw SigningEngineError.missingInput("未找到可替换的 PNG 图标资源；Assets.car 图标当前不支持直接编辑")
+            }
             return
         }
-        let pngs = (try? fm.contentsOfDirectory(at: setDir, includingPropertiesForKeys: nil)) ?? []
-            .filter { $0.pathExtension.lowercased() == "png" }
+        let entries = (try? fm.contentsOfDirectory(at: setDir, includingPropertiesForKeys: nil)) ?? []
+        let pngs = entries.filter { $0.pathExtension.lowercased() == "png" }
+        var replacedCount = 0
         for png in pngs {
             if let resized = scaledPNG(cgImage, targetURL: png) {
                 try resized.write(to: png, options: .atomic)
+                replacedCount += 1
             }
+        }
+        guard replacedCount > 0 else {
+            throw SigningEngineError.missingInput("AppIcon.appiconset 中没有可替换的 PNG 图标")
         }
     }
 
@@ -417,10 +425,11 @@ enum SigningEngine {
     }
 
     /// 无 xcassets 时，按 Info.plist 的 CFBundleIconFiles 覆盖根目录图标 png。
-    private static func replaceDeclaredIcons(_ cgImage: CGImage, in appURL: URL) throws {
+    @discardableResult
+    private static func replaceDeclaredIcons(_ cgImage: CGImage, in appURL: URL) throws -> Int {
         let infoURL = appURL.appendingPathComponent("Info.plist")
         guard let infoData = try? Data(contentsOf: infoURL),
-              let info = try? PropertyListSerialization.propertyList(from: infoData, format: nil) as? [String: Any] else { return }
+              let info = try? PropertyListSerialization.propertyList(from: infoData, format: nil) as? [String: Any] else { return 0 }
         func names(from dict: [String: Any]?) -> [String] {
             guard let dict else { return [] }
             let primary = (dict["CFBundlePrimaryIcon"] as? [String: Any])?["CFBundleIconFiles"] as? [String] ?? []
@@ -429,16 +438,21 @@ enum SigningEngine {
         var files = names(from: info["CFBundleIcons"] as? [String: Any])
         files += names(from: info["CFBundleIcons~ipad"] as? [String: Any])
         files += (info["CFBundleIconFiles"] as? [String] ?? [])
+        var replacedCount = 0
+        let rootFiles = (try? FileManager.default.contentsOfDirectory(at: appURL, includingPropertiesForKeys: nil)) ?? []
         for base in files where !base.isEmpty {
-            let match = (try? FileManager.default.contentsOfDirectory(at: appURL, includingPropertiesForKeys: nil)) ?? []
-            for png in match where png.pathExtension.lowercased() == "png" {
+            for png in rootFiles where png.pathExtension.lowercased() == "png" {
                 let name = png.deletingPathExtension().lastPathComponent.lowercased()
                 let b = base.lowercased()
                 if name == b || name.hasPrefix(b + "@") || name.hasPrefix(b + "~") {
-                    if let data = scaledPNG(cgImage, targetURL: png) { try data.write(to: png, options: .atomic) }
+                    if let data = scaledPNG(cgImage, targetURL: png) {
+                        try data.write(to: png, options: .atomic)
+                        replacedCount += 1
+                    }
                 }
             }
         }
+        return replacedCount
     }
 
     // MARK: - 打包（ZIPFoundation，递归加文件条目；目录由文件条目隐含）
