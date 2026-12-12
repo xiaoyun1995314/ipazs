@@ -158,7 +158,7 @@ enum SigningEngine {
         return outputURL
     }
 
-    /// 顺序批量签名。每个 IPA 独立解包、签名、验证和打包；任一失败即停止并保留此前已完成的产物。
+    /// 顺序批量签名。每个 IPA 独立解包、签名、验证和打包；单项失败会记录并继续后续任务。
     static func signBatch(requests: [SigningRequest],
                           onUpdate: @escaping @Sendable (SigningProgress) -> Void = { _ in }) throws -> [URL] {
         guard !requests.isEmpty else {
@@ -171,13 +171,20 @@ enum SigningEngine {
             let prefix = "批量 \(index + 1)/\(requests.count)"
             onUpdate(SigningProgress(phase: prefix, progress: Double(index) / total,
                                      detail: request.sourceName.isEmpty ? request.ipaURL.lastPathComponent : request.sourceName))
-            let output = try sign(request: request) { update in
-                let overall = (Double(index) + min(max(update.progress, 0), 1)) / total
-                onUpdate(SigningProgress(phase: "\(prefix) · \(update.phase)",
-                                         progress: overall,
-                                         detail: [request.sourceName, update.detail].filter { !$0.isEmpty }.joined(separator: " · ")))
+            do {
+                let output = try sign(request: request) { update in
+                    let overall = (Double(index) + min(max(update.progress, 0), 1)) / total
+                    onUpdate(SigningProgress(phase: "\(prefix) · \(update.phase)",
+                                             progress: overall,
+                                             detail: [request.sourceName, update.detail].filter { !$0.isEmpty }.joined(separator: " · ")))
+                }
+                outputs.append(output)
+            } catch {
+                // 单个 IPA 失败不终止整个批次；记录失败项并继续处理后续任务。
+                onUpdate(SigningProgress(phase: "\(prefix) · 失败",
+                                         progress: Double(index + 1) / total,
+                                         detail: "\(request.ipaURL.lastPathComponent)：\(error.localizedDescription)"))
             }
-            outputs.append(output)
         }
         onUpdate(SigningProgress(phase: "批量签名完成", progress: 1,
                                  detail: "已完成 \(outputs.count) 个 IPA"))
