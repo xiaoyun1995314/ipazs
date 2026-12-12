@@ -219,30 +219,21 @@ enum PackageContents {
         guard !archive.contains(where: { $0.path == newPath || $0.path.hasPrefix(newPrefix) }) else {
             throw ToolError.message(AppText.text("目标文件夹已存在"))
         }
-        var moved: [(String, Data?)] = []
         for entry in targets {
             let suffix = entry.path == path || entry.path == oldPrefix ? "" : String(entry.path.dropFirst(oldPrefix.count))
             let destination = suffix.isEmpty ? newPrefix : newPrefix + suffix
             if entry.type == .directory {
-                moved.append((destination, nil))
+                try archive.remove(entry)
+                try archive.addEntry(with: destination, type: .directory, uncompressedSize: Int64(0)) { _, _ in Data() }
             } else {
-                var data = Data()
-                let checksum = try archive.extract(entry, consumer: { data.append($0) })
-                guard checksum == entry.checksum else { throw ToolError.message(AppText.text("文件校验失败")) }
-                moved.append((destination, data))
-            }
-        }
-        for entry in targets { try archive.remove(entry) }
-        for (destination, data) in moved {
-            if let data {
                 let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("PackageEntry-" + UUID().uuidString, isDirectory: true)
                 let source = scratch.appendingPathComponent(destination)
                 try FileManager.default.createDirectory(at: source.deletingLastPathComponent(), withIntermediateDirectories: true)
                 defer { try? FileManager.default.removeItem(at: scratch) }
-                try data.write(to: source, options: .atomic)
+                let checksum = try archive.extract(entry, to: source)
+                guard checksum == entry.checksum else { throw ToolError.message(AppText.text("文件校验失败")) }
+                try archive.remove(entry)
                 try archive.addEntry(with: destination, relativeTo: scratch, compressionMethod: .deflate)
-            } else {
-                try archive.addEntry(with: destination, type: .directory, uncompressedSize: Int64(0)) { _, _ in Data() }
             }
         }
     }
