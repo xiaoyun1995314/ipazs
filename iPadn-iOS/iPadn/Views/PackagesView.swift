@@ -397,21 +397,13 @@ struct PackagesView: View {
                     .listRowBackground(Color.clear)
                 } else {
                     Section {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("应用包 - 需长按可签名 - 点击可以解密")
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("点击应用查看详情，向左滑动可快速安装或签名。")
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
-                            HStack(alignment: .firstTextBaseline, spacing: 2) {
-                                Text("本软件--大部分功能需要")
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
-                                Text("长按")
-                                    .font(.footnote.weight(.heavy))
-                                    .foregroundStyle(.primary)
-                                Text("或者点击")
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
-                            }
+                            Text("只有解密成功的 IPA 才显示签名；未解密的 IPA 不提供签名入口。")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
                         }
                         .padding(.vertical, 4)
                     }
@@ -929,6 +921,15 @@ struct PackagesView: View {
                 if ui.detections[url]?.state != .encrypted {
                     actions.append(RevealAction(title: "安装", systemImage: "square.and.arrow.down", tint: .green, role: nil) {
                         installStandaloneIPA(url)
+                    })
+                }
+                if let output = result,
+                   DecryptOutcomeStyle(output) == .success,
+                   let decryptedURL = ui.currentOutput(output) {
+                    actions.append(RevealAction(title: "签名", systemImage: "signature", tint: .purple, role: nil) {
+                        signingSourceURL = decryptedURL
+                        signingJob = job
+                        UX.feedback()
                     })
                 }
                 return actions
