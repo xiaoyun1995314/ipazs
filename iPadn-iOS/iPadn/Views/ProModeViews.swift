@@ -329,67 +329,12 @@ struct PackageContentsView: View {
             if let failure {
                 Section { InlineIssue(message: failure) }
             } else if let all {
-                let shown = query.isEmpty ? PackageContents.children(of: folder, in: all)
-                    : all.filter { !$0.isFolder && $0.path.hasPrefix(folder) && $0.name.localizedCaseInsensitiveContains(query) }
-                        .sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
                 Section {
-                    ForEach(shown) { item in
-                        if item.isFolder {
-                            NavigationLink {
-                                PackageContentsView(file: activeFile, folder: item.path, preloaded: all, isWorkingCopy: true)
-                            } label: {
-                                HStack {
-                                    if selectionMode { Image(systemName: selectedPaths.contains(item.path) ? "checkmark.circle.fill" : "circle").foregroundStyle(selectedPaths.contains(item.path) ? .tint : .secondary) }
-                                    Label(item.name, systemImage: "folder").lineLimit(1)
-                                }
-                            }
-                            .simultaneousGesture(TapGesture().onEnded {
-                                if selectionMode { toggleSelection(item) }
-                            })
-                            .contextMenu {
-                                Button(selectedPaths.contains(item.path) ? "取消选择" : "选择", systemImage: "checkmark.circle") { toggleSelection(item) }
-                                Button("复制文件夹到当前目录", systemImage: "doc.on.doc") { copyItem(item) }
-                                Button("移动文件夹到…", systemImage: "folder") { prepareMove(item) }
-                                Button("重命名文件夹", systemImage: "pencil") {
-                                    newFileName = item.name
-                                    renameTarget = item
-                                    showingRename = true
-                                }
-                                Button("删除文件夹", systemImage: "trash", role: .destructive) {
-                                    deleteTarget = item
-                                    showingDelete = true
-                                }
-                            }
-                        } else {
-                            NavigationLink { PackageFileView(file: activeFile, item: item, onChanged: { reloadItems() }) } label: {
-                                HStack {
-                                    if selectionMode { Image(systemName: selectedPaths.contains(item.path) ? "checkmark.circle.fill" : "circle").foregroundStyle(selectedPaths.contains(item.path) ? .tint : .secondary) }
-                                    Label(item.name, systemImage: Self.symbol(item.name)).lineLimit(1)
-                                    Spacer(minLength: 8)
-                                    Text(Int64(clamping: item.size).byteLabel).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                                }
-                            }
-                            .simultaneousGesture(TapGesture().onEnded {
-                                if selectionMode { toggleSelection(item) }
-                            })
-                            .contextMenu {
-                                Button(selectedPaths.contains(item.path) ? "取消选择" : "选择", systemImage: "checkmark.circle") { toggleSelection(item) }
-                                Button("复制文件到当前目录", systemImage: "doc.on.doc") { copyItem(item) }
-                                Button("移动文件到…", systemImage: "folder") { prepareMove(item) }
-                                Button("重命名", systemImage: "pencil") {
-                                    newFileName = item.name
-                                    renameTarget = item
-                                    showingRename = true
-                                }
-                                Button("删除文件", systemImage: "trash", role: .destructive) {
-                                    deleteTarget = item
-                                    showingDelete = true
-                                }
-                            }
-                        }
+                    ForEach(visibleItems) { item in
+                        packageRow(item, all: all)
                     }
                 } header: {
-                    Text(query.isEmpty ? "\(shown.count) 项" : "找到 \(shown.count) 个文件")
+                    Text(query.isEmpty ? "\\(visibleItems.count) 项" : "找到 \\(visibleItems.count) 个文件")
                 }
             } else {
                 Section { HStack { ProgressView(); Text("正在读取…").foregroundStyle(.secondary) } }
@@ -466,6 +411,80 @@ struct PackageContentsView: View {
                 let url = activeFile
                 items = try await Task.detached(priority: .userInitiated) { try PackageContents.items(url) }.value
             } catch { failure = AppText.text("无法读取安装包内容：") + error.localizedDescription }
+        }
+    }
+
+    private var visibleItems: [PackageItem] {
+        guard let all = items ?? preloaded else { return [] }
+        if query.isEmpty { return PackageContents.children(of: folder, in: all) }
+        return all
+            .filter { !$0.isFolder && $0.path.hasPrefix(folder) && $0.name.localizedCaseInsensitiveContains(query) }
+            .sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+    }
+
+    @ViewBuilder
+    private func packageRow(_ item: PackageItem, all: [PackageItem]) -> some View {
+        if item.isFolder {
+            NavigationLink {
+                PackageContentsView(file: activeFile, folder: item.path, preloaded: all, isWorkingCopy: true)
+            } label: {
+                HStack {
+                    if selectionMode {
+                        Image(systemName: selectedPaths.contains(item.path) ? "checkmark.circle.fill" : "circle")
+                            .foregroundStyle(selectedPaths.contains(item.path) ? .tint : .secondary)
+                    }
+                    Label(item.name, systemImage: "folder").lineLimit(1)
+                }
+            }
+            .simultaneousGesture(TapGesture().onEnded {
+                if selectionMode { toggleSelection(item) }
+            })
+            .contextMenu {
+                Button(selectedPaths.contains(item.path) ? "取消选择" : "选择", systemImage: "checkmark.circle") { toggleSelection(item) }
+                Button("复制文件夹到当前目录", systemImage: "doc.on.doc") { copyItem(item) }
+                Button("移动文件夹到…", systemImage: "folder") { prepareMove(item) }
+                Button("重命名文件夹", systemImage: "pencil") {
+                    newFileName = item.name
+                    renameTarget = item
+                    showingRename = true
+                }
+                Button("删除文件夹", systemImage: "trash", role: .destructive) {
+                    deleteTarget = item
+                    showingDelete = true
+                }
+            }
+        } else {
+            NavigationLink {
+                PackageFileView(file: activeFile, item: item, onChanged: { reloadItems() })
+            } label: {
+                HStack {
+                    if selectionMode {
+                        Image(systemName: selectedPaths.contains(item.path) ? "checkmark.circle.fill" : "circle")
+                            .foregroundStyle(selectedPaths.contains(item.path) ? .tint : .secondary)
+                    }
+                    Label(item.name, systemImage: Self.symbol(item.name)).lineLimit(1)
+                    Spacer(minLength: 8)
+                    Text(Int64(clamping: item.size).byteLabel)
+                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }
+            }
+            .simultaneousGesture(TapGesture().onEnded {
+                if selectionMode { toggleSelection(item) }
+            })
+            .contextMenu {
+                Button(selectedPaths.contains(item.path) ? "取消选择" : "选择", systemImage: "checkmark.circle") { toggleSelection(item) }
+                Button("复制文件到当前目录", systemImage: "doc.on.doc") { copyItem(item) }
+                Button("移动文件到…", systemImage: "folder") { prepareMove(item) }
+                Button("重命名", systemImage: "pencil") {
+                    newFileName = item.name
+                    renameTarget = item
+                    showingRename = true
+                }
+                Button("删除文件", systemImage: "trash", role: .destructive) {
+                    deleteTarget = item
+                    showingDelete = true
+                }
+            }
         }
     }
 
