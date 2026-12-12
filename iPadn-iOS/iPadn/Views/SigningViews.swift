@@ -1485,7 +1485,7 @@ private struct SigningAdvancedSettingsView: View {
                 NavigationLink { appInfoPage } label: { category("应用信息修改", "名称、Bundle ID、版本、图标替换与缺失尺寸补齐", "app.badge") }
                 NavigationLink { permissionsPage } label: { category("签名权限配置", "描述文件权限、Entitlements、App Groups 等", "lock.shield") }
                     .disabled(!signingEnabled)
-                NavigationLink { pluginPage } label: { category("插件管理与提取", "查看原包已有插件、提取到插件库并选择新增插件", "puzzlepiece.extension") }
+                NavigationLink { pluginPage } label: { category("插件注入", "选择要注入的插件并设置加载顺序", "puzzlepiece.extension") }
                 NavigationLink { glassPage } label: { category("液态玻璃", "系统版本与 IPA 基础兼容性检查", "sparkles") }
                 NavigationLink { signingPage } label: { category("签名处理", "自动匹配、嵌套签名、完整性检查和批量签名", "ipazs.signature") }
                     .disabled(!signingEnabled)
