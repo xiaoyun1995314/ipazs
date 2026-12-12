@@ -279,7 +279,7 @@ enum SigningEngine {
         var temporaryEntitlementsURL: URL?
         if let data = request.entitlementsData {
             let url = FileManager.default.temporaryDirectory
-                .appendingPathComponent("ipazs-entitlements-\\(UUID().uuidString).plist")
+                .appendingPathComponent("ipazs-entitlements-\(UUID().uuidString).plist")
             try data.write(to: url, options: .atomic)
             entitlementsPath = url.path
             temporaryEntitlementsURL = url

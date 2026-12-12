@@ -596,10 +596,13 @@ struct SigningSignView: View {
                     autoInstallAfterSign: $autoInstallAfterSign,
                     onAutoMatch: {
                         let targetID = customBundleID.trimmingCharacters(in: .whitespacesAndNewlines)
-                        _ = signing.selectBestProfile(
+                        if let matched = signing.selectBestProfile(
                             for: targetID.isEmpty ? job.app.bundleID : targetID,
                             certificate: signing.selectedCertificate
-                        )
+                        ), let data = matched.entitlementsData,
+                           let xml = String(data: data, encoding: .utf8) {
+                            customEntitlementsXML = xml
+                        }
                     }
                 )
                 .onAppear {
@@ -1090,7 +1093,7 @@ struct SigningSignView: View {
         for (key, value) in edited {
             guard let allowedValue = original[key], isAuthorizedSubset(value, of: allowedValue) else {
                 throw NSError(domain: "SigningEntitlements", code: 2,
-                              userInfo: [NSLocalizedDescriptionKey: "权限项「\\(key)」超出描述文件授权范围，已阻止签名。"])
+                              userInfo: [NSLocalizedDescriptionKey: "权限项「\(key)」超出描述文件授权范围，已阻止签名。"])
             }
         }
         return try PropertyListSerialization.data(fromPropertyList: edited, format: .xml, options: 0)
