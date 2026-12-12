@@ -1380,7 +1380,7 @@ private struct SigningAdvancedSettingsView: View {
                 NavigationLink { appInfoPage } label: { category("应用信息修改", "名称、Bundle ID、版本、图标替换与缺失尺寸补齐", "app.badge") }
                 NavigationLink { permissionsPage } label: { category("签名权限配置", "描述文件权限、Entitlements、App Groups 等", "lock.shield") }
                 NavigationLink { pluginPage } label: { category("插件注入", "Dylib、Framework、SO、加载顺序和启用状态", "puzzlepiece.extension") }
-                NavigationLink { glassPage } label: { category("液态玻璃", "兼容性检查、配置备份和修改尝试", "sparkles") }
+                NavigationLink { glassPage } label: { category("液态玻璃", "系统版本与 IPA 基础兼容性检查", "sparkles") }
                 NavigationLink { signingPage } label: { category("签名处理", "自动匹配、嵌套签名、完整性检查和批量签名", "signature") }
                 NavigationLink { installPage } label: { category("安装配置", "安装名称、应用共存和签名后安装", "iphone") }
                 NavigationLink { outputPage } label: { category("输出与预设", "保存、分享、原包保留和常用配置", "folder.badge.gearshape") }
@@ -1570,7 +1570,7 @@ private struct SigningAdvancedSettingsView: View {
             Section("批量签名") {
                 Toggle("启用批量签名", isOn: $batchSigningEnabled)
                 if batchSigningEnabled {
-                    Text("选择多个已下载 IPA，按列表顺序逐个签名。批量模式保留每个应用原有名称、Bundle ID、版本和图标；统一使用当前证书、描述文件与插件。描述文件必须授权每个应用的 Bundle ID。")
+                    Text("选择多个已下载 IPA，按列表顺序逐个签名。批量模式保留每个应用原有名称、Bundle ID、版本和图标；统一使用当前证书、描述文件与插件。描述文件必须授权每个应用的 Bundle ID。批量模式只生成签名包，不会自动安装；完成后到「已签名」分类查看。")
                         .font(.footnote).foregroundStyle(.secondary)
                     if availableIPAs.isEmpty {
                         Text("没有可用于批量签名的已下载 IPA。").foregroundStyle(.secondary)
