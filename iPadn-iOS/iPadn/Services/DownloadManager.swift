@@ -1460,7 +1460,12 @@ final class DownloadManager: NSObject, ObservableObject {
                 self.jobs[index].error = nil
                 // 下载完成后嗅探文件种类（应用 / dylib插件 / deb插件 / 压缩包），供应用包页分组。
                 if let onDisk = LocalResources.packageURL(result.0) {
-                    self.jobs[index].packageKind = PackageKindInspector.inspect(url: onDisk).rawValue
+                    let detectedKind = PackageKindInspector.inspect(url: onDisk)
+                    self.jobs[index].packageKind = detectedKind.rawValue
+                    if detectedKind.isPlugin, ["download", "source"].contains(job.origin),
+                       self.jobs[index].pluginFolderConfirmed == nil {
+                        self.jobs[index].pluginFolderConfirmed = false
+                    }
                 }
                 try? FileManager.default.removeItem(at: LocalResources.stagingURL(id))
                 try? FileManager.default.removeItem(at: LocalResources.resumeURL(id))
