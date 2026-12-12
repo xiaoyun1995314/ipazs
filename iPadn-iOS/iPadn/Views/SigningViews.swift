@@ -1302,7 +1302,7 @@ private struct SigningAdvancedSettingsView: View {
     var body: some View {
         NavigationStack {
             List {
-                NavigationLink { appInfoPage } label: { category("应用信息修改", "名称、Bundle ID、版本、图标和白图标", "app.badge") }
+                NavigationLink { appInfoPage } label: { category("应用信息修改", "名称、Bundle ID、版本、图标替换与缺失尺寸补齐", "app.badge") }
                 NavigationLink { permissionsPage } label: { category("签名权限配置", "描述文件权限、Entitlements、App Groups 等", "lock.shield") }
                 NavigationLink { pluginPage } label: { category("插件注入", "Dylib、Framework、SO、加载顺序和启用状态", "puzzlepiece.extension") }
                 NavigationLink { glassPage } label: { category("液态玻璃", "兼容性检查、配置备份和修改尝试", "sparkles") }
@@ -1582,7 +1582,11 @@ private struct SigningAdvancedSettingsView: View {
         let profileNotExpired = profile.map { $0.expiresAt == nil || $0.expiresAt! > Date() } ?? false
         let teamMatches = certificate != nil && profile != nil &&
             (certificate!.teamID.isEmpty || profile!.teamID.isEmpty || certificate!.teamID == profile!.teamID)
-        let bundleMatches = profile?.covers(bundleID: targetBundleID) ?? false
+        let ipaInfo = sourceIPAURL.flatMap { try? PackageService.inspect($0) }
+        let resolvedBundleID = bundleID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? (ipaInfo?.bundleID ?? targetBundleID)
+            : bundleID.trimmingCharacters(in: .whitespacesAndNewlines)
+        let bundleMatches = profile?.covers(bundleID: resolvedBundleID) ?? false
         let certificateAllowed: Bool = {
             guard let certificate, let profile else { return false }
             guard let allowed = profile.certificates, !allowed.isEmpty else { return true }
@@ -1590,7 +1594,6 @@ private struct SigningAdvancedSettingsView: View {
             let values = allowed.compactMap { $0.fingerprint?.replacingOccurrences(of: ":", with: "").uppercased() }
             return !values.isEmpty && values.contains(fingerprint)
         }()
-        let ipaInfo = sourceIPAURL.flatMap { try? PackageService.inspect($0) }
         let ipaReady = ipaInfo != nil
         let osCompatible = ipaInfo.map {
             $0.minimumOS.isEmpty ||
@@ -1616,13 +1619,13 @@ private struct SigningAdvancedSettingsView: View {
                 preflightRow("Team ID 匹配", passed: teamMatches,
                              detail: teamMatches ? "证书与描述文件一致" : "缺少证书/描述文件或 Team ID 不一致")
                 preflightRow("Bundle ID 授权", passed: bundleMatches,
-                             detail: targetBundleID.isEmpty ? "IPA 未提供 Bundle ID" : targetBundleID)
+                             detail: resolvedBundleID.isEmpty ? "IPA 未提供 Bundle ID" : resolvedBundleID)
                 preflightRow("证书在描述文件允许列表中", passed: certificateAllowed,
                              detail: certificateAllowed ? "匹配或描述文件未限制证书列表" : "当前证书不在允许列表")
                 preflightRow("Entitlements 编辑内容", passed: entitlementsValid,
                              detail: entitlementsValid ? "格式正确且未超出描述文件授权" : "格式错误或包含未授权权限")
                 preflightRow("插件文件", passed: selectedPluginFilesValid,
-                             detail: selectedPluginFilesValid ? "所选插件文件均可读取" : "有插件文件丢失")
+                             detail: selectedPluginFilesValid ? "所选插件文件路径均有效" : "有插件文件丢失")
             } footer: {
                 Text("以上为签名前静态预检；真正签名后还会再次校验主程序、嵌套组件和动态库签名。")
             }
