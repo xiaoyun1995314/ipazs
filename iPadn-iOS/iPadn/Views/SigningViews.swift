@@ -1152,6 +1152,7 @@ struct SigningSignView: View {
                 embedProvision: true,
                 injections: injections,
                 entitlementsData: customEntitlementsData,
+                profileBundleIDPattern: profile.bundleIDPattern,
                 outputDirectory: signing.signedOutputDirectory
             )
         }

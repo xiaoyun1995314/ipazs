@@ -48,6 +48,8 @@ struct SigningRequest: Sendable {
     var injections: [SigningInjection] = []
     /// 经描述文件授权范围校验后的自定义 Entitlements；nil 使用默认描述文件权限。
     var entitlementsData: Data? = nil
+    /// 选中描述文件授权的 Bundle ID 模式，用于签名前检查主应用及扩展。
+    var profileBundleIDPattern: String = ""
     let outputDirectory: URL
 }
 
@@ -113,6 +115,9 @@ enum SigningEngine {
             throw SigningEngineError.noPayload
         }
         onUpdate(SigningProgress(phase: "定位", progress: 0.30, detail: appURL.lastPathComponent))
+
+        // 签名前检查主应用和扩展的 Bundle ID 授权，避免只签好主程序却留下不可安装的 appex。
+        try validateProvisionCoverage(appURL: appURL, request: request)
 
         // 注入插件（主 bundle）。
         if !request.injections.isEmpty {
@@ -328,6 +333,53 @@ enum SigningEngine {
             | UInt32(data[3])
         let knownMagics: Set<UInt32> = [0xFEEDFACE, 0xFEEDFACF, 0xCAFEBABE, 0xCAFEBABF]
         return knownMagics.contains(littleEndian) || knownMagics.contains(bigEndian)
+    }
+
+    // MARK: - 描述文件授权预检
+
+    /// 验证主应用（含自定义 Bundle ID）及嵌套 App Extension 是否落在当前描述文件授权范围内。
+    /// Zsign 的递归签名使用同一份描述文件，因此不允许扩展 ID 超出该描述文件的 App ID 模式。
+    private static func validateProvisionCoverage(appURL: URL, request: SigningRequest) throws {
+        let pattern = request.profileBundleIDPattern.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !pattern.isEmpty else { return }
+
+        func isCovered(_ bundleID: String) -> Bool {
+            if pattern == "*" { return true }
+            if pattern.hasSuffix("*") {
+                return bundleID.hasPrefix(String(pattern.dropLast()))
+            }
+            return bundleID == pattern
+        }
+
+        func bundleID(at bundleURL: URL) throws -> String {
+            let infoURL = bundleURL.appendingPathComponent("Info.plist")
+            guard let data = try? Data(contentsOf: infoURL),
+                  let info = (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String: Any],
+                  let identifier = info["CFBundleIdentifier"] as? String,
+                  !identifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                throw SigningEngineError.signFailed("无法读取组件 Bundle ID：\(bundleURL.lastPathComponent)")
+            }
+            return identifier
+        }
+
+        let mainID = request.bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? try bundleID(at: appURL)
+            : request.bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard isCovered(mainID) else {
+            throw SigningEngineError.signFailed("描述文件不授权主应用 Bundle ID：\(mainID)（授权模式：\(pattern)）")
+        }
+
+        guard let enumerator = FileManager.default.enumerator(
+            at: appURL,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        ) else { return }
+        for case let componentURL as URL in enumerator where componentURL.pathExtension.lowercased() == "appex" {
+            let extensionID = try bundleID(at: componentURL)
+            guard isCovered(extensionID) else {
+                throw SigningEngineError.signFailed("描述文件不授权扩展「\(componentURL.lastPathComponent)」：\(extensionID)。请使用包含该扩展 App ID 的描述文件。")
+            }
+        }
     }
 
     // MARK: - 主签名与结果验证
