@@ -620,22 +620,25 @@ enum SigningEngine {
                 throw SigningEngineError.injectionFailed("IPA 中找不到插件：\(relative)")
             }
             let ext = source.pathExtension.lowercased()
+            guard ["framework", "dylib", "deb"].contains(ext) else {
+                throw SigningEngineError.injectionFailed("插件提取仅支持 Framework、dylib 和 Deb：\(source.lastPathComponent)")
+            }
             if ext == "deb" {
                 let artifacts = try extractDebArtifacts(at: source,
                                                         workRoot: root,
                                                         targetBundleID: bundleID,
                                                         includeResourceBundles: false)
                 for artifact in artifacts {
-                    let isDirectory = artifact.isFramework || artifact.isResourceBundle
-                    let destination = uniqueDestination(artifact.fileURL.lastPathComponent, isDirectory: isDirectory)
+                    let destination = uniqueDestination(artifact.fileURL.lastPathComponent,
+                                                        isDirectory: artifact.isFramework)
                     try fm.copyItem(at: artifact.fileURL, to: destination)
                     outputs.append(destination)
                 }
                 continue
             }
 
-            let isDirectory = ext == "framework" || ext == "bundle"
-            if ext == "dylib" || ext == "so" {
+            let isDirectory = ext == "framework"
+            if ext == "dylib" {
                 guard !isDirectory, hasMachOMagic(at: source) else {
                     throw SigningEngineError.injectionFailed("不是有效的 iOS Mach-O 动态库：\(source.lastPathComponent)")
                 }
@@ -648,13 +651,6 @@ enum SigningEngine {
                       hasMachOMagic(at: source.appendingPathComponent(executable)) else {
                     throw SigningEngineError.injectionFailed("Framework 主程序不是有效的 iOS Mach-O：\(source.lastPathComponent)")
                 }
-            } else if ext == "bundle" {
-                guard isDirectory,
-                      fm.fileExists(atPath: source.appendingPathComponent("Info.plist").path) else {
-                    throw SigningEngineError.injectionFailed("资源 Bundle 缺少 Info.plist：\(source.lastPathComponent)")
-                }
-            } else {
-                throw SigningEngineError.injectionFailed("不支持提取此类型：\(source.lastPathComponent)")
             }
             let destination = uniqueDestination(source.lastPathComponent, isDirectory: isDirectory)
             try fm.copyItem(at: source, to: destination)
