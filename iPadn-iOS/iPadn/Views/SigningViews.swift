@@ -1008,7 +1008,7 @@ struct SigningSignView: View {
 
         // 收集勾选的 dylib 插件注入。
         var injections: [SigningInjection] = []
-        let orderedPluginIDs = pluginLoadOrder + injectablePlugins.map(\\.id).filter {
+        let orderedPluginIDs = pluginLoadOrder + injectablePlugins.map(\.id).filter {
             selectedPluginIDs.contains($0) && !pluginLoadOrder.contains($0)
         }
         for pluginID in orderedPluginIDs where selectedPluginIDs.contains(pluginID) {
@@ -1316,7 +1316,7 @@ private struct SigningAdvancedSettingsView: View {
                     ForEach(orderedSelectedPlugins) { plugin in
                         let index = pluginLoadOrder.firstIndex(of: plugin.id) ?? 0
                         HStack {
-                            Text("\\(index + 1).")
+                            Text("\(index + 1).")
                                 .foregroundStyle(.secondary)
                                 .frame(width: 24, alignment: .leading)
                             Text(PackageStage.displayName(plugin.app.name))
