@@ -675,7 +675,10 @@ struct SigningSignView: View {
                     profileFileExists: signing.selectedProfile.map { FileManager.default.fileExists(atPath: signing.profileURL(for: $0).path) } ?? false,
                     passwordAvailable: signing.selectedCertificate.flatMap { signing.password(for: $0) } != nil,
                     entitlementsValid: entitlementsAreValid(for: signing.selectedProfile),
-                    selectedPluginFilesValid: injectablePlugins.filter { selectedPluginIDs.contains($0.id) }.allSatisfy { manager.fileURL($0) != nil },
+                    selectedPluginFilesValid: injectablePlugins.filter { selectedPluginIDs.contains($0.id) }.allSatisfy { plugin in
+                        guard let url = manager.fileURL(plugin) else { return false }
+                        return FileManager.default.fileExists(atPath: url.path)
+                    },
                     batchSigningEnabled: $batchSigningEnabled,
                     selectedBatchJobIDs: $selectedBatchJobIDs,
                     availableIPAs: batchIPAJobs,
