@@ -77,7 +77,7 @@ enum SigningEngineError: LocalizedError {
         case .injectionFailed(let msg): return "注入失败：\(msg)"
         case .signFailed(let msg): return "签名失败：\(msg)"
         case .outputMissing: return "签名产物缺失"
-        case .liquidGlassPatchFailed(let message): return "液态玻璃补丁失败：\\(message)"
+        case .liquidGlassPatchFailed(let message): return "液态玻璃补丁失败：\(message)"
         }
     }
 }
@@ -315,7 +315,7 @@ enum SigningEngine {
             let isMain = bundleURL.standardizedFileURL == mainBundle
             guard fm.fileExists(atPath: executableURL.path) else {
                 if isMain {
-                    throw SigningEngineError.liquidGlassPatchFailed("找不到主程序：\\(executableName)")
+                    throw SigningEngineError.liquidGlassPatchFailed("找不到主程序：\(executableName)")
                 }
                 continue
             }
@@ -620,8 +620,9 @@ enum SigningEngine {
                                                                       options: [.skipsHiddenFiles]) else { continue }
             for framework in children where framework.pathExtension.lowercased() == "framework" {
                 let attributes = try? fileManager.attributesOfItem(atPath: framework.path)
+                let directoryValues = try? framework.resourceValues(forKeys: [.isDirectoryKey])
                 guard attributes?[.type] as? FileAttributeType != .typeSymbolicLink,
-                      (try? framework.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true,
+                      directoryValues?.isDirectory == true,
                       seenNames.insert(framework.lastPathComponent.lowercased()).inserted else { continue }
                 let infoURL = framework.appendingPathComponent("Info.plist")
                 let info = (try? Data(contentsOf: infoURL))
@@ -661,8 +662,9 @@ enum SigningEngine {
                                                           options: [.skipsHiddenFiles]) else { continue }
             for case let bundle as URL in enumerator where bundle.pathExtension.lowercased() == "bundle" {
                 let attributes = try? fileManager.attributesOfItem(atPath: bundle.path)
+                let directoryValues = try? bundle.resourceValues(forKeys: [.isDirectoryKey])
                 guard attributes?[.type] as? FileAttributeType != .typeSymbolicLink,
-                      (try? bundle.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true,
+                      directoryValues?.isDirectory == true,
                       seenNames.insert(bundle.lastPathComponent.lowercased()).inserted else { continue }
                 artifacts.append(SigningInjection(fileURL: bundle, isResourceBundle: true))
             }
