@@ -402,7 +402,7 @@ struct RootView: View {
     private let searchDestination = Destination(id: .search, title: "搜索", symbol: "magnifyingglass", kind: .tabSearch)
     private let sourcesDestination = Destination(id: .sources, title: "发现", symbol: "globe", kind: nil)
     private let downloadsDestination = Destination(id: .downloads, title: "下载", symbol: "arrow.down.circle.fill", kind: .tabDownloads)
-    private let packagesDestination = Destination(id: .packages, title: "签名中心", symbol: "checkmark.seal", kind: .tabPackages)
+    private let packagesDestination = Destination(id: .packages, title: "签名中心", symbol: "doc.text.fill", kind: .tabPackages)
     private let purchasedDestination = Destination(id: .purchased, title: "已购", symbol: "bag.fill", kind: .tabPurchased)
     private let accountsDestination = Destination(id: .accounts, title: "账号", symbol: "person.crop.circle.fill", kind: .tabAccount)
 
@@ -705,7 +705,26 @@ struct RootView: View {
         }
     }
     @ViewBuilder private func tabLabel(_ item: Destination) -> some View {
-        Label(item.title, systemImage: item.symbol)
+        if item.id == .packages {
+            Label {
+                Text(item.title)
+            } icon: {
+                ZStack(alignment: .bottomTrailing) {
+                    Image(systemName: "doc.text.fill")
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(Color.blue, Color.blue.opacity(0.28))
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 10, weight: .bold))
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(.white, .blue)
+                        .offset(x: 4, y: 3)
+                }
+                .font(.system(size: 22, weight: .semibold))
+                .frame(width: 26, height: 26)
+            }
+        } else {
+            Label(item.title, systemImage: item.symbol)
+        }
     }
     @ViewBuilder private func page(_ id: TabID) -> some View {
         switch id {
