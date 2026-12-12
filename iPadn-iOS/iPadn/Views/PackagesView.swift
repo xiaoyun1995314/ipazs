@@ -2080,6 +2080,8 @@ private struct PluginInjectionExtractionView: View {
                 extracting = false
                 return
             }
+            // ZIP 已复制进应用库后，清理临时文件；失败时也避免遗留临时 ZIP。
+            defer { try? FileManager.default.removeItem(at: archiveURL) }
             do {
                 // 提取结果统一作为一个 ZIP 保存到 ZIP 库，不自动解压或导入插件库。
                 try await manager.importFile(archiveURL)
