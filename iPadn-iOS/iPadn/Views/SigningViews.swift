@@ -2069,6 +2069,7 @@ private struct SigningFileManagerView: View {
     let onChanged: (URL) -> Void
     @State private var workingIPAURL: URL
     @State private var files: [SigningEngine.AppArchiveFile] = []
+    @State private var appDisplayName = ""
     @State private var loading = false
     @State private var issue: String?
     @State private var editorPath: String?
@@ -2085,7 +2086,7 @@ private struct SigningFileManagerView: View {
     var body: some View {
         List {
             Section {
-                LabeledContent("当前文件", value: workingIPAURL.lastPathComponent)
+                LabeledContent("当前 APP", value: appDisplayName.isEmpty ? workingIPAURL.deletingPathExtension().lastPathComponent : appDisplayName)
                 Text("所有修改都会另存为新的 IPA，不覆盖原始包。文本文件可直接编辑；其他文件可导入同名文件替换，或删除。")
                     .font(.footnote).foregroundStyle(.secondary)
                 Button("添加 / 替换文件", systemImage: "plus") { importing = true }
@@ -2167,9 +2168,13 @@ private struct SigningFileManagerView: View {
         loading = true
         let inputURL = workingIPAURL
         do {
-            files = try await Task.detached(priority: .utility) {
-                try SigningEngine.listAppFiles(in: inputURL)
+            let result = try await Task.detached(priority: .utility) {
+                let listedFiles = try SigningEngine.listAppFiles(in: inputURL)
+                let displayName = try SigningEngine.appDisplayName(in: inputURL)
+                return (listedFiles, displayName)
             }.value
+            files = result.0
+            appDisplayName = result.1
             issue = nil
         } catch {
             issue = "读取失败：\(error.localizedDescription)"
