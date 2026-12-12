@@ -524,6 +524,7 @@ struct SigningSignView: View {
     @State private var selectedBatchJobIDs = Set<UUID>()
     @AppStorage("signing_auto_install_after_sign") private var autoInstallAfterSign = false
     @AppStorage("signing_auto_share_after_sign") private var autoShareAfterSign = false
+    @AppStorage("signing_force_liquid_glass") private var forceLiquidGlass = false
     private enum ProcessingMode: String, CaseIterable { case sign = "修改并签名"; case modify = "仅修改不签名" }
     @State private var processingMode: ProcessingMode = .sign
     @State private var showingAdvancedSettings = false
@@ -1153,6 +1154,7 @@ struct SigningSignView: View {
                 injections: injections,
                 entitlementsData: customEntitlementsData,
                 profileBundleIDPattern: profile.bundleIDPattern,
+                forceLiquidGlass: forceLiquidGlass,
                 outputDirectory: signing.signedOutputDirectory
             )
         }
@@ -1274,7 +1276,8 @@ struct SigningSignView: View {
             do {
                 let output = try SigningEngine.modifyOnly(
                     ipaURL: ipaURL, bundleIdentifier: bundleID, displayName: displayName,
-                    version: version, appIconURL: customAppIconURL, outputDirectory: outputDirectory
+                    version: version, appIconURL: customAppIconURL, outputDirectory: outputDirectory,
+                    forceLiquidGlass: forceLiquidGlass
                 ) { update in
                     Task { @MainActor in
                         progress = update.progress
@@ -1398,6 +1401,7 @@ private struct SigningAdvancedSettingsView: View {
     @Binding var signingLog: [String]
     @Binding var autoInstallAfterSign: Bool
     @Binding var autoShareAfterSign: Bool
+    @AppStorage("signing_force_liquid_glass") private var forceLiquidGlass = false
     @AppStorage("signing_preset_exists") private var savedPresetExists = false
     @AppStorage("signing_preset_bundle_id") private var savedPresetBundleID = ""
     @AppStorage("signing_preset_display_name") private var savedPresetDisplayName = ""
@@ -1590,11 +1594,11 @@ private struct SigningAdvancedSettingsView: View {
                     Text("无法读取当前 IPA 的应用信息。").foregroundStyle(.secondary)
                 }
             }
-            Section("液态玻璃修改状态") {
-                Label("兼容性基础信息读取已接通", systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
-                Label("配置备份与界面资源修改器尚未接通", systemImage: "clock")
-                Text("液态玻璃依赖系统版本和应用自身 UI 实现。当前只读取兼容性基础信息，不会修改 IPA 或声称可以强制所有旧应用启用系统级液态玻璃。")
+            Section("强开液态玻璃（实验性）") {
+                Toggle("强开液态玻璃", isOn: $forceLiquidGlass)
+                Text("开启后会设置 UIDesignRequiresCompatibility=false，并将主程序及支持的嵌套 Mach-O 的 LC_BUILD_VERSION SDK 标记调整为 iOS 26。签名模式会在重新签名前修改；仅修改模式不会签名，安装前仍需自行签名。")
+                    .font(.footnote).foregroundStyle(.secondary)
+                Text("原始 IPA 保持不变，可重新使用原包恢复。部分应用可能仍不显示液态玻璃，补丁也可能影响兼容性；遇到不支持的主程序格式会停止处理，不会静默跳过。")
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }.navigationTitle("液态玻璃")

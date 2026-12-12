@@ -50,6 +50,8 @@ struct SigningRequest: Sendable {
     var entitlementsData: Data? = nil
     /// 选中描述文件授权的 Bundle ID 模式，用于签名前检查主应用及扩展。
     var profileBundleIDPattern: String = ""
+    /// 实验性液态玻璃兼容补丁：修改 Info.plist 标记并将 Mach-O SDK 标记调整为 iOS 26。
+    var forceLiquidGlass: Bool = false
     let outputDirectory: URL
 }
 
@@ -61,6 +63,7 @@ enum SigningEngineError: LocalizedError {
     case injectionFailed(String)
     case signFailed(String)
     case outputMissing
+    case liquidGlassPatchFailed(String)
 
     var errorDescription: String? {
         switch self {
@@ -71,6 +74,7 @@ enum SigningEngineError: LocalizedError {
         case .injectionFailed(let msg): return "注入失败：\(msg)"
         case .signFailed(let msg): return "签名失败：\(msg)"
         case .outputMissing: return "签名产物缺失"
+        case .liquidGlassPatchFailed(let message): return "液态玻璃补丁失败：\\(message)"
         }
     }
 }
@@ -115,6 +119,11 @@ enum SigningEngine {
             throw SigningEngineError.noPayload
         }
         onUpdate(SigningProgress(phase: "定位", progress: 0.30, detail: appURL.lastPathComponent))
+
+        if request.forceLiquidGlass {
+            onUpdate(SigningProgress(phase: "液态玻璃补丁", progress: 0.34, detail: "修改 Info.plist 与 Mach-O SDK 标记"))
+            try applyLiquidGlassPatch(appURL: appURL)
+        }
 
         // 签名前检查主应用和扩展的 Bundle ID 授权，避免只签好主程序却留下不可安装的 appex。
         try validateProvisionCoverage(appURL: appURL, request: request)
@@ -209,6 +218,7 @@ enum SigningEngine {
                            version: String,
                            appIconURL: URL?,
                            outputDirectory: URL,
+                           forceLiquidGlass: Bool = false,
                            onUpdate: @escaping @Sendable (SigningProgress) -> Void = { _ in }) throws -> URL {
         let fm = FileManager.default
         guard fm.fileExists(atPath: ipaURL.path) else { throw SigningEngineError.missingInput(ipaURL.lastPathComponent) }
@@ -239,6 +249,10 @@ enum SigningEngine {
             onUpdate(SigningProgress(phase: "替换图标", progress: 0.48, detail: iconURL.lastPathComponent))
             try replaceAppIcon(iconURL, in: appURL)
         }
+        if forceLiquidGlass {
+            onUpdate(SigningProgress(phase: "液态玻璃补丁", progress: 0.62, detail: "修改 Info.plist 与 Mach-O SDK 标记"))
+            try applyLiquidGlassPatch(appURL: appURL)
+        }
         onUpdate(SigningProgress(phase: "重新打包", progress: 0.78, detail: "未签名 IPA"))
         do { try pack(workRoot, to: outputTemp) }
         catch { throw SigningEngineError.packFailed(error.localizedDescription) }
@@ -251,6 +265,215 @@ enum SigningEngine {
         try fm.moveItem(at: outputTemp, to: outputURL)
         onUpdate(SigningProgress(phase: "修改完成（未签名）", progress: 1, detail: outputURL.lastPathComponent))
         return outputURL
+    }
+
+
+    // MARK: - Liquid Glass 兼容补丁
+
+    /// 参考成熟签名工具的公开实现思路：关闭旧式 UI 兼容标记，并将 LC_BUILD_VERSION.sdk 调整为 iOS 26。
+    /// 仅修改解包后的工作副本；原始 IPA 不会被覆盖，用户可随时用原包恢复。
+    private static func applyLiquidGlassPatch(appURL: URL) throws {
+        let fm = FileManager.default
+        let mainBundle = appURL.standardizedFileURL
+        var bundles: [URL] = [appURL]
+        if let enumerator = fm.enumerator(at: appURL,
+                                          includingPropertiesForKeys: [.isDirectoryKey],
+                                          options: [.skipsHiddenFiles]) {
+            for case let itemURL as URL in enumerator {
+                let ext = itemURL.pathExtension.lowercased()
+                if ["appex", "framework", "app", "xpc"].contains(ext) {
+                    bundles.append(itemURL)
+                }
+            }
+        }
+
+        var mainExecutablePatched = false
+        var seen = Set<String>()
+        for bundleURL in bundles {
+            let bundlePath = bundleURL.standardizedFileURL.path
+            guard seen.insert(bundlePath).inserted else { continue }
+            let infoURL = bundleURL.appendingPathComponent("Info.plist")
+            guard let infoData = try? Data(contentsOf: infoURL),
+                  let info = (try? PropertyListSerialization.propertyList(from: infoData, format: nil)) as? [String: Any],
+                  let executableName = info["CFBundleExecutable"] as? String,
+                  !executableName.isEmpty,
+                  !executableName.contains("/"),
+                  !executableName.contains("..") else {
+                if bundleURL.standardizedFileURL == mainBundle {
+                    throw SigningEngineError.liquidGlassPatchFailed("主应用 Info.plist 缺少有效的 CFBundleExecutable")
+                }
+                continue
+            }
+            let executableURL = bundleURL.appendingPathComponent(executableName)
+            let isMain = bundleURL.standardizedFileURL == mainBundle
+            guard fm.fileExists(atPath: executableURL.path) else {
+                if isMain {
+                    throw SigningEngineError.liquidGlassPatchFailed("找不到主程序：\\(executableName)")
+                }
+                continue
+            }
+            guard hasMachOMagic(at: executableURL) else {
+                if isMain {
+                    throw SigningEngineError.liquidGlassPatchFailed("主程序不是受支持的 Mach-O 文件")
+                }
+                continue
+            }
+            let patched = try patchMachOSDK26(at: executableURL)
+            if isMain {
+                guard patched else {
+                    throw SigningEngineError.liquidGlassPatchFailed("主程序没有 LC_BUILD_VERSION，无法安全修改 SDK 标记")
+                }
+                mainExecutablePatched = true
+            }
+        }
+
+        guard mainExecutablePatched else {
+            throw SigningEngineError.liquidGlassPatchFailed("主程序 SDK 标记未修改")
+        }
+
+        // 主 App 与 App Extension 都设置兼容性开关；Framework 不需要 UI 兼容标记。
+        for bundleURL in bundles where ["app", "appex"].contains(bundleURL.pathExtension.lowercased()) {
+            let infoURL = bundleURL.appendingPathComponent("Info.plist")
+            guard let data = try? Data(contentsOf: infoURL),
+                  var info = (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String: Any] else {
+                if bundleURL.standardizedFileURL == mainBundle {
+                    throw SigningEngineError.liquidGlassPatchFailed("无法更新主应用 Info.plist")
+                }
+                continue
+            }
+            info["UIDesignRequiresCompatibility"] = false
+            let format = (try? PropertyListSerialization.propertyList(from: data, format: nil).1) ?? .xml
+            let updated = try PropertyListSerialization.data(fromPropertyList: info, format: format, options: 0)
+            try updated.write(to: infoURL, options: .atomic)
+        }
+    }
+
+    /// 原地修改单个 Mach-O 或 FAT/FAT64 文件的 LC_BUILD_VERSION.sdk 字段。
+    /// 遇到越界、损坏的 load command 或不完整的 universal slice 时直接失败，不写入半成品。
+    private static func patchMachOSDK26(at url: URL) throws -> Bool {
+        var data = try Data(contentsOf: url, options: [.mappedIfSafe])
+        guard data.count >= 4 else { return false }
+        let magic = try readMachOUInt32(data, at: 0, littleEndian: false)
+        let patched: Bool
+        switch magic {
+        case 0xFEEDFACE, 0xFEEDFACF, 0xCEFAEDFE, 0xCFFAEDFE:
+            patched = try patchThinMachO(&data)
+        case 0xCAFEBABE, 0xBEBAFECA, 0xCAFEBABF, 0xBFBAFECA:
+            let little = magic == 0xBEBAFECA || magic == 0xBFBAFECA
+            let is64 = magic == 0xCAFEBABF || magic == 0xBFBAFECA
+            let count = Int(try readMachOUInt32(data, at: 4, littleEndian: little))
+            let archSize = is64 ? 32 : 20
+            guard count > 0, count <= (data.count - 8) / archSize else {
+                throw SigningEngineError.liquidGlassPatchFailed("FAT 架构表越界或为空")
+            }
+            var allSlicesPatched = true
+            for index in 0..<count {
+                let entry = 8 + index * archSize
+                let offset: Int
+                let size: Int
+                if is64 {
+                    guard let parsedOffset = Int(exactly: try readMachOUInt64(data, at: entry + 8, littleEndian: little)),
+                          let parsedSize = Int(exactly: try readMachOUInt64(data, at: entry + 16, littleEndian: little)) else {
+                        throw SigningEngineError.liquidGlassPatchFailed("FAT64 slice 范围超出设备寻址能力")
+                    }
+                    offset = parsedOffset
+                    size = parsedSize
+                } else {
+                    offset = Int(try readMachOUInt32(data, at: entry + 8, littleEndian: little))
+                    size = Int(try readMachOUInt32(data, at: entry + 12, littleEndian: little))
+                }
+                guard offset >= 0, size >= 4, offset <= data.count, size <= data.count - offset else {
+                    throw SigningEngineError.liquidGlassPatchFailed("FAT slice 数据范围无效")
+                }
+                var slice = data.subdata(in: offset..<(offset + size))
+                guard try patchThinMachO(&slice) else {
+                    allSlicesPatched = false
+                    break
+                }
+                data.replaceSubrange(offset..<(offset + size), with: slice)
+            }
+            patched = allSlicesPatched
+        default:
+            return false
+        }
+        guard patched else { return false }
+        try data.write(to: url, options: .atomic)
+        return true
+    }
+
+    private static func patchThinMachO(_ data: inout Data) throws -> Bool {
+        guard data.count >= 28 else {
+            throw SigningEngineError.liquidGlassPatchFailed("Mach-O header 不完整")
+        }
+        let magic = try readMachOUInt32(data, at: 0, littleEndian: false)
+        let is64: Bool
+        let little: Bool
+        switch magic {
+        case 0xFEEDFACE: is64 = false; little = false
+        case 0xFEEDFACF: is64 = true; little = false
+        case 0xCEFAEDFE: is64 = false; little = true
+        case 0xCFFAEDFE: is64 = true; little = true
+        default: return false
+        }
+        let headerSize = is64 ? 32 : 28
+        guard data.count >= headerSize else {
+            throw SigningEngineError.liquidGlassPatchFailed("Mach-O header 长度不足")
+        }
+        let commandCount = Int(try readMachOUInt32(data, at: 16, littleEndian: little))
+        let commandBytes = Int(try readMachOUInt32(data, at: 20, littleEndian: little))
+        guard commandBytes <= data.count - headerSize,
+              commandCount <= commandBytes / 8 else {
+            throw SigningEngineError.liquidGlassPatchFailed("Mach-O load command 区域越界")
+        }
+        let commandEnd = headerSize + commandBytes
+        var cursor = headerSize
+        var foundBuildVersion = false
+        for _ in 0..<commandCount {
+            guard cursor <= commandEnd - 8 else {
+                throw SigningEngineError.liquidGlassPatchFailed("Mach-O load command 截断")
+            }
+            let command = try readMachOUInt32(data, at: cursor, littleEndian: little)
+            let commandSize = Int(try readMachOUInt32(data, at: cursor + 4, littleEndian: little))
+            guard commandSize >= 8, commandSize <= commandEnd - cursor else {
+                throw SigningEngineError.liquidGlassPatchFailed("Mach-O load command 长度无效")
+            }
+            if command == 0x32 { // LC_BUILD_VERSION
+                guard commandSize >= 24 else {
+                    throw SigningEngineError.liquidGlassPatchFailed("LC_BUILD_VERSION 长度不足")
+                }
+                try writeMachOUInt32(&data, at: cursor + 16, value: 0x001A0000, littleEndian: little)
+                foundBuildVersion = true
+            }
+            cursor += commandSize
+        }
+        return foundBuildVersion
+    }
+
+    private static func readMachOUInt32(_ data: Data, at offset: Int, littleEndian: Bool) throws -> UInt32 {
+        guard offset >= 0, offset <= data.count - 4 else {
+            throw SigningEngineError.liquidGlassPatchFailed("读取 Mach-O 字段时发生越界")
+        }
+        let bytes = (UInt32(data[offset]), UInt32(data[offset + 1]), UInt32(data[offset + 2]), UInt32(data[offset + 3]))
+        if littleEndian {
+            return bytes.0 | (bytes.1 << 8) | (bytes.2 << 16) | (bytes.3 << 24)
+        }
+        return (bytes.0 << 24) | (bytes.1 << 16) | (bytes.2 << 8) | bytes.3
+    }
+
+    private static func readMachOUInt64(_ data: Data, at offset: Int, littleEndian: Bool) throws -> UInt64 {
+        let low = UInt64(try readMachOUInt32(data, at: offset + (littleEndian ? 0 : 4), littleEndian: littleEndian))
+        let high = UInt64(try readMachOUInt32(data, at: offset + (littleEndian ? 4 : 0), littleEndian: littleEndian))
+        return littleEndian ? (high << 32) | low : (low << 32) | high
+    }
+
+    private static func writeMachOUInt32(_ data: inout Data, at offset: Int, value: UInt32, littleEndian: Bool) throws {
+        guard offset >= 0, offset <= data.count - 4 else {
+            throw SigningEngineError.liquidGlassPatchFailed("写入 Mach-O 字段时发生越界")
+        }
+        for index in 0..<4 {
+            let shift = littleEndian ? index * 8 : (3 - index) * 8
+            data[offset + index] = UInt8((value >> UInt32(shift)) & 0xFF)
+        }
     }
 
     // MARK: - 注入
