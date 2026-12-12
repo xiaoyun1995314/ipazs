@@ -1353,8 +1353,7 @@ final class DownloadManager: NSObject, ObservableObject {
     func setPluginFolder(_ folder: String?, for id: UUID) throws {
         guard storageError == nil else { throw ToolError.message(storageError!) }
         guard let index = jobs.firstIndex(where: { $0.id == id }),
-              jobs[index].status == .completed,
-              PackageKind(rawValue: jobs[index].packageKind ?? "")?.isPlugin == true else {
+              jobs[index].status != .failed else {
             throw ToolError.message(AppText.text("找不到可移动的插件文件"))
         }
         var next = jobs
