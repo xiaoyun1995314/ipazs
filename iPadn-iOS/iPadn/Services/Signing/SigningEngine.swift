@@ -288,27 +288,59 @@ enum SigningEngine {
     /// 列出主 .app 内部的普通文件（不暴露 ZIP 元数据或路径逃逸条目）。
     static func listAppFiles(in ipaURL: URL) throws -> [AppArchiveFile] {
         let fm = FileManager.default
+        guard ipaURL.isFileURL, fm.fileExists(atPath: ipaURL.path) else {
+            throw SigningEngineError.missingInput(ipaURL.lastPathComponent)
+        }
         let root = fm.temporaryDirectory.appendingPathComponent("IPAFileList-\(UUID().uuidString)", isDirectory: true)
         try fm.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: root) }
         do { try fm.unzipItem(at: ipaURL, to: root) }
-        catch { throw SigningEngineError.unpackFailed(error.localizedDescription) }
+        catch { throw SigningEngineError.unpackFailed("IPA 解压失败：\(error.localizedDescription)") }
+
         let payload = root.appendingPathComponent("Payload", isDirectory: true)
-        let apps = (try? fm.contentsOfDirectory(at: payload, includingPropertiesForKeys: nil)) ?? []
-        guard let app = apps.first(where: { $0.pathExtension.lowercased() == "app" }) else { throw SigningEngineError.noPayload }
-        let prefix = app.path + "/"
-        guard let enumerator = fm.enumerator(at: app, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey], options: [.skipsHiddenFiles]) else { return [] }
+        var isDirectory: ObjCBool = false
+        guard fm.fileExists(atPath: payload.path, isDirectory: &isDirectory), isDirectory.boolValue else {
+            throw SigningEngineError.noPayload
+        }
+        let apps: [URL]
+        do {
+            apps = try fm.contentsOfDirectory(at: payload, includingPropertiesForKeys: [.isDirectoryKey])
+        } catch {
+            throw SigningEngineError.unpackFailed("无法读取 Payload 目录：\(error.localizedDescription)")
+        }
+        guard let app = apps.first(where: { $0.pathExtension.lowercased() == "app" }) else {
+            throw SigningEngineError.noPayload
+        }
+
+        let appPath = app.standardizedFileURL.path
+        let prefix = appPath.hasSuffix("/") ? appPath : appPath + "/"
+        var enumerationError: Error?
+        guard let enumerator = fm.enumerator(
+            at: app,
+            includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey],
+            options: [],
+            errorHandler: { _, error in enumerationError = error; return false }
+        ) else {
+            throw SigningEngineError.unpackFailed("无法建立 App 文件目录读取器")
+        }
+
         var result: [AppArchiveFile] = []
         for case let url as URL in enumerator {
-            guard let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
-                  values.isDirectory != true, values.isSymbolicLink != true else { continue }
             let standardized = url.standardizedFileURL.path
             guard standardized.hasPrefix(prefix) else { continue }
             let relative = String(standardized.dropFirst(prefix.count))
-            guard isSafeArchivePath(relative) else { continue }
-            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
-            result.append(AppArchiveFile(relativePath: relative, byteCount: size))
-            if result.count >= 10_000 { break }
+            guard isSafeArchivePath(relative),
+                  let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
+                  values.isRegularFile == true,
+                  values.isSymbolicLink != true else { continue }
+            result.append(AppArchiveFile(relativePath: relative, byteCount: Int64(values.fileSize ?? 0)))
+            if result.count >= 20_000 { break }
+        }
+        if let enumerationError {
+            throw SigningEngineError.unpackFailed("读取 App 文件目录时出错：\(enumerationError.localizedDescription)")
+        }
+        guard !result.isEmpty else {
+            throw SigningEngineError.unpackFailed("已找到 Payload/主 App，但其中没有可读取的普通文件")
         }
         return result.sorted { $0.relativePath.localizedStandardCompare($1.relativePath) == .orderedAscending }
     }
