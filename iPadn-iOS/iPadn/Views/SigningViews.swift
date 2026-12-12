@@ -1338,7 +1338,7 @@ private struct SigningAdvancedSettingsView: View {
                     savedPresetBundleID = bundleID
                     savedPresetDisplayName = displayName
                     savedPresetVersion = version
-                    savedPresetPluginIDs = selectedPluginIDs.map(\\.uuidString).sorted().joined(separator: ",")
+                    savedPresetPluginIDs = selectedPluginIDs.map(\.uuidString).sorted().joined(separator: ",")
                     savedPresetAutoInstall = autoInstallAfterSign
                     savedPresetExists = true
                 }
