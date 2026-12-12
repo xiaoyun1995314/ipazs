@@ -1414,6 +1414,7 @@ final class DownloadManager: NSObject, ObservableObject {
                     let effectiveExt: String
                     switch kind {
                     case .dylib: effectiveExt = sourceExt == "framework" || sourceExt == "so" ? sourceExt : "dylib"
+                    case .bundle: effectiveExt = "bundle"
                     case .deb: effectiveExt = "deb"
                     case .zip: effectiveExt = "zip"
                     case .app, .unknown: effectiveExt = sourceExt
@@ -1424,7 +1425,7 @@ final class DownloadManager: NSObject, ObservableObject {
                     if kind == .zip {
                         return try Self.finishZipFile(staging: staging, id: id, job: job)
                     }
-                    if ["deb", "dylib", "framework", "so"].contains(sourceExt) {
+                    if ["deb", "dylib", "framework", "so", "bundle"].contains(sourceExt) {
                         return try Self.finishPluginFile(staging: staging, id: id, job: job, ext: sourceExt)
                     }
                     if sourceExt == "zip" {
