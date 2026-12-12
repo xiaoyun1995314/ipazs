@@ -1555,8 +1555,7 @@ private struct SigningAdvancedSettingsView: View {
 
     private func applyPermissionSelection() {
         let filtered = profilePermissionDictionary.filter { selectedPermissionKeys.contains($0.key) }
-        guard !filtered.isEmpty,
-              let data = try? PropertyListSerialization.data(fromPropertyList: filtered, format: .xml, options: 0),
+        guard let data = try? PropertyListSerialization.data(fromPropertyList: filtered, format: .xml, options: 0),
               let xml = String(data: data, encoding: .utf8) else { return }
         entitlementsXML = xml
     }
@@ -1585,8 +1584,14 @@ private struct SigningAdvancedSettingsView: View {
                 }
                 .font(.subheadline)
                 if profilePermissionDictionary.isEmpty {
-                    ContentUnavailableView("没有可配置的权限", systemImage: "lock.shield",
-                                           description: Text("请先选择包含权限数据的描述文件。"))
+                    VStack(spacing: 8) {
+                        Image(systemName: "lock.shield").font(.title2).foregroundStyle(.secondary)
+                        Text("没有可配置的权限").font(.body.weight(.medium))
+                        Text("请先选择包含权限数据的描述文件。")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 20)
                 } else {
                     TextField("搜索权限名称或标识符", text: $permissionSearchText)
                         .textInputAutocapitalization(.never)
@@ -1632,11 +1637,15 @@ private struct SigningAdvancedSettingsView: View {
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button("确定") { applyPermissionSelection() }
-                    .disabled(profilePermissionDictionary.isEmpty || selectedPermissionKeys.isEmpty)
+                    .disabled(profilePermissionDictionary.isEmpty)
             }
         }
         .onAppear {
             if !permissionSelectionLoaded { loadPermissionSelection(useDefaults: false) }
+        }
+        .onChange(of: selectedProfileID) { _ in
+            permissionSelectionLoaded = false
+            loadPermissionSelection(useDefaults: false)
         }
     }
 
