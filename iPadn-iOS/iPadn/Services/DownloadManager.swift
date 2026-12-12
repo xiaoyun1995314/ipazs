@@ -1349,6 +1349,19 @@ final class DownloadManager: NSObject, ObservableObject {
         }
     }
 
+    /// Assign a completed plugin package to a plugin-library folder. nil means the default library.
+    func setPluginFolder(_ folder: String?, for id: UUID) throws {
+        guard storageError == nil else { throw ToolError.message(storageError!) }
+        guard let index = jobs.firstIndex(where: { $0.id == id }),
+              jobs[index].status == .completed,
+              PackageKind(rawValue: jobs[index].packageKind ?? "")?.isPlugin == true else {
+            throw ToolError.message(AppText.text("找不到可移动的插件文件"))
+        }
+        var next = jobs
+        next[index].pluginFolder = folder?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true ? nil : folder
+        try saveNewJobs(next)
+    }
+
     func importFile(_ source: URL) async throws {
         guard storageError == nil else { throw ToolError.message(storageError!) }
         let id = UUID()
