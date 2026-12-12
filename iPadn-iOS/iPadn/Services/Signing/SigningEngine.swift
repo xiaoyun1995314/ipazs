@@ -388,6 +388,20 @@ enum SigningEngine {
         return output
     }
 
+    /// 校验 IPA 内部相对路径，拒绝绝对路径、空组件与目录穿越。
+    private static func isSafeArchivePath(_ path: String) -> Bool {
+        guard !path.isEmpty,
+              !path.hasPrefix("/"),
+              !path.contains("\\"),
+              !path.unicodeScalars.contains(where: { $0.value == 0 }) else {
+            return false
+        }
+        let components = path.split(separator: "/", omittingEmptySubsequences: false)
+        return !components.isEmpty && components.allSatisfy {
+            !$0.isEmpty && $0 != "." && $0 != ".."
+        }
+    }
+
     private static func mainAppURL(in root: URL) throws -> URL {
         let payload = root.appendingPathComponent("Payload", isDirectory: true)
         let apps = (try? FileManager.default.contentsOfDirectory(at: payload, includingPropertiesForKeys: nil)) ?? []

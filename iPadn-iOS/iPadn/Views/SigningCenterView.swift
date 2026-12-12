@@ -78,7 +78,7 @@ struct SigningCenterView: View {
         .onAppear { consumePendingJob() }
         .onChange(of: route.pendingJob?.id) { _ in consumePendingJob() }
         .sheet(item: $signingJob) { job in
-            SigningSignView(job: job)
+            SigningSignView(job: job, sourceIPAURL: nil)
                 .sheetNotice()
         }
     }

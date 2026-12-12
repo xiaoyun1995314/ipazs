@@ -401,7 +401,7 @@ struct PackagesView: View {
                             Text("点击应用查看详情，向左滑动可快速安装或签名。")
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
-                            未加密的 IPA 可直接签名；已加密的 IPA 需解密成功后才显示签名入口。
+                            Text("未加密的 IPA 可直接签名；已加密的 IPA 需解密成功后才显示签名入口。")
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
                         }

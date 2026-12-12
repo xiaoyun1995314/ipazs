@@ -151,7 +151,7 @@ struct PackageSourceDetailView: View {
         }
         .packageFilePresenter($presentation)
         .sheet(item: $signingJob) { job in
-            SigningSignView(job: job)
+            SigningSignView(job: job, sourceIPAURL: url)
                 .sheetNotice()
                 .environmentObject(store)
                 .environmentObject(manager)
