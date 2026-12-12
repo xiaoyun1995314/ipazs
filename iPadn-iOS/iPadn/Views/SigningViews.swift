@@ -581,6 +581,14 @@ struct SigningSignView: View {
             }
             .packageFilePresenter($presentation)
             .sheetNotice()
+            .onAppear {
+                if signingLog.isEmpty {
+                    signingLog = UserDefaults.standard.stringArray(forKey: "signing_recent_log") ?? []
+                }
+            }
+            .onChange(of: signingLog) { value in
+                UserDefaults.standard.set(Array(value.suffix(100)), forKey: "signing_recent_log")
+            }
             .onChange(of: photoItem) { newItem in
                 Task { await loadPhotoIcon(newItem) }
             }
@@ -604,6 +612,13 @@ struct SigningSignView: View {
                     pluginLoadOrder: $pluginLoadOrder,
                     plugins: injectablePlugins,
                     selectedProfile: signing.selectedProfile,
+                    selectedCertificate: signing.selectedCertificate,
+                    sourceIPAURL: manager.fileURL(job),
+                    targetBundleID: customBundleID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? job.app.bundleID : customBundleID.trimmingCharacters(in: .whitespacesAndNewlines),
+                    certificateFileExists: signing.selectedCertificate.map { FileManager.default.fileExists(atPath: signing.certificateURL(for: $0).path) } ?? false,
+                    profileFileExists: signing.selectedProfile.map { FileManager.default.fileExists(atPath: signing.profileURL(for: $0).path) } ?? false,
+                    passwordAvailable: signing.selectedCertificate.flatMap { signing.password(for: $0) } != nil,
+                    selectedPluginFilesValid: injectablePlugins.filter { selectedPluginIDs.contains($0.id) }.allSatisfy { manager.fileURL($0) != nil },
                     signingLog: $signingLog,
                     autoInstallAfterSign: $autoInstallAfterSign,
                     onAutoMatch: {
@@ -1246,6 +1261,13 @@ private struct SigningAdvancedSettingsView: View {
     @Binding var pluginLoadOrder: [UUID]
     let plugins: [DownloadJob]
     let selectedProfile: SigningProfile?
+    let selectedCertificate: SigningCertificate?
+    let sourceIPAURL: URL?
+    let targetBundleID: String
+    let certificateFileExists: Bool
+    let profileFileExists: Bool
+    let passwordAvailable: Bool
+    let selectedPluginFilesValid: Bool
     @Binding var signingLog: [String]
     @Binding var autoInstallAfterSign: Bool
     @AppStorage("signing_preset_exists") private var savedPresetExists = false
@@ -1517,26 +1539,75 @@ private struct SigningAdvancedSettingsView: View {
     }
 
     private var checkPage: some View {
-        Form {
-            Section("签名前检查范围") {
-                Label("证书和描述文件有效期、Team ID", systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
-                Label("Bundle ID 授权范围和证书列表", systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
-                Label("IPA 主程序、插件文件和签名结果", systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
+        let certificate = selectedCertificate
+        let profile = selectedProfile
+        let certificateNotExpired = certificate.map { $0.expiresAt == nil || $0.expiresAt! > Date() } ?? false
+        let profileNotExpired = profile.map { $0.expiresAt == nil || $0.expiresAt! > Date() } ?? false
+        let teamMatches = certificate != nil && profile != nil &&
+            (certificate!.teamID.isEmpty || profile!.teamID.isEmpty || certificate!.teamID == profile!.teamID)
+        let bundleMatches = profile?.covers(bundleID: targetBundleID) ?? false
+        let certificateAllowed: Bool = {
+            guard let certificate, let profile, let allowed = profile.certificates, !allowed.isEmpty,
+                  let fingerprint = certificate.fingerprint?.replacingOccurrences(of: ":", with: "").uppercased() else { return profile != nil }
+            let values = allowed.compactMap { $0.fingerprint?.replacingOccurrences(of: ":", with: "").uppercased() }
+            return values.isEmpty || values.contains(fingerprint)
+        }()
+        let ipaReady = sourceIPAURL.map { url in
+            url.pathExtension.lowercased() == "ipa" &&
+            FileManager.default.fileExists(atPath: url.path) &&
+            ((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) > 0
+        } ?? false
+
+        return Form {
+            Section("本次签名预检") {
+                preflightRow("IPA 文件", passed: ipaReady,
+                             detail: sourceIPAURL?.lastPathComponent ?? "未找到原始 IPA")
+                preflightRow("p12 证书文件", passed: certificate != nil && certificateFileExists,
+                             detail: certificate?.displayName ?? "尚未选择证书")
+                preflightRow("证书密码", passed: passwordAvailable,
+                             detail: passwordAvailable ? "已从钥匙串读取" : "钥匙串中没有可用密码")
+                preflightRow("证书有效期", passed: certificateNotExpired,
+                             detail: certificate?.expiresAt?.formatted(date: .abbreviated, time: .omitted) ?? (certificate == nil ? "尚未选择证书" : "未提供到期时间"))
+                preflightRow("描述文件文件", passed: profile != nil && profileFileExists,
+                             detail: profile?.displayName ?? "尚未选择描述文件")
+                preflightRow("描述文件有效期", passed: profileNotExpired,
+                             detail: profile?.expiresAt?.formatted(date: .abbreviated, time: .omitted) ?? (profile == nil ? "尚未选择描述文件" : "未提供到期时间"))
+                preflightRow("Team ID 匹配", passed: teamMatches,
+                             detail: teamMatches ? "证书与描述文件一致" : "缺少证书/描述文件或 Team ID 不一致")
+                preflightRow("Bundle ID 授权", passed: bundleMatches,
+                             detail: targetBundleID.isEmpty ? "IPA 未提供 Bundle ID" : targetBundleID)
+                preflightRow("证书在描述文件允许列表中", passed: certificateAllowed,
+                             detail: certificateAllowed ? "匹配或描述文件未限制证书列表" : "当前证书不在允许列表")
+                preflightRow("插件文件", passed: selectedPluginFilesValid,
+                             detail: selectedPluginFilesValid ? "所选插件文件均可读取" : "有插件文件丢失")
+            } footer: {
+                Text("以上为签名前静态预检；真正签名后还会再次校验主程序、嵌套组件和动态库签名。")
             }
             Section("本次处理日志") {
                 if signingLog.isEmpty {
-                    Text("尚无处理记录。开始签名或仅修改后，阶段进度和失败原因会显示在这里。")
+                    Text("尚无处理记录。签名或仅修改后，阶段进度和失败原因会保存在本机。")
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(signingLog.indices, id: \.self) { index in
                         Text(signingLog[index]).font(.footnote).textSelection(.enabled)
                     }
+                    Button("清空日志", role: .destructive) {
+                        signingLog.removeAll()
+                    }
                 }
             }
         }.navigationTitle("检查与日志")
+    }
+
+    private func preflightRow(_ title: String, passed: Bool, detail: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: passed ? "checkmark.circle.fill" : "xmark.circle.fill")
+                .foregroundStyle(passed ? .green : .red)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.body)
+                Text(detail).font(.caption).foregroundStyle(.secondary)
+            }
+        }
     }
 }
 
