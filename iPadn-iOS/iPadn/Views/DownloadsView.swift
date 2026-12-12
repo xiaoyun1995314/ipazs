@@ -1709,7 +1709,7 @@ struct DownloadTaskRow: View {
             }
             if let signing {
                 Button(action: signing) {
-                    Label("去签名", systemImage: "signature")
+                    SigningActionLabel()
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(UX.tint)
                         .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
