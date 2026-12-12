@@ -32,6 +32,7 @@ struct PackagesView: View {
     /// 正在解压的 zip 任务 id。
     @State private var unzippingJobID: UUID?
     @State private var selectedZIPForPlugins: DownloadJob?
+    @State private var pendingPluginFolderAssignment: DownloadJob?
     @StateObject private var pluginFolderStore = PluginLibraryFolderStore()
     @State private var selectedPluginFolder: String?
     @State private var folderNameInput = ""
@@ -306,6 +307,14 @@ struct PackagesView: View {
                     picking = false
                 }.ignoresSafeArea()
             }
+            .sheet(item: $pendingPluginFolderAssignment) { job in
+                PluginFolderAssignmentSheet(job: job, folders: pluginFolderStore.folders) { folder in
+                    do { try manager.setPluginFolder(folder, for: job.id) }
+                    catch { store.errorMessage = error.localizedDescription }
+                }
+                .environmentObject(manager)
+                .sheetNotice()
+            }
             .sheet(item: $selectedZIPForPlugins) { job in
                 ZIPPluginSelectionSheet(job: job, folders: pluginFolderStore.folders) { folder in
                     selectedPluginFolder = folder
@@ -385,6 +394,14 @@ struct PackagesView: View {
             }
             .compatibleOnChange(of: sort) { _ in UX.feedback() }
             .task { await refreshFiles() }
+            .task(id: pluginAssignmentPromptKey) {
+                await manager.loaded()
+                let prompted = Set(UserDefaults.standard.stringArray(forKey: "pluginLibrary.promptedDownloadIDs.v1") ?? [])
+                if let job = manager.jobs.first(where: { $0.status == .completed && $0.origin == "download" && PackageKind(rawValue: $0.packageKind ?? "")?.isPlugin == true && $0.pluginFolderConfirmed != true && !prompted.contains($0.id.uuidString) }) {
+                    UserDefaults.standard.set(Array(prompted.union([job.id.uuidString])), forKey: "pluginLibrary.promptedDownloadIDs.v1")
+                    pendingPluginFolderAssignment = job
+                }
+            }
             .task(id: completionKey) { await refreshFiles(); finishImports() }
             .task(id: ui.fileRevision) { await refreshFiles() }
             .compatibleOnChange(of: service.phase) { _ in Task { await refreshFiles() } }
@@ -394,6 +411,9 @@ struct PackagesView: View {
     }
 
     private var completionKey: [String] { manager.jobs.map { "\($0.id):\($0.status.rawValue)" } }
+    private var pluginAssignmentPromptKey: [String] {
+        manager.jobs.filter { $0.status == .completed && $0.origin == "download" && PackageKind(rawValue: $0.packageKind ?? "")?.isPlugin == true && $0.pluginFolderConfirmed != true }.map { $0.id.uuidString }
+    }
     private var outputRevision: [String] {
         records.records.map { "\($0.id):\($0.state.rawValue):\($0.outputName ?? ""):\($0.outputIdentity ?? "")" }
     }
@@ -1169,6 +1189,7 @@ struct PackagesView: View {
                     ]
                 )
                 .contextMenu {
+                    Button("选择保存文件夹", systemImage: "folder.badge.gearshape") { pendingPluginFolderAssignment = job }
                     Button("保存插件", systemImage: "folder") {
                         exportFile(url, suggestedName: rowName + ".\(ext)", kind: .save)
                     }
@@ -1911,6 +1932,38 @@ private final class PluginLibraryFolderStore: ObservableObject {
     }
     func remove(_ name: String) { folders.removeAll { $0 == name }; save() }
     private func save() { UserDefaults.standard.set(folders, forKey: key) }
+}
+
+
+/// Downloaded plugins pause for an explicit destination choice: the built-in default library or a named folder.
+private struct PluginFolderAssignmentSheet: View {
+    let job: DownloadJob
+    let folders: [String]
+    let onAssign: (String?) -> Void
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Text(job.app.name).font(.headline)
+                    Text("选择此插件在插件库中的保存位置。").font(.caption).foregroundStyle(.secondary)
+                }
+                Section("保存位置") {
+                    Button { onAssign(nil); dismiss() } label: {
+                        Label("默认库", systemImage: "folder")
+                    }
+                    ForEach(folders, id: \.self) { folder in
+                        Button { onAssign(folder); dismiss() } label: {
+                            Label(folder, systemImage: "folder")
+                        }
+                    }
+                }
+            }
+            .navigationTitle("插件保存位置")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("稍后") { dismiss() } } }
+        }
+    }
 }
 
 /// Shows only plugin entries from a ZIP. The archive itself remains in ZIP Library.
