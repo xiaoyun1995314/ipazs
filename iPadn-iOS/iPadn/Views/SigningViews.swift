@@ -654,6 +654,14 @@ struct SigningSignView: View {
                     selectedBatchJobIDs: $selectedBatchJobIDs,
                     availableIPAs: batchIPAJobs,
                     batchIPAURLs: batchIPAURLs,
+                    selectedCertificateID: signing.selectedCertificateID,
+                    selectedProfileID: signing.selectedProfileID,
+                    onSelectPresetCredentials: { certificateID, profileID in
+                        let validCertificateID = certificateID.flatMap { id in signing.certificates.contains(where: { $0.id == id }) ? id : nil }
+                        let validProfileID = profileID.flatMap { id in signing.profiles.contains(where: { $0.id == id }) ? id : nil }
+                        signing.selectCertificate(validCertificateID)
+                        signing.selectProfile(validProfileID)
+                    },
                     signingLog: $signingLog,
                     autoInstallAfterSign: $autoInstallAfterSign,
                     autoShareAfterSign: $autoShareAfterSign,
@@ -1383,6 +1391,9 @@ private struct SigningAdvancedSettingsView: View {
     @Binding var selectedBatchJobIDs: Set<UUID>
     let availableIPAs: [DownloadJob]
     let batchIPAURLs: [UUID: URL]
+    let selectedCertificateID: UUID?
+    let selectedProfileID: UUID?
+    let onSelectPresetCredentials: (UUID?, UUID?) -> Void
     @Binding var signingLog: [String]
     @Binding var autoInstallAfterSign: Bool
     @Binding var autoShareAfterSign: Bool
@@ -1393,6 +1404,8 @@ private struct SigningAdvancedSettingsView: View {
     @AppStorage("signing_preset_plugin_ids") private var savedPresetPluginIDs = ""
     @AppStorage("signing_preset_auto_install") private var savedPresetAutoInstall = false
     @AppStorage("signing_preset_auto_share") private var savedPresetAutoShare = false
+    @AppStorage("signing_preset_certificate_id") private var savedPresetCertificateID = ""
+    @AppStorage("signing_preset_profile_id") private var savedPresetProfileID = ""
     let onAutoMatch: () -> Void
 
     var body: some View {
@@ -1677,6 +1690,8 @@ private struct SigningAdvancedSettingsView: View {
                     savedPresetPluginIDs = pluginLoadOrder.filter { selectedPluginIDs.contains($0) }.map(\.uuidString).joined(separator: ",")
                     savedPresetAutoInstall = autoInstallAfterSign
                     savedPresetAutoShare = autoShareAfterSign
+                    savedPresetCertificateID = selectedCertificateID?.uuidString ?? ""
+                    savedPresetProfileID = selectedProfileID?.uuidString ?? ""
                     savedPresetExists = true
                 }
                 .disabled(bundleID.isEmpty && displayName.isEmpty && version.isEmpty && selectedPluginIDs.isEmpty && !autoInstallAfterSign && !autoShareAfterSign)
@@ -1688,6 +1703,10 @@ private struct SigningAdvancedSettingsView: View {
                     selectedPluginIDs = Set(pluginLoadOrder)
                     autoInstallAfterSign = savedPresetAutoInstall
                     autoShareAfterSign = savedPresetAutoShare
+                    onSelectPresetCredentials(
+                        UUID(uuidString: savedPresetCertificateID),
+                        UUID(uuidString: savedPresetProfileID)
+                    )
                 }
                 .disabled(!savedPresetExists)
                 Button("恢复默认设置", role: .destructive) {
