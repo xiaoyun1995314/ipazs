@@ -1714,7 +1714,6 @@ struct PackagesView: View {
         importAllowsAutoOpen = supportedURLs.count == 1
         products = false
         term = ""
-        let temporary = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().path
         Task { @MainActor in
             for url in supportedURLs {
                 let before = Set(manager.jobs.map(\.id))
