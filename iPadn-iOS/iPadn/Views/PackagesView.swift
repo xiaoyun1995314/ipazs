@@ -1816,9 +1816,9 @@ struct PackagesView: View {
         let supportedURLs: [URL]
         if isZIPLibrary {
             supportedURLs = urls.filter { $0.pathExtension.lowercased() == "zip" }
-        } else if isPluginLibrary {
-            supportedURLs = urls.filter { ["dylib", "deb", "framework"].contains($0.pathExtension.lowercased()) }
         } else {
+            // 插件库手动导入沿用下载页的通用导入逻辑，不按扩展名预先限制；
+            // 由 DownloadManager / PackageKindInspector 识别类型并归入对应分类。
             supportedURLs = urls
         }
         for rejected in urls where !supportedURLs.contains(rejected) {
