@@ -993,9 +993,12 @@ struct SigningSignView: View {
                             .font(.subheadline.weight(.medium))
                         Spacer()
                         Text(verbatim: "\(Int(progress * 100))%")
-                            .font(.caption.monospacedDigit())                            .foregroundStyle(.secondary)
-                    }                    if !detail.isEmpty {
-                        Text(verbatim: detail)                            .font(.caption)
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                    if !detail.isEmpty {
+                        Text(verbatim: detail)
+                            .font(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -1486,11 +1489,14 @@ private struct SigningAdvancedSettingsView: View {
                 NavigationLink { appInfoPage } label: { category("应用信息修改", "名称、Bundle ID、版本、图标替换与缺失尺寸补齐", "app.badge") }
                 NavigationLink { permissionsPage } label: { category("签名权限配置", "描述文件权限、Entitlements、App Groups 等", "lock.shield") }
                     .disabled(!signingEnabled)
-                NavigationLink { pluginPage } label: { category("插件注入", "选择要注入的插件并设置加载顺序", "puzzlepiece.extension") }                NavigationLink { glassPage } label: { category("液态玻璃", "系统版本与 IPA 基础兼容性检查", "sparkles") }
+                NavigationLink { pluginPage } label: { category("插件注入", "选择要注入的插件并设置加载顺序", "puzzlepiece.extension") }
+                NavigationLink { glassPage } label: { category("液态玻璃", "系统版本与 IPA 基础兼容性检查", "sparkles") }
                 NavigationLink { signingPage } label: { category("签名处理", "自动匹配、嵌套签名、完整性检查和批量签名", "ipazs.signature") }
-                    .disabled(!signingEnabled)                NavigationLink { installPage } label: { category("安装配置", "安装名称、应用共存和签名后安装", "iphone") }
                     .disabled(!signingEnabled)
-                NavigationLink { outputPage } label: { category("输出与预设", "保存、分享、原包保留和常用配置", "folder.badge.gearshape") }                NavigationLink { checkPage } label: { category("签名前检查与日志", "证书、描述文件、权限、插件和错误记录", "checklist") }
+                NavigationLink { installPage } label: { category("安装配置", "安装名称、应用共存和签名后安装", "iphone") }
+                    .disabled(!signingEnabled)
+                NavigationLink { outputPage } label: { category("输出与预设", "保存、分享、原包保留和常用配置", "folder.badge.gearshape") }
+                NavigationLink { checkPage } label: { category("签名前检查与日志", "证书、描述文件、权限、插件和错误记录", "checklist") }
                     .disabled(!signingEnabled)
                 if !signingEnabled {
                     Section {
@@ -1983,13 +1989,16 @@ private struct SigningAdvancedSettingsView: View {
         }()
         let ipaReady = ipaInfo != nil
         let osCompatible = ipaInfo.map {
-            $0.minimumOS.isEmpty ||            UIDevice.current.systemVersion.compare($0.minimumOS, options: .numeric) != .orderedAscending
+            $0.minimumOS.isEmpty ||
+                UIDevice.current.systemVersion.compare($0.minimumOS, options: .numeric) != .orderedAscending
         } ?? false
         let batchTargetsAuthorized: Bool = {
-            guard batchSigningEnabled else { return true }            guard let profile, !selectedBatchJobIDs.isEmpty else { return false }
+            guard batchSigningEnabled else { return true }
+            guard let profile, !selectedBatchJobIDs.isEmpty else { return false }
             return selectedBatchJobIDs.allSatisfy { id in
                 guard let url = batchIPAURLs[id],
-                      let appInfo = try? PackageService.inspect(url) else { return false }                return profile.covers(bundleID: appInfo.bundleID)
+                      let appInfo = try? PackageService.inspect(url) else { return false }
+                return profile.covers(bundleID: appInfo.bundleID)
             }
         }()
 
@@ -2282,7 +2291,7 @@ private struct SigningFileManagerView: View {
                         .font(.body.weight(.medium))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
-                    Text("\(file.name.pathExtension.uppercased().isEmpty ? "文件" : file.name.pathExtension.uppercased())  ·  \(file.byteCount.byteLabel)")
+                    Text("\(URL(fileURLWithPath: file.name).pathExtension.uppercased().isEmpty ? "文件" : URL(fileURLWithPath: file.name).pathExtension.uppercased())  ·  \(file.byteCount.byteLabel)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -2660,3 +2669,22 @@ private struct SigningFileManagerView: View {
         let inputURL = workingIPAURL
         do {
             let outputDirectory = FileManager.default.temporaryDirectory.appendingPathComponent("ipazs-file-edits", isDirectory: true)
+            let output = try await Task.detached(priority: .utility) {
+                try SigningEngine.updateAppFile(
+                    in: inputURL,
+                    relativePath: path,
+                    replacementData: data,
+                    replacementSourceURL: source,
+                    remove: remove,
+                    outputDirectory: outputDirectory
+                )
+            }.value
+            workingIPAURL = output
+            onChanged(output)
+            await refresh()
+        } catch {
+            issue = "保存修改失败：\(error.localizedDescription)"
+        }
+        saving = false
+    }
+}
