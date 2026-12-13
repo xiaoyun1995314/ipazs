@@ -400,7 +400,7 @@ struct RootView: View {
     }
 
     private let searchDestination = Destination(id: .search, title: "搜索", symbol: "magnifyingglass", kind: .tabSearch)
-    private let sourcesDestination = Destination(id: .sources, title: "发现", symbol: "globe", kind: nil)
+    private let sourcesDestination = Destination(id: .sources, title: "软件源", symbol: "globe", kind: nil)
     private let downloadsDestination = Destination(id: .downloads, title: "下载", symbol: "arrow.down.circle.fill", kind: .tabDownloads)
     private let packagesDestination = Destination(id: .packages, title: "签名中心", symbol: "doc.text.fill", kind: .tabPackages)
     private let purchasedDestination = Destination(id: .purchased, title: "已购", symbol: "bag.fill", kind: .tabPurchased)
