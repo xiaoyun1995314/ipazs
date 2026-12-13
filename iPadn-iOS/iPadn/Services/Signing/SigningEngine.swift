@@ -1308,8 +1308,9 @@ enum SigningEngine {
             return identifier
         }
 
+        let originalMainID = try bundleID(at: appURL)
         let mainID = request.bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            ? try bundleID(at: appURL)
+            ? originalMainID
             : request.bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
         guard isCovered(mainID) else {
             throw SigningEngineError.signFailed("描述文件不授权主应用 Bundle ID：\(mainID)（授权模式：\(pattern)）")
@@ -1322,9 +1323,19 @@ enum SigningEngine {
         ) else { return }
         for case let componentURL as URL in enumerator
         where ["app", "appex"].contains(componentURL.pathExtension.lowercased()) {
-            let extensionID = try bundleID(at: componentURL)
-            guard isCovered(extensionID) else {
-                throw SigningEngineError.signFailed("描述文件不授权扩展「\(componentURL.lastPathComponent)」：\(extensionID)。请使用包含该扩展 App ID 的描述文件。")
+            guard bundleExecutableURL(at: componentURL) != nil else {
+                if componentURL.pathExtension.lowercased() == "appex" {
+                    throw SigningEngineError.signFailed("扩展缺少有效的可执行文件：\(componentURL.lastPathComponent)")
+                }
+                continue
+            }
+            let originalID = try bundleID(at: componentURL)
+            // 自定义主 Bundle ID 时，嵌套组件的 ID 也会随主 ID 前缀一起更新。
+            let targetID = originalMainID.isEmpty
+                ? originalID
+                : originalID.replacingOccurrences(of: originalMainID, with: mainID)
+            guard isCovered(targetID) else {
+                throw SigningEngineError.signFailed("描述文件不授权组件「\(componentURL.lastPathComponent)」：\(targetID)。请使用包含该组件 App ID 的描述文件。")
             }
         }
     }
@@ -1408,7 +1419,8 @@ enum SigningEngine {
             throw SigningEngineError.signFailed("无法扫描 App Extension")
         }
         for case let extensionURL as URL in enumerator
-        where ["app", "appex"].contains(extensionURL.pathExtension.lowercased()) {
+        where ["app", "appex"].contains(extensionURL.pathExtension.lowercased())
+            && bundleExecutableURL(at: extensionURL) != nil {
             let infoURL = extensionURL.appendingPathComponent("Info.plist")
             guard let infoData = try? Data(contentsOf: infoURL),
                   let info = (try? PropertyListSerialization.propertyList(from: infoData, format: nil)) as? [String: Any],
@@ -1442,14 +1454,25 @@ enum SigningEngine {
             throw SigningEngineError.signFailed("无法扫描嵌套应用和扩展")
         }
 
-        let targets = enumerator.compactMap { $0 as? URL }.filter {
-            ["app", "appex"].contains($0.pathExtension.lowercased())
-        }.sorted {
+        var targets: [URL] = []
+        for case let candidate as URL in enumerator
+        where ["app", "appex"].contains(candidate.pathExtension.lowercased()) {
+            guard let executableURL = bundleExecutableURL(at: candidate) else {
+                if candidate.pathExtension.lowercased() == "appex" {
+                    throw SigningEngineError.signFailed("扩展缺少有效的可执行文件：\(candidate.lastPathComponent)")
+                }
+                // 某些 Watch App 只是容器壳，没有独立可执行文件；由其中的 WatchKit Extension 承担签名。
+                continue
+            }
+            guard hasMachOMagic(at: executableURL) else {
+                throw SigningEngineError.signFailed("组件主程序不是有效的 Mach-O：\(candidate.lastPathComponent)")
+            }
+            targets.append(candidate)
+        }
+        targets.sort {
             let leftDepth = $0.pathComponents.count
             let rightDepth = $1.pathComponents.count
-            return leftDepth == rightDepth
-                ? $0.path < $1.path
-                : leftDepth > rightDepth
+            return leftDepth == rightDepth ? $0.path < $1.path : leftDepth > rightDepth
         }
 
         let rootPath = appURL.standardizedFileURL.path
@@ -1487,6 +1510,20 @@ enum SigningEngine {
                 skipSignPaths: descendants(of: target)
             )
         }
+    }
+
+    private static func bundleExecutableURL(at bundleURL: URL) -> URL? {
+        let infoURL = bundleURL.appendingPathComponent("Info.plist")
+        guard let data = try? Data(contentsOf: infoURL),
+              let info = (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String: Any],
+              let executableName = info["CFBundleExecutable"] as? String,
+              !executableName.isEmpty,
+              !executableName.contains("/"),
+              !executableName.contains("..") else {
+            return nil
+        }
+        let executableURL = bundleURL.appendingPathComponent(executableName)
+        return FileManager.default.fileExists(atPath: executableURL.path) ? executableURL : nil
     }
 
     private static func readBundleIdentifier(at bundleURL: URL) throws -> String {
