@@ -71,7 +71,7 @@ if posix_source.count(marker) != 1:
     raise SystemExit("Unexpected Unicorn qemu/util/oslib-posix.c include layout")
 for include in ["#include <sys/mman.h>", "#include <stdlib.h>"]:
     if include not in posix_source:
-        posix_source = posix_source.replace(marker, marker + "\\n" + include, 1)
+        posix_source = posix_source.replace(marker, marker + "\n" + include, 1)
 posix_source = posix_source.replace(
     "#if defined(CONFIG_POSIX_MEMALIGN)",
     "#if defined(__APPLE__) || defined(CONFIG_POSIX_MEMALIGN)"
@@ -86,7 +86,7 @@ if include not in osdep_source:
     marker = '#include "qemu/osdep.h"'
     if osdep_source.count(marker) != 1:
         raise SystemExit("Unexpected Unicorn qemu/util/osdep.c include layout")
-    osdep.write_text(osdep_source.replace(marker, marker + "\\n" + include, 1))
+    osdep.write_text(osdep_source.replace(marker, marker + "\n" + include, 1))
 PY
 
 SDKROOT="$(xcrun --sdk iphoneos --show-sdk-path)"
