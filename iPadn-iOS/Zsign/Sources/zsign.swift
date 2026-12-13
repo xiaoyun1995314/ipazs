@@ -104,7 +104,7 @@ public enum Zsign {
 			customName,
 			customVersion,
 			adhoc,
-			removeProvision,
+			!removeProvision, // C++ 参数 excludeProvisioning：true 表示写入 embedded.mobileprovision。
 			completion.map { callback in
 				{ success, error in
 					callback(success, error)

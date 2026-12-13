@@ -5,6 +5,7 @@ struct PackageLibraryRow: View {
     let icon: URL?
     let metadata: String
     let status: String
+    var filename: String? = nil
     var symbol: String? = nil
     var color: Color = .secondary
     var iconSize: CGFloat = 54
@@ -102,6 +103,14 @@ struct PackageLibraryRow: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
+        }
+        if let filename, !filename.isEmpty {
+            Text(verbatim: filename)
+                .font(.caption)
+                .foregroundStyle(.tertiary)
+                .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
         }
         HStack(alignment: .firstTextBaseline, spacing: 4) {
             if let symbol {
@@ -247,6 +256,42 @@ enum PackageStage {
         case .plain: return AppText.text("未加密")
         case .unknown: return AppText.text("无法确定加密状态")
         case nil: return AppText.text("尚未检查加密状态")
+        }
+    }
+
+    /// Compact fourth line for the original IPA list: report the source/output state,
+    /// without mixing in unrelated diagnostic details from a previous decrypt attempt.
+    static func sourceListStatus(checking: Bool, detection: IPADetection?, latest: DecryptRecord?, hasOutput: Bool) -> (text: String, symbol: String, color: Color) {
+        if checking {
+            return (AppText.text("正在检查加密状态…"), "circle.dotted", .secondary)
+        }
+        if let latest {
+            let outcome = DecryptOutcomeStyle(latest)
+            if outcome == .running {
+                return (AppText.text("正在解密"), "lock.open", UX.tint)
+            }
+            if outcome == .success && hasOutput {
+                return (AppText.text("已解密"), "checkmark.circle.fill", .green)
+            }
+            if outcome == .partial {
+                return (AppText.text("部分解密"), "exclamationmark.triangle.fill", .orange)
+            }
+            if outcome == .failed || outcome == .interrupted {
+                return (AppText.text("解密未完成"), "exclamationmark.triangle.fill", .orange)
+            }
+            if outcome == .cancelled {
+                return (AppText.text("解密已取消"), "xmark.circle", .secondary)
+            }
+        }
+        switch detection?.state {
+        case .encrypted:
+            return (AppText.text("已加密"), "lock.fill", .primary)
+        case .plain:
+            return (AppText.text("未加密"), "checkmark.seal", .secondary)
+        case .unknown:
+            return (AppText.text("无法确定加密状态"), "questionmark.circle", .orange)
+        case nil:
+            return (AppText.text("尚未检查加密状态"), "circle.dotted", .secondary)
         }
     }
 

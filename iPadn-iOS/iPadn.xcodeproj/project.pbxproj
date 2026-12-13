@@ -531,6 +531,12 @@
 			path = "Views/SigningViews.swift";
 			sourceTree = "<group>";
 		};
+		A730000100000000000000D3 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "Views/SigningCenterView.swift";
+			sourceTree = "<group>";
+		};
 		9C7165EF870A84BE8C05FD9F = {
 			isa = PBXBuildFile;
 			fileRef = 3883336C6654D547EEC00DB6;
@@ -558,6 +564,10 @@
 		A730000200000000000000D2 = {
 			isa = PBXBuildFile;
 			fileRef = A730000100000000000000D1;
+		};
+		A730000200000000000000D4 = {
+			isa = PBXBuildFile;
+			fileRef = A730000100000000000000D3;
 		};
 		DE2B00F9D1374F49D8D7B778 = {
 			isa = PBXFileReference;
@@ -1289,6 +1299,26 @@
 			isa = PBXBuildFile;
 			fileRef = B48068D2D8523DD400DE9F9C;
 		};
+		D3B1A0000000000000000001 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text;
+			path = "Resources/SWCompression-MIT.txt";
+			sourceTree = "<group>";
+		};
+		D3B1A0000000000000000002 = {
+			isa = PBXBuildFile;
+			fileRef = D3B1A0000000000000000001;
+		};
+		D3B1A0000000000000000003 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text;
+			path = "Resources/BitByteData-MIT.txt";
+			sourceTree = "<group>";
+		};
+		D3B1A0000000000000000004 = {
+			isa = PBXBuildFile;
+			fileRef = D3B1A0000000000000000003;
+		};
 		1008C8734C72CA3F7ABDB50E = {
 			isa = PBXFileReference;
 			lastKnownFileType = text.plist.strings;
@@ -1796,6 +1826,36 @@
 			isa = PBXBuildFile;
 			fileRef = C4C7024636D986EEE9BC4648;
 		};
+		F6C8A7D1E3B2456790ABCDEF = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/tsolomko/SWCompression.git";
+			requirement = {
+				kind = exactVersion;
+				version = 4.8.6;
+			};
+		};
+		F6C8A7D1E3B2456790ABCDE0 = {
+			isa = XCSwiftPackageProductDependency;
+			package = F6C8A7D1E3B2456790ABCDEF;
+			productName = SWCompression;
+		};
+		F6C8A7D1E3B2456790ABCDE1 = {
+			isa = PBXBuildFile;
+			productRef = F6C8A7D1E3B2456790ABCDE0;
+		};
+		B1B1B1B1B1B1B1B1B1B1B1B1 = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/tsolomko/BitByteData.git";
+			requirement = {
+				kind = exactVersion;
+				version = 2.0.1;
+			};
+		};
+		B1B1B1B1B1B1B1B1B1B1B1B2 = {
+			isa = XCSwiftPackageProductDependency;
+			package = B1B1B1B1B1B1B1B1B1B1B1B1;
+			productName = BitByteData;
+		};
 		9BC77B6C9BFAFB5749CF4757 = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/weichsel/ZIPFoundation.git";
@@ -1905,6 +1965,7 @@
 				A72002020000000000000C3,
 				A72002040000000000000C5,
 				A730000100000000000000D1,
+				A730000100000000000000D3,
 				DE2B00F9D1374F49D8D7B778,
 				BD7B9C3FE2E498A370E73F90,
 				7A217757AC93BE1C1F3A2658,
@@ -1978,6 +2039,8 @@
 				03D6FDAD4474AB42F9FEA974,
 				0DCDD6B6150838BA6D7A2C9C,
 				B48068D2D8523DD400DE9F9C,
+				D3B1A0000000000000000001,
+				D3B1A0000000000000000003,
 				393950C9B69B23E630913278,
 				B16C09C8BC30D4CC7B42836D,
 				07498F436E837AD5A8268353,
@@ -2165,6 +2228,7 @@
 				054A63263D871A859D740F51,
 				D94830B1B5D4435C2237B1CD,
 				D26B959F167E810EF3A89603,
+				A730000200000000000000D4,
 				B6B13027E2F2F9F9EC6A34E5,
 				751DC79A4A1F6A9B06991073,
 				4081F8E081F38E620E4F6F53,
@@ -2202,6 +2266,8 @@
 				C264D09531E6FF7826C42F20,
 				205361543E379B7DFD2D6733,
 				4850C12D6B2731E5117A603F,
+				D3B1A0000000000000000002,
+				D3B1A0000000000000000004,
 				85310CBF180B460ABE6CA437,
 				5D0F67C75A14F5F9E05AFB4A,
 				C803CD311DF260E5BC8296F3,
@@ -2237,6 +2303,7 @@
 				0E2952C57168E56459E1915B,
 				FBB0AAA487F509339967ECCE,
 				A720000300000000000000A3,
+				F6C8A7D1E3B2456790ABCDE1,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -2567,6 +2634,8 @@
 				0507EAB0D89D8F0B76FF0550,
 				A1966647F322B78313D4AA7A,
 				A720000200000000000000A2,
+				F6C8A7D1E3B2456790ABCDE0,
+				B1B1B1B1B1B1B1B1B1B1B1B2,
 			);
 			productName = iPadn;
 			productReference = DEF93E8F8AC229A0D98BBEFA;
@@ -2984,6 +3053,8 @@
 				9BC77B6C9BFAFB5749CF4757,
 				EE4AA7BC2A1B9AFE2FC641F1,
 				A720000100000000000000A1,
+				F6C8A7D1E3B2456790ABCDEF,
+				B1B1B1B1B1B1B1B1B1B1B1B1,
 			);
 		};
 	};

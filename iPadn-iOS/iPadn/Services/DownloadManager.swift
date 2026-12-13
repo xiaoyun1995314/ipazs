@@ -539,9 +539,53 @@ final class DownloadManager: NSObject, ObservableObject {
             if FileManager.default.fileExists(atPath: LocalResources.stagingURL(job.id).path) { process(job.id) }
             else { fail(job.id, error: ToolError.message(AppText.text("下载文件丢失，请重试"))) }
         }
+        await recoverIPAsMisfiledAsZIP()
         discoverLocalFiles()
         reconcileCompletedLocalizedNames()
         persist(); schedule()
+    }
+
+    /// Earlier builds could mistake an IPA (a ZIP container) for a regular ZIP.
+    /// Inspect legacy .zip files by their IPA structure and move only confirmed
+    /// Payload/*.app archives back into the IPA collection. Ordinary ZIPs and
+    /// plugin archives are left untouched.
+    private func recoverIPAsMisfiledAsZIP() async {
+        let packageDirectory = LocalResources.packages
+        let candidates = await Task.detached(priority: .utility) { () -> [(oldName: String, newName: String, app: StoreApp)] in
+            let fm = FileManager.default
+            let files = (try? fm.contentsOfDirectory(at: packageDirectory, includingPropertiesForKeys: [.isRegularFileKey])) ?? []
+            var recovered: [(String, String, StoreApp)] = []
+            for file in files where file.pathExtension.lowercased() == "zip" {
+                guard (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
+                      let app = try? PackageService.inspect(file) else { continue }
+                let target = file.deletingPathExtension().appendingPathExtension("ipa")
+                guard !fm.fileExists(atPath: target.path) else { continue }
+                do {
+                    try fm.moveItem(at: file, to: target)
+                    recovered.append((file.lastPathComponent, target.lastPathComponent, app))
+                } catch { continue }
+            }
+            return recovered
+        }.value
+
+        guard !candidates.isEmpty else { return }
+        for item in candidates {
+            if let index = jobs.firstIndex(where: { $0.localFilename == item.oldName }) {
+                jobs[index].localFilename = item.newName
+                jobs[index].app = jobs[index].completing(with: item.app)
+                jobs[index].packageKind = PackageKind.app.rawValue
+                jobs[index].rawFormat = nil
+                jobs[index].status = .completed
+            } else {
+                var app = item.app
+                app.category = ""
+                jobs.append(DownloadJob(app: app, status: .completed,
+                                        downloaded: app.size, expected: app.size,
+                                        packageKind: PackageKind.app.rawValue,
+                                        localFilename: item.newName, origin: "import"))
+            }
+        }
+        persist()
     }
 
     /// Heals previously completed jobs whose `app.name` was overwritten by an ASCII Info.plist
@@ -1214,20 +1258,20 @@ final class DownloadManager: NSObject, ObservableObject {
         job.localFilename.flatMap(LocalResources.packageURL)
     }
 
-    /// The file to hand to the share sheet: named after the app and version
-    /// ("OneDrive 26.1.4.ipa") rather than the internal UUID. A hard link, so
-    /// it costs no space; the stored file itself is never renamed.
+    /// The share-sheet copy keeps the source filename; internal storage remains UUID-based.
     func exportURL(_ job: DownloadJob) -> URL? {
         guard let file = fileURL(job) else { return nil }
         let illegal = CharacterSet(charactersIn: "/\\:?%*|\"<>").union(.newlines).union(.controlCharacters)
         let clean = { (s: String) in s.components(separatedBy: illegal).joined(separator: " ").trimmingCharacters(in: .whitespaces) }
-        let name = clean(job.app.name), version = clean(job.storeVersion)
-        let base = [name, version].filter { !$0.isEmpty }.joined(separator: " ")
-        guard !base.isEmpty else { return file }
+        let original = clean(job.originalFilename ?? job.sourceURL?.lastPathComponent ?? file.lastPathComponent)
+        guard !original.isEmpty else { return file }
         let ext = file.pathExtension
+        let exportName = (original as NSString).pathExtension.isEmpty
+            ? original + (ext.isEmpty ? "" : ".\(ext)")
+            : original
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Share", isDirectory: true)
             .appendingPathComponent(job.id.uuidString, isDirectory: true)
-        let target = folder.appendingPathComponent(String(base.prefix(120))).appendingPathExtension(ext)
+        let target = folder.appendingPathComponent(String(exportName.prefix(180)))
         do {
             try? FileManager.default.removeItem(at: folder)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -1349,8 +1393,29 @@ final class DownloadManager: NSObject, ObservableObject {
         }
     }
 
-    func importFile(_ source: URL) async throws {
+    /// Assign a completed plugin package to a plugin-library folder. nil means the default library.
+    func setPluginFolder(_ folder: String?, for id: UUID) throws {
         guard storageError == nil else { throw ToolError.message(storageError!) }
+        guard let index = jobs.firstIndex(where: { $0.id == id }),
+              jobs[index].status != .failed else {
+            throw ToolError.message(AppText.text("找不到可移动的插件文件"))
+        }
+        var next = jobs
+        next[index].pluginFolder = folder?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true ? nil : folder
+        next[index].pluginFolderConfirmed = true
+        try saveNewJobs(next)
+    }
+
+    @discardableResult
+    func importFile(_ source: URL, originalFilename: String? = nil) async throws -> UUID {
+        guard storageError == nil else { throw ToolError.message(storageError!) }
+        // Keep the document picker's security-scoped grant alive across the
+        // detached inspection/copy task. Some Files providers revoke access
+        // as soon as the picker callback returns unless the caller holds it.
+        let hasScopedAccess = source.startAccessingSecurityScopedResource()
+        defer {
+            if hasScopedAccess { source.stopAccessingSecurityScopedResource() }
+        }
         let id = UUID()
         let inspected = try await Task.detached(priority: .userInitiated) {
             try PackageImportService.prepare(source, id: id)
@@ -1362,10 +1427,11 @@ final class DownloadManager: NSObject, ObservableObject {
         var next = jobs
         // 保留原始文件后缀，供 process 阶段按类型分流（ipa / zip / deb / dylib）。
         // origin=import：本地导入，归入应用包页，下载页不显示。
-        next.insert(DownloadJob(id: id, app: inspected, sourceURL: source, status: .processing, origin: "import"), at: 0)
+        next.insert(DownloadJob(id: id, app: inspected, sourceURL: source, status: .processing, originalFilename: originalFilename ?? source.lastPathComponent, origin: "import"), at: 0)
         do { try saveNewJobs(next) }
         catch { try? FileManager.default.removeItem(at: LocalResources.stagingURL(id)); throw error }
         process(id)
+        return id
     }
 
     private func process(_ id: UUID) {
@@ -1411,9 +1477,18 @@ final class DownloadManager: NSObject, ObservableObject {
                     let sourceExt = job.sourceURL?.pathExtension.lowercased() ?? staging.pathExtension.lowercased()
                     // 扩展名可能因导入/iCloud 占位 URL 丢失，先用文件头嗅探兜底分流。
                     let kind = PackageKindInspector.inspect(url: staging)
+                    // 文件选择器 / 软件源可能交付无扩展名的临时副本。IPA 本身是 ZIP，
+                    // 因此不能仅凭 PK 魔数归入 ZIP 库；再用 IPA 内部 Payload/*.app 结构兜底确认。
+                    let isIPA = sourceExt == "ipa" || (sourceExt != "zip" && kind == .zip && (try? PackageService.inspect(staging)) != nil)
+                    if isIPA {
+                        let result = try PackageService.finish(staging: staging, id: id, asset: job.asset)
+                        _ = try? PackageIconService.save(from: LocalResources.packages.appendingPathComponent(result.0), id: id)
+                        return result
+                    }
                     let effectiveExt: String
                     switch kind {
                     case .dylib: effectiveExt = sourceExt == "framework" || sourceExt == "so" ? sourceExt : "dylib"
+                    case .bundle: effectiveExt = "bundle"
                     case .deb: effectiveExt = "deb"
                     case .zip: effectiveExt = "zip"
                     case .app, .unknown: effectiveExt = sourceExt
@@ -1424,7 +1499,7 @@ final class DownloadManager: NSObject, ObservableObject {
                     if kind == .zip {
                         return try Self.finishZipFile(staging: staging, id: id, job: job)
                     }
-                    if ["deb", "dylib", "framework", "so"].contains(sourceExt) {
+                    if ["deb", "dylib", "framework", "so", "bundle"].contains(sourceExt) {
                         return try Self.finishPluginFile(staging: staging, id: id, job: job, ext: sourceExt)
                     }
                     if sourceExt == "zip" {
@@ -1440,13 +1515,25 @@ final class DownloadManager: NSObject, ObservableObject {
                 self.packageIconCache.removeValue(forKey: id)
                 self.jobs[index].localFilename = result.0
                 self.jobs[index].app = job.completing(with: result.1)
+                // 仅插件和 ZIP 使用可见原始文件名去重；IPA 的原名与处理规则保持不变。
+                if result.1.category == "插件" || result.1.category == "压缩包" {
+                    let sourceName = job.originalFilename
+                        ?? job.sourceURL?.lastPathComponent
+                        ?? result.0
+                    self.jobs[index].originalFilename = self.uniqueArchiveFilename(sourceName, excluding: id)
+                }
                 self.jobs[index].packageIconScanned = true
                 self.jobs[index].status = .completed
                 self.jobs[index].downloaded = result.1.size; self.jobs[index].expected = result.1.size
                 self.jobs[index].error = nil
                 // 下载完成后嗅探文件种类（应用 / dylib插件 / deb插件 / 压缩包），供应用包页分组。
                 if let onDisk = LocalResources.packageURL(result.0) {
-                    self.jobs[index].packageKind = PackageKindInspector.inspect(url: onDisk).rawValue
+                    let detectedKind = PackageKindInspector.inspect(url: onDisk)
+                    self.jobs[index].packageKind = detectedKind.rawValue
+                    if detectedKind.isPlugin, ["download", "source"].contains(job.origin),
+                       self.jobs[index].pluginFolderConfirmed == nil {
+                        self.jobs[index].pluginFolderConfirmed = false
+                    }
                 }
                 try? FileManager.default.removeItem(at: LocalResources.stagingURL(id))
                 try? FileManager.default.removeItem(at: LocalResources.resumeURL(id))
@@ -1830,6 +1917,38 @@ final class DownloadManager: NSObject, ObservableObject {
         }
     }
 
+    /// 插件和 ZIP 的用户可见文件名去重。只检查已完成的归档任务；内部文件仍使用 UUID，
+    /// 因此两个并发导入不会争抢同一个物理路径，也不会触碰 IPA。
+    private func uniqueArchiveFilename(_ proposed: String, excluding id: UUID) -> String {
+        let illegal = CharacterSet(charactersIn: "/\\:?%*|\"<>").union(.newlines).union(.controlCharacters)
+        let cleaned = proposed.components(separatedBy: illegal).joined(separator: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let fallback = "文件"
+        let name = cleaned.isEmpty ? fallback : cleaned
+        let ext = (name as NSString).pathExtension
+        let stem = ext.isEmpty ? name : (name as NSString).deletingPathExtension
+        let suffix = ext.isEmpty ? "" : ".\(ext)"
+        let existing = Set(jobs.compactMap { item -> String? in
+            guard item.id != id, item.status == .completed,
+                  item.rawFormat == nil,
+                  (item.app.category == "插件" || item.app.category == "压缩包"),
+                  let filename = item.originalFilename ?? item.sourceURL?.lastPathComponent,
+                  !filename.isEmpty else { return nil }
+            return filename.folding(options: [.caseInsensitive], locale: .current)
+        })
+        if !existing.contains(name.folding(options: [.caseInsensitive], locale: .current)) {
+            return name
+        }
+        var index = 1
+        while true {
+            let candidate = "\(stem)(\(index))\(suffix)"
+            if !existing.contains(candidate.folding(options: [.caseInsensitive], locale: .current)) {
+                return candidate
+            }
+            index += 1
+        }
+    }
+
     /// 名字是否为无意义的哈希串（纯十六进制、无空格/中文/点号分隔），用于兜底替换乱码名。
     nonisolated private static func looksLikeHash(_ name: String) -> Bool {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1852,7 +1971,7 @@ final class DownloadManager: NSObject, ObservableObject {
         let base = PackageService.safeName(displayName)
         let filename = "\(id.uuidString)-\(base.prefix(60)).\(ext)"
         let destination = LocalResources.packages.appendingPathComponent(filename)
-        try? fm.removeItem(at: destination)
+        // UUID-based storage must never delete or replace an existing package.
         try fm.moveItem(at: staging, to: destination)
         var app = job.app
         app.name = displayName
@@ -1871,7 +1990,7 @@ final class DownloadManager: NSObject, ObservableObject {
         let base = PackageService.safeName(displayName)
         let filename = "\(id.uuidString)-\(base.prefix(60)).zip"
         let destination = LocalResources.packages.appendingPathComponent(filename)
-        try? fm.removeItem(at: destination)
+        // UUID-based storage must never delete or replace an existing archive.
         try fm.moveItem(at: staging, to: destination)
         var app = job.app
         app.name = displayName
@@ -1996,6 +2115,10 @@ extension DownloadManager: URLSessionDownloadDelegate {
         deliveries.begin()
         LocalResources.ensureDirectoriesExist()
         let received = LocalResources.support.appendingPathComponent("\(id.uuidString)-\(UUID().uuidString).received")
+        let responseFilename = downloadTask.response?.suggestedFilename?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let fallbackFilename = downloadTask.originalRequest?.url?.lastPathComponent
+        let downloadedOriginalFilename = [responseFilename, fallbackFilename]
+            .compactMap { $0 }.first { !$0.isEmpty && $0 != "/" }
         do {
             guard let response = downloadTask.response as? HTTPURLResponse, (200..<300).contains(response.statusCode) else {
                 throw ToolError.message(AppText.text("下载失败（\((downloadTask.response as? HTTPURLResponse)?.statusCode ?? 0)），请重试"))
@@ -2039,6 +2162,9 @@ extension DownloadManager: URLSessionDownloadDelegate {
                 } catch { self.fail(id, error: error); return }
                 guard let updatedIndex = self.jobs.firstIndex(where: { $0.id == id }),
                       [.running, .pausing, .paused, .queued].contains(self.jobs[updatedIndex].status) else { return }
+                if let downloadedOriginalFilename {
+                    self.jobs[updatedIndex].originalFilename = downloadedOriginalFilename
+                }
                 self.tasks.removeValue(forKey: id)
                 self.progressPublishedAt.removeValue(forKey: id)
                 self.jobs[updatedIndex].status = .processing; self.persist(); self.schedule(); self.process(id)

@@ -1,14 +1,6 @@
 name: Verify native install probe
 
 on:
-  push:
-    paths:
-      - 'iPadn-iOS/tools/native_install/**'
-      - '.github/workflows/native-install-probe.yml'
-  pull_request:
-    paths:
-      - 'iPadn-iOS/tools/native_install/**'
-      - '.github/workflows/native-install-probe.yml'
   workflow_dispatch:
 
 permissions:

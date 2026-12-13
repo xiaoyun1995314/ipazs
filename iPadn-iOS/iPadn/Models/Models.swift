@@ -246,10 +246,16 @@ struct DownloadJob: Codable, Identifiable {
     var rawFormat: String?
     /// 下载完成后嗅探出的文件种类（应用 / dylib插件 / deb插件 / 压缩包）。
     var packageKind: String?
+    /// 插件库归属文件夹；nil 表示默认库，兼容旧任务数据。
+    var pluginFolder: String?
+    /// True after a downloaded plugin's destination has been explicitly confirmed.
+    var pluginFolderConfirmed: Bool?
     // Mac App Store package that must be processed by StoreAgent on device;
     // its dpInfo lives in MacPackageSecrets until processing succeeds.
     var protectedMacPackage: Bool?
     var localFilename: String?
+    /// 用户导入或服务器提供的原始文件名，与内部 UUID 存储名分离。
+    var originalFilename: String?
     var error: String?
     /// The download failed because its staging file could not be created:
     /// retrying in the foreground avoids the background session's sandbox.

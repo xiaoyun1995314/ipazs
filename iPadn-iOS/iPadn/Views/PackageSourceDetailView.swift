@@ -121,8 +121,10 @@ struct PackageSourceDetailView: View {
                 Menu {
                     if exists, let url {
                         if let job {
-                            Button("签名", systemImage: "signature") {
+                            Button {
                                 signingJob = job
+                            } label: {
+                                SigningActionLabel()
                             }
                         }
                         Button("重新检查", systemImage: "arrow.clockwise") {
@@ -151,7 +153,7 @@ struct PackageSourceDetailView: View {
         }
         .packageFilePresenter($presentation)
         .sheet(item: $signingJob) { job in
-            SigningSignView(job: job)
+            SigningSignView(job: job, sourceIPAURL: url)
                 .sheetNotice()
                 .environmentObject(store)
                 .environmentObject(manager)
@@ -325,7 +327,7 @@ struct PackageSourceDetailView: View {
                 Label("安装包信息", systemImage: "info.circle")
             }
             NavigationLink { PackageContentsView(file: url) } label: {
-                Label("浏览安装包内容", systemImage: "folder")
+                Label("修改APP包内文件", systemImage: "folder")
             }
             Text(verbatim: url.lastPathComponent)
                 .font(.footnote.monospaced())

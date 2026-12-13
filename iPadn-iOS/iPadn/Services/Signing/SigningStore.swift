@@ -71,6 +71,7 @@ enum SigningStoreError: LocalizedError {
     case invalidProfile
     case emptyFile
     case fileWriteFailed
+    case keychainUnavailable
 
     var errorDescription: String? {
         switch self {
@@ -79,6 +80,7 @@ enum SigningStoreError: LocalizedError {
         case .invalidProfile: return "描述文件解析失败，请检查 mobileprovision"
         case .emptyFile: return "文件为空"
         case .fileWriteFailed: return "文件写入失败"
+        case .keychainUnavailable: return "系统钥匙串暂时不可用，证书未导入，请稍后重试"
         }
     }
 }
@@ -95,7 +97,7 @@ private enum SigningKeychain {
         SecItemDelete(query as CFDictionary)
         var attributes = query
         attributes[kSecValueData as String] = Data(password.utf8)
-        attributes[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        attributes[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
         return SecItemAdd(attributes as CFDictionary, nil) == errSecSuccess
     }
 
@@ -195,11 +197,19 @@ final class SigningStore: ObservableObject {
     }
 
     func password(for certificate: SigningCertificate) -> String? {
-        if let value = SigningKeychain.password(account: certificate.id.uuidString) {
+        let account = certificate.id.uuidString
+        if let value = SigningKeychain.password(account: account) {
             return value
         }
-        let fallback = secretsDirectory.appendingPathComponent("\(certificate.id.uuidString).txt")
-        return try? String(contentsOf: fallback, encoding: .utf8)
+
+        // One-time migration for older versions that stored the p12 password
+        // in a protected plaintext file. Keep the old file unless Keychain
+        // confirms the migration, so a temporary Keychain failure loses nothing.
+        let legacyFile = secretsDirectory.appendingPathComponent("\(account).txt")
+        guard let legacyPassword = try? String(contentsOf: legacyFile, encoding: .utf8),
+              SigningKeychain.set(legacyPassword, account: account) else { return nil }
+        try? FileManager.default.removeItem(at: legacyFile)
+        return legacyPassword
     }
 
     func importCertificate(data: Data, originalFileName: String, password: String, displayName: String) throws -> SigningCertificate {
@@ -236,10 +246,11 @@ final class SigningStore: ObservableObject {
             notBefore: metadata.notBefore,
             importedAt: Date()
         )
-        if !SigningKeychain.set(password, account: id.uuidString) {
-            let fallback = secretsDirectory.appendingPathComponent("\(id.uuidString).txt")
-            try? password.write(to: fallback, atomically: true, encoding: .utf8)
-            try? FileManager.default.setAttributes([FileAttributeKey(rawValue: "NSFileProtection"): FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: fallback.path)
+        guard SigningKeychain.set(password, account: id.uuidString) else {
+            // Never create a new plaintext password fallback. Remove the p12
+            // copy too, because it is unusable without its securely stored key.
+            try? FileManager.default.removeItem(at: destination)
+            throw SigningStoreError.keychainUnavailable
         }
         certificates.append(certificate)
         selectedCertificateID = id

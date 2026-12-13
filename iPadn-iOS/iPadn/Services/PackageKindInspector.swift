@@ -11,6 +11,8 @@ enum PackageKind: String, Equatable {
     case dylib
     /// Cydia ar 归档插件包（.deb）。
     case deb
+    /// APP 内资源 Bundle（目录包）。
+    case bundle
     /// 普通 zip，内容无法明确归类。
     case zip
     /// 无法识别。
@@ -22,13 +24,14 @@ enum PackageKind: String, Equatable {
         case .app: return "应用"
         case .dylib: return "插件·动态库"
         case .deb: return "插件·Deb"
+        case .bundle: return "插件·资源包"
         case .zip: return "压缩包"
         case .unknown: return "未知"
         }
     }
 
     /// 是否属于可勾选注入的插件。
-    var isPlugin: Bool { self == .dylib || self == .deb }
+    var isPlugin: Bool { self == .dylib || self == .deb || self == .bundle }
 }
 
 enum PackageKindInspector {
@@ -36,6 +39,10 @@ enum PackageKindInspector {
     /// 读取文件前若干字节判定类型。优先看扩展名，再用文件头魔数确认。
     static func inspect(url: URL) -> PackageKind {
         let ext = url.pathExtension.lowercased()
+        // IPA 本身也是 ZIP 容器；必须先按 .ipa 扩展名识别，不能被通用 ZIP 魔数抢先归入 ZIP 库。
+        if ext == "ipa" { return .app }
+        // 普通 ZIP 始终作为独立压缩包归档。
+        if ext == "zip" { return .zip }
         // 扩展名快速分流，但最终仍以文件头为准。
         let header = readHeader(url, count: 16)
 
@@ -52,12 +59,9 @@ enum PackageKindInspector {
             }
         }
 
-        // ZIP / IPA：魔数 PK\x03\x04（或空包 PK\x05\x06）。
+        // ZIP 始终作为独立压缩包归档，不扫描内部内容来改变分类，也不自动解压或导入插件。
+        // 只有 IPA 扩展名才进入 IPA 解析流程；普通 ZIP 内即使包含 deb / dylib / Framework，也保留在 ZIP 库。
         if header.starts(with: Data("PK".utf8)) {
-            if zipContainsPayload(url) { return .app }
-            // zip 内若打包了 deb / dylib / framework / 越狱插件目录，归为插件。
-            if let kind = zipPluginKind(url) { return kind }
-            // 单文件 dylib 不会进这里；zip 内既无 Payload 也无插件，归为普通压缩包。
             return .zip
         }
 
@@ -66,6 +70,7 @@ enum PackageKindInspector {
         case "ipa": return .app
         case "dylib", "framework", "so": return .dylib
         case "deb": return .deb
+        case "bundle": return .bundle
         case "zip": return .zip
         default: break
         }
@@ -95,17 +100,7 @@ enum PackageKindInspector {
         return archive.entries.contains { $0.hasPayloadApp }
     }
 
-    /// zip 内打包的插件种类：含 deb 条目归 .deb，其余动态库类归 .dylib；无插件返回 nil。
-    private static func zipPluginKind(_ url: URL) -> PackageKind? {
-        guard let archive = ZipDirectory(url: url) else { return nil }
-        var hasDylib = false
-        for entry in archive.entries {
-            let lower = entry.name.lowercased()
-            if lower.hasSuffix(".deb") { return .deb }
-            if entry.hasPluginContent { hasDylib = true }
-        }
-        return hasDylib ? .dylib : nil
-    }
+
 }
 
 private extension ZipEntry {

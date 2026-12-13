@@ -25,7 +25,6 @@ private struct AccountsListContent: View {
     @State private var deleting: AppleAccount?
     @State private var signingOut = false
     @State private var headerAway = false
-    @State private var showingSigningCertificates = false
 
     var body: some View {
         List {
@@ -132,14 +131,6 @@ private struct AccountsListContent: View {
                 NavigationLink(value: AccountRoute.testFlight) { Label("TestFlight", systemImage: "airplane").font(.body.weight(.bold)) }
                     .accessibilityIdentifier("account.testflight")
 #endif
-                Button {
-                    showingSigningCertificates = true
-                    UX.feedback()
-                } label: {
-                    Label("签名证书", systemImage: "key.fill")
-                        .font(.body.weight(.bold))
-                }
-                .accessibilityIdentifier("accounts.signing-certificates")
                 NavigationLink(value: AccountRoute.settings(.root)) {
                     AccountSettingsRow(store: store)
                         .font(.body.weight(.bold))
@@ -163,12 +154,6 @@ private struct AccountsListContent: View {
         }
         .animation(UX.motion(reduceMotion), value: apple.accounts.map(\.id))
         .toolPage().rootTabBar("账号", headerScrolledAway: headerAway)
-        .sheet(isPresented: $showingSigningCertificates) {
-            SigningCertificatesView()
-                .sheetNotice()
-                .environmentObject(store)
-                .environmentObject(store.downloads)
-        }
         .actionConfirmation(isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), title: "移除账号？", message: removalMessage, confirmTitle: "移除账号") {
             guard let id = deleting?.id else { return }
             Task {
@@ -191,8 +176,6 @@ private struct AccountsListContent: View {
 private struct AccountAnnouncementCard: View {
     let announcement: SourceAnnouncement
     let text: String
-    @State private var textWidth: CGFloat = 0
-    @State private var offset: CGFloat = 0
 
     private var isRainbow: Bool {
         announcement.textColor?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "rainbow"
@@ -206,11 +189,47 @@ private struct AccountAnnouncementCard: View {
         }
     }
 
+    /// 明确包含换行的公告按多行完整展示；单行公告保持原有横向循环效果。
+    private var hasExplicitLines: Bool {
+        text.contains("\n") || text.contains("\r")
+    }
+
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isRainbow)) { timeline in
+        Group {
+            if hasExplicitLines {
+                multilineAnnouncement
+            } else {
+                scrollingAnnouncement
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(text)
+    }
+
+    private var multilineAnnouncement: some View {
+        Text(text)
+            .font(.system(size: 15, weight: .medium))
+            .foregroundStyle(foregroundStyle(phase: 0))
+            .multilineTextAlignment(.leading)
+            .lineLimit(nil)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 10)
+    }
+
+    private var scrollingAnnouncement: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: false)) { timeline in
             GeometryReader { geometry in
                 let phase = timeline.date.timeIntervalSinceReferenceDate
                     .truncatingRemainder(dividingBy: 4) / 4
+                let measuredWidth = textWidth
+                let travel = max(0, geometry.size.width + measuredWidth)
+                let progress = timeline.date.timeIntervalSinceReferenceDate
+                    .truncatingRemainder(dividingBy: duration) / duration
+                let x = measuredWidth > geometry.size.width
+                    ? geometry.size.width - progress * travel
+                    : max(0, (geometry.size.width - measuredWidth) / 2)
+
                 Text(text)
                     .font(.system(size: 15, weight: .medium))
                     .foregroundStyle(foregroundStyle(phase: phase))
@@ -224,27 +243,19 @@ private struct AccountAnnouncementCard: View {
                             )
                         }
                     }
-                    .offset(x: textWidth > geometry.size.width ? offset : 0)
-                    .frame(height: 48, alignment: .center)
+                    .offset(x: x)
+                    .frame(height: 48, alignment: .leading)
                     .onPreferenceChange(AccountAnnouncementTextWidthKey.self) { width in
-                        guard width > 0, abs(width - textWidth) > 1 else { return }
+                        guard width > 0 else { return }
                         textWidth = width
-                        guard width > geometry.size.width else {
-                            offset = 0
-                            return
-                        }
-                        offset = geometry.size.width
-                        withAnimation(.linear(duration: duration).repeatForever(autoreverses: false)) {
-                            offset = -width
-                        }
                     }
             }
             .frame(height: 48)
             .clipped()
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(text)
     }
+
+    @State private var textWidth: CGFloat = 0
 
     private func foregroundStyle(phase: Double) -> AnyShapeStyle {
         if isRainbow {
@@ -275,8 +286,8 @@ private struct AccountAnnouncementCard: View {
             opacity: 1
         )
     }
-}
 
+}
 private struct AccountAnnouncementTextWidthKey: PreferenceKey {
     static var defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {

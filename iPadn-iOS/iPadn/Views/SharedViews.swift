@@ -400,13 +400,13 @@ struct RootView: View {
     }
 
     private let searchDestination = Destination(id: .search, title: "搜索", symbol: "magnifyingglass", kind: .tabSearch)
-    private let sourcesDestination = Destination(id: .sources, title: "发现", symbol: "globe", kind: nil)
+    private let sourcesDestination = Destination(id: .sources, title: "软件源", symbol: "globe", kind: nil)
     private let downloadsDestination = Destination(id: .downloads, title: "下载", symbol: "arrow.down.circle.fill", kind: .tabDownloads)
-    private let packagesDestination = Destination(id: .packages, title: "应用包", symbol: "shippingbox.fill", kind: .tabPackages)
+    private let packagesDestination = Destination(id: .packages, title: "签名中心", symbol: "checkmark.seal", kind: .tabPackages)
     private let purchasedDestination = Destination(id: .purchased, title: "已购", symbol: "bag.fill", kind: .tabPurchased)
     private let accountsDestination = Destination(id: .accounts, title: "账号", symbol: "person.crop.circle.fill", kind: .tabAccount)
 
-    /// 底部标签：搜索 / 发现 / 下载 / 应用包 / 账号；已购改为搜索页内入口。
+    /// 底部标签：搜索 / 发现 / 下载 / 签名中心 / 账号；已购改为搜索页内入口。
     private var destinations: [Destination] {
         [searchDestination, sourcesDestination, downloadsDestination, packagesDestination, accountsDestination]
     }
@@ -682,7 +682,7 @@ struct RootView: View {
         switch id {
         case .packages:
             NavigationStack(path: $packages.path) {
-                PackagesView().navigationDestination(for: PackageRoute.self) { route in
+                SigningCenterView().navigationDestination(for: PackageRoute.self) { route in
                     Group {
                         switch route {
                         case .source(let id): PackageSourceDetailView(jobID: id)
@@ -705,14 +705,33 @@ struct RootView: View {
         }
     }
     @ViewBuilder private func tabLabel(_ item: Destination) -> some View {
-        Label(item.title, systemImage: item.symbol)
+        if item.id == .packages {
+            Label {
+                Text(item.title)
+            } icon: {
+                ZStack(alignment: .bottomTrailing) {
+                    Image(systemName: "doc.text.fill")
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(Color.blue, Color.blue.opacity(0.28))
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 10, weight: .bold))
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(.white, .blue)
+                        .offset(x: 4, y: 3)
+                }
+                .font(.system(size: 22, weight: .semibold))
+                .frame(width: 26, height: 26)
+            }
+        } else {
+            Label(item.title, systemImage: item.symbol)
+        }
     }
     @ViewBuilder private func page(_ id: TabID) -> some View {
         switch id {
         case .search: SearchView()
         case .sources: SourcesView(sources: store.sources)
         case .downloads: DownloadsView()
-        case .packages: PackagesView()
+        case .packages: SigningCenterView()
         case .purchased: PurchasedView()
         case .accounts: AccountsView()
         }
