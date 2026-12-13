@@ -937,7 +937,7 @@ struct PackagesView: View {
                             }
                         },
                         RevealAction(title: "分享", systemImage: "square.and.arrow.up", tint: .blue, role: nil) {
-                            exportFile(item.fileURL, suggestedName: item.displayName + ".ipa", kind: .share)
+                            exportFile(item.fileURL, suggestedName: item.fileURL.lastPathComponent, kind: .share)
                         }
                     ]
                 )
@@ -953,8 +953,8 @@ struct PackagesView: View {
                     } else if ui.detections[item.fileURL]?.state != .plain {
                         Button("解密 IPA", systemImage: "lock.open") { ui.requestStart(url: item.fileURL) }
                     }
-                    Button("保存原始 IPA", systemImage: "folder") { exportFile(item.fileURL, suggestedName: item.displayName + ".ipa", kind: .save) }
-                    Button("分享原始 IPA", systemImage: "square.and.arrow.up") { exportFile(item.fileURL, suggestedName: item.displayName + ".ipa", kind: .share) }
+                    Button("保存原始 IPA", systemImage: "folder") { exportFile(item.fileURL, suggestedName: item.fileURL.lastPathComponent, kind: .save) }
+                    Button("分享原始 IPA", systemImage: "square.and.arrow.up") { exportFile(item.fileURL, suggestedName: item.fileURL.lastPathComponent, kind: .share) }
                     Button("重新检查", systemImage: "arrow.triangle.2.circlepath") { Task { await ui.detect(item.fileURL, force: true) } }
                     Button("删除原始 IPA", systemImage: "trash", role: .destructive) { requestDeleteTFProduct(item) }
                         .disabled(ui.protects(url: item.fileURL))
@@ -1349,7 +1349,7 @@ struct PackagesView: View {
                     } else if ui.detections[url]?.state != .plain {
                         Button("解密 IPA", systemImage: "lock.open") { ui.requestStart(url: url) }
                     }
-                    Button("保存原始 IPA", systemImage: "folder") { exportFile(url, suggestedName: displayName + ".ipa", kind: .save) }
+                    Button("保存原始 IPA", systemImage: "folder") { exportFile(url, suggestedName: originalFilename, kind: .save) }
                     Button("分享原始 IPA", systemImage: "square.and.arrow.up") { exportFile(url, suggestedName: originalFilename, kind: .share) }
                     Button("重新检查", systemImage: "arrow.triangle.2.circlepath") { Task { await ui.detect(url, force: true) } }
                     Button("删除文件", systemImage: "trash", role: .destructive) { requestDeleteStandaloneFile(url) }
