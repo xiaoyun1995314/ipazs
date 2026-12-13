@@ -498,7 +498,6 @@ struct SigningCertificatesView: View {
         }
     }
 }
-
 /// 已签名产物的轻量模型。
 struct SignedFile: Identifiable, Hashable {
     let id = UUID()
@@ -997,8 +996,7 @@ struct SigningSignView: View {
                             .font(.subheadline.weight(.medium))
                         Spacer()
                         Text(verbatim: "\(Int(progress * 100))%")
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                            .font(.caption.monospacedDigit())                            .foregroundStyle(.secondary)
                     }
                     if !detail.isEmpty {
                         Text(verbatim: detail)
@@ -1497,8 +1495,7 @@ private struct SigningAdvancedSettingsView: View {
                 NavigationLink { appInfoPage } label: { category("应用信息修改", "名称、Bundle ID、版本、图标替换与缺失尺寸补齐", "app.badge") }
                 NavigationLink { permissionsPage } label: { category("签名权限配置", "描述文件权限、Entitlements、App Groups 等", "lock.shield") }
                     .disabled(!signingEnabled)
-                NavigationLink { pluginPage } label: { category("插件注入", "选择要注入的插件并设置加载顺序", "puzzlepiece.extension") }
-                NavigationLink { glassPage } label: { category("液态玻璃", "系统版本与 IPA 基础兼容性检查", "sparkles") }
+                NavigationLink { pluginPage } label: { category("插件注入", "选择要注入的插件并设置加载顺序", "puzzlepiece.extension") }                NavigationLink { glassPage } label: { category("液态玻璃", "系统版本与 IPA 基础兼容性检查", "sparkles") }
                 NavigationLink { signingPage } label: { category("签名处理", "自动匹配、嵌套签名、完整性检查和批量签名", "ipazs.signature") }
                     .disabled(!signingEnabled)
                 NavigationLink { installPage } label: { category("安装配置", "安装名称、应用共存和签名后安装", "iphone") }
@@ -1997,8 +1994,7 @@ private struct SigningAdvancedSettingsView: View {
         }()
         let ipaReady = ipaInfo != nil
         let osCompatible = ipaInfo.map {
-            $0.minimumOS.isEmpty ||
-            UIDevice.current.systemVersion.compare($0.minimumOS, options: .numeric) != .orderedAscending
+            $0.minimumOS.isEmpty ||            UIDevice.current.systemVersion.compare($0.minimumOS, options: .numeric) != .orderedAscending
         } ?? false
         let batchTargetsAuthorized: Bool = {
             guard batchSigningEnabled else { return true }
@@ -2075,7 +2071,7 @@ private struct SigningAdvancedSettingsView: View {
 
 
 
-/// IPA 内部文件管理：按目录浏览主 App 内容，所有改动生成新的 IPA。
+/// IPA 内部文件管理：采用逐层目录浏览，所有改动生成新的 IPA。
 private struct SigningFileManagerView: View {
     let sourceIPAURL: URL
     let onChanged: (URL) -> Void
@@ -2083,11 +2079,13 @@ private struct SigningFileManagerView: View {
     @State private var files: [SigningEngine.AppArchiveFile] = []
     @State private var appDisplayName = ""
     @State private var currentDirectory = ""
+    @State private var searchText = ""
     @State private var loading = false
     @State private var issue: String?
     @State private var editorPath: String?
     @State private var editorText = ""
     @State private var importing = false
+    @State private var replacementTargetPath: String?
     @State private var saving = false
 
     init(sourceIPAURL: URL, onChanged: @escaping (URL) -> Void) {
@@ -2096,14 +2094,12 @@ private struct SigningFileManagerView: View {
         _workingIPAURL = State(initialValue: sourceIPAURL)
     }
 
-    // 只显示当前目录的直接子项。必须按完整路径组件比较父目录，
-    // 不能只做 hasPrefix / dropFirst，否则相似目录名或多层路径容易串目录。
+    // 只显示当前目录的直接子项，按完整路径组件判断父目录，避免深层文件串入。
     private var visibleFiles: [SigningEngine.AppArchiveFile] {
         files.filter { file in
             let components = file.relativePath.split(separator: "/").map(String.init)
             guard !components.isEmpty else { return false }
-            let parent = components.dropLast().joined(separator: "/")
-            return parent == currentDirectory
+            return components.dropLast().joined(separator: "/") == currentDirectory
         }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
@@ -2117,116 +2113,336 @@ private struct SigningFileManagerView: View {
         })).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     }
 
+    private var filteredFiles: [SigningEngine.AppArchiveFile] {
+        guard !searchText.isEmpty else { return visibleFiles }
+        return visibleFiles.filter { $0.name.localizedCaseInsensitiveContains(searchText) }
+    }
+
+    private var filteredFolders: [String] {
+        guard !searchText.isEmpty else { return visibleFolders }
+        return visibleFolders.filter { $0.localizedCaseInsensitiveContains(searchText) }
+    }
+
     private var directoryTitle: String {
         currentDirectory.isEmpty ? "APP 根目录" : URL(fileURLWithPath: currentDirectory).lastPathComponent
+    }
+
+    private var breadcrumb: String {
+        let suffix = currentDirectory.isEmpty ? "根目录" : currentDirectory.replacingOccurrences(of: "/", with: "  /  ")
+        return "Payload  /  \(appDisplayName.isEmpty ? "APP" : appDisplayName)  /  \(suffix)"
     }
 
     var body: some View {
         List {
             Section {
-                LabeledContent("当前 APP", value: appDisplayName.isEmpty ? workingIPAURL.deletingPathExtension().lastPathComponent : appDisplayName)
-                Text("按文件夹逐层浏览和修改 APP 包内文件。修改会另存为新的 IPA，不覆盖原始包。文本文件可直接编辑；其他文件可导入替换或删除。")
-                    .font(.footnote).foregroundStyle(.secondary)
-                Button("添加 / 替换到当前目录", systemImage: "plus") { importing = true }
-                    .disabled(loading || saving)
-            }
-            Section {
-                if !currentDirectory.isEmpty {
-                    Button {
-                        currentDirectory = (currentDirectory as NSString).deletingLastPathComponent
-                    } label: {
-                        Label("返回上一级", systemImage: "arrowturn-up-left")
+                HStack(spacing: 14) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .fill(UX.tint.opacity(0.13))
+                            .frame(width: 54, height: 54)
+                        Image(systemName: "app")
+                            .font(.system(size: 25, weight: .medium))
+                            .foregroundStyle(UX.tint)
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(appDisplayName.isEmpty ? workingIPAURL.deletingPathExtension().lastPathComponent : appDisplayName)
+                            .font(.headline)
+                            .lineLimit(1)
+                        Text("正在查看 IPA 内部文件")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                    if saving {
+                        ProgressView()
+                    } else if loading {
+                        ProgressView()
+                    } else {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(.green)
                     }
                 }
-                HStack(spacing: 6) {
-                    Image(systemName: "folder").foregroundStyle(UX.tint)
-                    Text(directoryTitle).font(.headline)
-                    Spacer()
-                    Text("\(visibleFolders.count) 个文件夹 · \(visibleFiles.count) 个文件")
-                        .font(.caption).foregroundStyle(.secondary)
+                .padding(.vertical, 5)
+                Text(breadcrumb)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .textSelection(.enabled)
+            }
+
+            if let issue {
+                Section {
+                    Label(issue, systemImage: "exclamationmark.triangle.fill")
+                        .font(.footnote)
+                        .foregroundStyle(.red)
+                        .textSelection(.enabled)
                 }
             }
-            if let issue {
-                Section { Text(issue).font(.footnote).foregroundStyle(.red) }
-            }
-            if loading {
-                Section { ProgressView("正在读取 IPA 文件目录…") }
+
+            if loading && files.isEmpty {
+                Section {
+                    HStack {
+                        Spacer()
+                        ProgressView("正在读取目录…")
+                        Spacer()
+                    }
+                    .padding(.vertical, 24)
+                }
             } else {
-                if !visibleFolders.isEmpty {
-                    Section("文件夹") {
-                        ForEach(visibleFolders, id: \.self) { folder in
+                if !filteredFolders.isEmpty {
+                    Section {
+                        ForEach(filteredFolders, id: \.self) { folder in
                             Button {
-                                currentDirectory = currentDirectory.isEmpty ? folder : currentDirectory + "/" + folder
-                            } label: {
-                                HStack(spacing: 10) {
-                                    Image(systemName: "folder.fill").foregroundStyle(UX.tint)
-                                    Text(folder).foregroundStyle(.primary)
-                                    Spacer()
-                                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                                withAnimation(.easeInOut(duration: 0.18)) {
+                                    currentDirectory = currentDirectory.isEmpty ? folder : currentDirectory + "/" + folder
+                                    searchText = ""
                                 }
-                            }.buttonStyle(.plain)
+                            } label: {
+                                HStack(spacing: 13) {
+                                    Image(systemName: "folder.fill")
+                                        .font(.system(size: 25))
+                                        .foregroundStyle(Color(red: 0.91, green: 0.66, blue: 0.25))
+                                        .frame(width: 34)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(folder)
+                                            .font(.body.weight(.medium))
+                                            .foregroundStyle(.primary)
+                                            .lineLimit(1)
+                                        Text("文件夹")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Image(systemName: "chevron.right")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(.tertiary)
+                                }
+                                .padding(.vertical, 5)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    } header: {
+                        HStack {
+                            Text("文件夹")
+                            Spacer()
+                            Text("\(filteredFolders.count) 项")
+                                .textCase(nil)
                         }
                     }
                 }
-                Section("文件（\(visibleFiles.count)）") {
-                    if visibleFiles.isEmpty {
-                        Text(visibleFolders.isEmpty ? "此目录为空。" : "此目录没有直接文件。")
-                            .foregroundStyle(.secondary)
+
+                Section {
+                    if filteredFiles.isEmpty {
+                        ContentUnavailableView(
+                            searchText.isEmpty ? "此目录暂无文件" : "没有找到匹配文件",
+                            systemImage: searchText.isEmpty ? "folder" : "magnifyingglass",
+                            description: Text(searchText.isEmpty ? "当前目录没有直接文件，可以导入文件到这里。" : "试试其他文件名称。")
+                        )
+                        .listRowBackground(Color.clear)
+                        .padding(.vertical, 12)
                     } else {
-                        ForEach(visibleFiles) { file in
-                            Button { openForEditing(file) } label: {
-                                HStack(spacing: 10) {
-                                    Image(systemName: file.name.lowercased() == "info.plist" ? "doc.text" : "doc")
-                                        .foregroundStyle(UX.tint)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(file.name).foregroundStyle(.primary).lineLimit(1)
-                                        Text(file.byteCount.byteLabel).font(.caption).foregroundStyle(.secondary)
+                        ForEach(filteredFiles) { file in
+                            Button {
+                                openForEditing(file)
+                            } label: {
+                                HStack(spacing: 13) {
+                                    Image(systemName: fileSymbol(for: file.name))
+                                        .font(.system(size: 23))
+                                        .foregroundStyle(file.name.lowercased() == "info.plist" ? .orange : UX.tint)
+                                        .frame(width: 34)
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(file.name)
+                                            .font(.body.weight(.medium))
+                                            .foregroundStyle(.primary)
+                                            .lineLimit(1)
+                                        Text("\(file.name.pathExtension.uppercased().isEmpty ? "文件" : file.name.pathExtension.uppercased())  ·  \(file.byteCount.byteLabel)")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
                                     }
-                                    Spacer()
-                                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+                                    Spacer(minLength: 4)
+                                    Image(systemName: "chevron.right")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(.tertiary)
                                 }
+                                .padding(.vertical, 5)
+                                .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
+                            .contextMenu {
+                                Button("编辑 / 查看", systemImage: "pencil") { openForEditing(file) }
+                                Button("导入替换", systemImage: "arrow.triangle.2.circlepath") {
+                                    replacementTargetPath = file.relativePath
+                                    importing = true
+                                }
+                                Button("删除文件", systemImage: "trash", role: .destructive) {
+                                    Task { await remove(file) }
+                                }
+                            }
                             .swipeActions {
                                 Button("删除", systemImage: "trash", role: .destructive) {
                                     Task { await remove(file) }
                                 }
+                                Button("替换", systemImage: "arrow.triangle.2.circlepath") {
+                                    replacementTargetPath = file.relativePath
+                                    importing = true
+                                }
+                                .tint(UX.tint)
                             }
                         }
+                    }
+                } header: {
+                    HStack {
+                        Text("文件")
+                        Spacer()
+                        Text("\(filteredFiles.count) 项")
+                            .textCase(nil)
                     }
                 }
             }
         }
-        .overlay { if saving { ProgressView("正在重新打包 IPA…") } }
+        .listStyle(.insetGrouped)
+        .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索当前目录")
+        .navigationTitle(currentDirectory.isEmpty ? "修改 APP 包内文件" : directoryTitle)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarLeading) {
+                if !currentDirectory.isEmpty {
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.18)) {
+                            currentDirectory = (currentDirectory as NSString).deletingLastPathComponent
+                            searchText = ""
+                        }
+                    } label: {
+                        Label("返回", systemImage: "chevron.left")
+                    }
+                }
+            }
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Menu {
+                    Button("导入文件到当前目录", systemImage: "plus") {
+                        replacementTargetPath = nil
+                        importing = true
+                    }
+                    Button("刷新目录", systemImage: "arrow.clockwise") {
+                        Task { await refresh() }
+                    }
+                    .disabled(loading || saving)
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .font(.body.weight(.medium))
+                }
+                .disabled(saving)
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            HStack(spacing: 12) {
+                Button {
+                    replacementTargetPath = nil
+                    importing = true
+                } label: {
+                    Label("导入文件", systemImage: "plus")
+                        .font(.body.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(loading || saving)
+
+                Button {
+                    Task { await refresh() }
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.body.weight(.semibold))
+                        .frame(width: 46, height: 44)
+                }
+                .buttonStyle(.bordered)
+                .disabled(loading || saving)
+                .accessibilityLabel("刷新目录")
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 10)
+            .padding(.bottom, 6)
+            .background(.bar)
+        }
+        .overlay {
+            if saving {
+                ZStack {
+                    Color.black.opacity(0.12).ignoresSafeArea()
+                    VStack(spacing: 12) {
+                        ProgressView()
+                        Text("正在保存修改并重新打包 IPA…")
+                            .font(.footnote.weight(.medium))
+                    }
+                    .padding(22)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                }
+            }
+        }
         .task { await refresh() }
         .refreshable { await refresh() }
         .onChange(of: sourceIPAURL) { newURL in
             workingIPAURL = newURL
             currentDirectory = ""
+            searchText = ""
             Task { await refresh() }
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.data], allowsMultipleSelection: false) { result in
             switch result {
             case .success(let urls):
                 guard let url = urls.first else { return }
-                Task { await importReplacement(url) }
-            case .failure(let error): issue = error.localizedDescription
+                let targetPath = replacementTargetPath
+                replacementTargetPath = nil
+                Task { await importReplacement(url, targetPath: targetPath) }
+            case .failure(let error):
+                replacementTargetPath = nil
+                issue = error.localizedDescription
             }
         }
         .sheet(isPresented: Binding(get: { editorPath != nil }, set: { if !$0 { editorPath = nil } })) {
             NavigationStack {
-                TextEditor(text: $editorText)
-                    .font(.system(.body, design: .monospaced))
-                    .padding(8)
-                    .navigationTitle(editorPath.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "编辑文件")
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) { Button("取消") { editorPath = nil } }
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("保存") { Task { await saveTextFile() } }.disabled(saving)
-                        }
+                VStack(spacing: 0) {
+                    HStack {
+                        Image(systemName: "doc.text")
+                            .foregroundStyle(UX.tint)
+                        Text(editorPath ?? "")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                        Spacer()
                     }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 9)
+                    .background(.secondary.opacity(0.08))
+                    TextEditor(text: $editorText)
+                        .font(.system(.body, design: .monospaced))
+                        .padding(8)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                }
+                .navigationTitle(editorPath.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "编辑文件")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("取消") { editorPath = nil }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("保存") { Task { await saveTextFile() } }
+                            .disabled(saving)
+                    }
+                }
             }
+        }
+    }
+
+    private func fileSymbol(for name: String) -> String {
+        switch name.lowercased().split(separator: ".").last.map(String.init) ?? "" {
+        case "plist": return "list.bullet.rectangle"
+        case "json", "xml", "yaml", "yml", "toml", "ini", "conf": return "doc.text"
+        case "dylib", "so", "framework": return "gearshape.2"
+        case "png", "jpg", "jpeg", "gif", "heic", "webp": return "photo"
+        case "strings", "txt", "md", "html", "css", "js": return "doc.plaintext"
+        default: return "doc"
         }
     }
 
@@ -2239,12 +2455,19 @@ private struct SigningFileManagerView: View {
             }.value
             files = result.0
             appDisplayName = result.1
-            if !currentDirectory.isEmpty &&
-                !files.contains(where: { $0.relativePath.hasPrefix(currentDirectory + "/") }) {
-                currentDirectory = ""
+            let components = currentDirectory.split(separator: "/").map(String.init)
+            if !components.isEmpty {
+                let directoryStillExists = files.contains { file in
+                    let pathComponents = file.relativePath.split(separator: "/").map(String.init)
+                    return pathComponents.count > components.count &&
+                        Array(pathComponents.prefix(components.count)) == components
+                }
+                if !directoryStillExists { currentDirectory = "" }
             }
             issue = nil
-        } catch { issue = "读取失败：\(error.localizedDescription)" }
+        } catch {
+            issue = "读取失败：\(error.localizedDescription)"
+        }
         loading = false
     }
 
@@ -2256,13 +2479,15 @@ private struct SigningFileManagerView: View {
                     try SigningEngine.readAppFile(in: inputURL, relativePath: file.relativePath)
                 }.value
                 guard let text = String(data: data, encoding: .utf8) else {
-                    issue = "该文件不是 UTF-8 文本，不能直接编辑。可导入同名文件进行替换。"
+                    issue = "该文件不是 UTF-8 文本，不能直接编辑。可通过长按或左滑导入同名文件替换。"
                     return
                 }
                 editorPath = file.relativePath
                 editorText = text
                 issue = nil
-            } catch { issue = error.localizedDescription }
+            } catch {
+                issue = error.localizedDescription
+            }
         }
     }
 
@@ -2276,10 +2501,10 @@ private struct SigningFileManagerView: View {
         await applyChange(path: file.relativePath, data: nil, source: nil, remove: true)
     }
 
-    private func importReplacement(_ url: URL) async {
+    private func importReplacement(_ url: URL, targetPath: String?) async {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        let path = currentDirectory.isEmpty ? url.lastPathComponent : currentDirectory + "/" + url.lastPathComponent
+        let path = targetPath ?? (currentDirectory.isEmpty ? url.lastPathComponent : currentDirectory + "/" + url.lastPathComponent)
         await applyChange(path: path, data: nil, source: url, remove: false)
     }
 
@@ -2297,7 +2522,9 @@ private struct SigningFileManagerView: View {
             workingIPAURL = output
             onChanged(output)
             await refresh()
-        } catch { issue = "修改失败：\(error.localizedDescription)" }
+        } catch {
+            issue = "修改失败：\(error.localizedDescription)"
+        }
         saving = false
     }
 }
