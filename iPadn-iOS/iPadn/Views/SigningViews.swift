@@ -2067,6 +2067,41 @@ private struct SigningAdvancedSettingsView: View {
 
 
 
+/// 从 IPA 中按需读取图片文件，在文件列表显示真实缩略图。
+private struct SigningArchiveImageThumbnail: View {
+    let ipaURL: URL
+    let relativePath: String
+    @State private var thumbnail: UIImage?
+
+    var body: some View {
+        Group {
+            if let thumbnail {
+                Image(uiImage: thumbnail)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                Image(systemName: "photo")
+                    .font(.system(size: 19))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color(uiColor: .secondarySystemBackground))
+            }
+        }
+        .task(id: ipaURL.path + "|" + relativePath) {
+            thumbnail = nil
+            let input = ipaURL
+            let path = relativePath
+            let data = try? await Task.detached(priority: .utility) {
+                try SigningEngine.readAppFile(in: input,
+                                              relativePath: path,
+                                              maximumByteCount: 8 * 1024 * 1024)
+            }.value
+            guard let data, let image = UIImage(data: data) else { return }
+            thumbnail = image
+        }
+    }
+}
+
 /// IPA 内部文件管理：采用逐层目录浏览，所有改动生成新的 IPA。
 private struct SigningFileManagerView: View {
     let sourceIPAURL: URL
@@ -2288,10 +2323,16 @@ private struct SigningFileManagerView: View {
             openForEditing(file)
         } label: {
             HStack(spacing: 13) {
-                Image(systemName: fileSymbol(for: file.name))
-                    .font(.system(size: 23))
-                    .foregroundStyle(fileColor(for: file.name))
-                    .frame(width: 34)
+                if isImageFile(file.name) {
+                    SigningArchiveImageThumbnail(ipaURL: workingIPAURL, relativePath: file.relativePath)
+                        .frame(width: 38, height: 38)
+                        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                } else {
+                    Image(systemName: fileSymbol(for: file.name))
+                        .font(.system(size: 23))
+                        .foregroundStyle(fileColor(for: file.name))
+                        .frame(width: 38, height: 38)
+                }
                 VStack(alignment: .leading, spacing: 4) {
                     Text(file.name)
                         .font(.body.weight(.medium))
