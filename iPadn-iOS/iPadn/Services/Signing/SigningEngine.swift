@@ -285,26 +285,34 @@ enum SigningEngine {
         var name: String { URL(fileURLWithPath: relativePath).lastPathComponent }
     }
 
-    /// 从 IPA 主 App 的 Info.plist 读取桌面显示名称，不依赖下载文件名或 UUID 前缀。
+    /// 仅读取 ZIP 中央目录定位主 App，不解压整个 IPA。
+    private static func appArchivePrefix(in archive: Archive) throws -> String {
+        for entry in archive {
+            let parts = entry.path.split(separator: "/")
+            guard parts.count >= 3,
+                  parts[0] == "Payload",
+                  parts[1].lowercased().hasSuffix(".app") else { continue }
+            return "Payload/\(parts[1])/"
+        }
+        throw SigningEngineError.noPayload
+    }
+
+    /// 从 IPA 主 App 的 Info.plist 读取桌面显示名称，只提取这一个小文件。
     static func appDisplayName(in ipaURL: URL) throws -> String {
-        let fm = FileManager.default
-        guard ipaURL.isFileURL, fm.fileExists(atPath: ipaURL.path) else {
+        guard ipaURL.isFileURL, FileManager.default.fileExists(atPath: ipaURL.path),
+              let archive = Archive(url: ipaURL, accessMode: .read) else {
             throw SigningEngineError.missingInput(ipaURL.lastPathComponent)
         }
-        let root = fm.temporaryDirectory.appendingPathComponent("IPAAppName-\(UUID().uuidString)", isDirectory: true)
-        try fm.createDirectory(at: root, withIntermediateDirectories: true)
-        defer { try? fm.removeItem(at: root) }
-        do { try fm.unzipItem(at: ipaURL, to: root) }
-        catch { throw SigningEngineError.unpackFailed("IPA 解压失败：\(error.localizedDescription)") }
-        let payload = root.appendingPathComponent("Payload", isDirectory: true)
-        let apps = try fm.contentsOfDirectory(at: payload, includingPropertiesForKeys: [.isDirectoryKey])
-        guard let app = apps.first(where: { $0.pathExtension.lowercased() == "app" }) else {
-            throw SigningEngineError.noPayload
-        }
-        let infoURL = app.appendingPathComponent("Info.plist")
-        guard let data = try? Data(contentsOf: infoURL),
-              let info = (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String: Any] else {
+        let prefix = try appArchivePrefix(in: archive)
+        guard let entry = archive.first(where: { $0.path == prefix + "Info.plist" && $0.type == .file }) else {
             throw SigningEngineError.unpackFailed("无法读取主 App 的 Info.plist")
+        }
+        let temp = FileManager.default.temporaryDirectory.appendingPathComponent("IPAInfo-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: temp) }
+        try archive.extract(entry, to: temp)
+        guard let data = try? Data(contentsOf: temp),
+              let info = (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String: Any] else {
+            throw SigningEngineError.unpackFailed("无法解析主 App 的 Info.plist")
         }
         for key in ["CFBundleDisplayName", "CFBundleName"] {
             if let name = info[key] as? String {
@@ -312,62 +320,24 @@ enum SigningEngine {
                 if !trimmed.isEmpty { return trimmed }
             }
         }
-        return app.deletingPathExtension().lastPathComponent
+        return URL(fileURLWithPath: String(prefix.dropLast())).lastPathComponent
     }
 
-    /// 列出主 .app 内部的普通文件（不暴露 ZIP 元数据或路径逃逸条目）。
+    /// 直接读取 ZIP 中央目录，返回主 .app 内的文件清单；不解压文件内容。
     static func listAppFiles(in ipaURL: URL) throws -> [AppArchiveFile] {
-        let fm = FileManager.default
-        guard ipaURL.isFileURL, fm.fileExists(atPath: ipaURL.path) else {
+        guard ipaURL.isFileURL, FileManager.default.fileExists(atPath: ipaURL.path),
+              let archive = Archive(url: ipaURL, accessMode: .read) else {
             throw SigningEngineError.missingInput(ipaURL.lastPathComponent)
         }
-        let root = fm.temporaryDirectory.appendingPathComponent("IPAFileList-\(UUID().uuidString)", isDirectory: true)
-        try fm.createDirectory(at: root, withIntermediateDirectories: true)
-        defer { try? fm.removeItem(at: root) }
-        do { try fm.unzipItem(at: ipaURL, to: root) }
-        catch { throw SigningEngineError.unpackFailed("IPA 解压失败：\(error.localizedDescription)") }
-
-        let payload = root.appendingPathComponent("Payload", isDirectory: true)
-        var isDirectory: ObjCBool = false
-        guard fm.fileExists(atPath: payload.path, isDirectory: &isDirectory), isDirectory.boolValue else {
-            throw SigningEngineError.noPayload
-        }
-        let apps: [URL]
-        do {
-            apps = try fm.contentsOfDirectory(at: payload, includingPropertiesForKeys: [.isDirectoryKey])
-        } catch {
-            throw SigningEngineError.unpackFailed("无法读取 Payload 目录：\(error.localizedDescription)")
-        }
-        guard let app = apps.first(where: { $0.pathExtension.lowercased() == "app" }) else {
-            throw SigningEngineError.noPayload
-        }
-
-        let appPath = app.standardizedFileURL.path
-        let prefix = appPath.hasSuffix("/") ? appPath : appPath + "/"
-        var enumerationError: Error?
-        guard let enumerator = fm.enumerator(
-            at: app,
-            includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey],
-            options: [],
-            errorHandler: { _, error in enumerationError = error; return false }
-        ) else {
-            throw SigningEngineError.unpackFailed("无法建立 App 文件目录读取器")
-        }
-
+        let prefix = try appArchivePrefix(in: archive)
         var result: [AppArchiveFile] = []
-        for case let url as URL in enumerator {
-            let standardized = url.standardizedFileURL.path
-            guard standardized.hasPrefix(prefix) else { continue }
-            let relative = String(standardized.dropFirst(prefix.count))
-            guard isSafeArchivePath(relative),
-                  let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
-                  values.isRegularFile == true,
-                  values.isSymbolicLink != true else { continue }
-            result.append(AppArchiveFile(relativePath: relative, byteCount: Int64(values.fileSize ?? 0)))
+        for entry in archive {
+            guard entry.type == .file,
+                  entry.path.hasPrefix(prefix) else { continue }
+            let relative = String(entry.path.dropFirst(prefix.count))
+            guard isSafeArchivePath(relative) else { continue }
+            result.append(AppArchiveFile(relativePath: relative, byteCount: Int64(entry.uncompressedSize)))
             if result.count >= 20_000 { break }
-        }
-        if let enumerationError {
-            throw SigningEngineError.unpackFailed("读取 App 文件目录时出错：\(enumerationError.localizedDescription)")
         }
         guard !result.isEmpty else {
             throw SigningEngineError.unpackFailed("已找到 Payload/主 App，但其中没有可读取的普通文件")
@@ -375,25 +345,22 @@ enum SigningEngine {
         return result.sorted { $0.relativePath.localizedStandardCompare($1.relativePath) == .orderedAscending }
     }
 
-    /// 读取文本文件时使用；限制单文件大小，避免把大资源文件载入编辑器。
+    /// 从 ZIP 中只提取用户点击的单个文件；不再完整解压 IPA。
     static func readAppFile(in ipaURL: URL, relativePath: String) throws -> Data {
         guard isSafeArchivePath(relativePath) else { throw SigningEngineError.unpackFailed("文件路径无效") }
-        let fm = FileManager.default
-        let root = fm.temporaryDirectory.appendingPathComponent("IPAFileRead-\(UUID().uuidString)", isDirectory: true)
-        try fm.createDirectory(at: root, withIntermediateDirectories: true)
-        defer { try? fm.removeItem(at: root) }
-        do { try fm.unzipItem(at: ipaURL, to: root) }
-        catch { throw SigningEngineError.unpackFailed(error.localizedDescription) }
-        let app = try mainAppURL(in: root)
-        let target = app.appendingPathComponent(relativePath).standardizedFileURL
-        let resolvedApp = app.resolvingSymlinksInPath()
-        let resolvedTarget = target.resolvingSymlinksInPath()
-        guard resolvedTarget.path.hasPrefix(resolvedApp.path + "/"),
-              let values = try? target.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
-              values.isRegularFile == true, (values.fileSize ?? 0) <= 4 * 1024 * 1024 else {
+        guard ipaURL.isFileURL, FileManager.default.fileExists(atPath: ipaURL.path),
+              let archive = Archive(url: ipaURL, accessMode: .read) else {
+            throw SigningEngineError.missingInput(ipaURL.lastPathComponent)
+        }
+        let prefix = try appArchivePrefix(in: archive)
+        guard let entry = archive.first(where: { $0.path == prefix + relativePath && $0.type == .file }),
+              entry.uncompressedSize <= 4 * 1024 * 1024 else {
             throw SigningEngineError.unpackFailed("文件不存在、不是普通文件或超过 4 MB，不能作为文本编辑")
         }
-        return try Data(contentsOf: target)
+        let temp = FileManager.default.temporaryDirectory.appendingPathComponent("IPAFileRead-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: temp) }
+        try archive.extract(entry, to: temp)
+        return try Data(contentsOf: temp)
     }
 
     /// 单文件增删改均在工作副本上完成，重新打包后返回新 IPA；原包不覆盖。
