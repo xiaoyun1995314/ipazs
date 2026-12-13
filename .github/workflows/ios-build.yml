@@ -129,7 +129,7 @@ jobs:
         env:
           MY_SOURCE_TOKEN: ${{ secrets.MY_SOURCE_TOKEN }}
         with:
-          github-token: ${{ secrets.MY_SOURCE_TOKEN }}
+          github-token: ${{ secrets.MY_SOURCE_TOKEN || github.token }}
           script: |
             const token = process.env.MY_SOURCE_TOKEN;
             if (!token) {
