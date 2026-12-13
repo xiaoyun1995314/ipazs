@@ -14,7 +14,7 @@ struct SourcesView: View {
     @State private var browsing: BrowserLink?
     @State private var showingBuiltinSettings = false
     /// 软件源列表默认收起，点标题行按钮展开/收起。
-    @State private var sourcesExpanded = false
+    @State private var sourcesExpanded = true
 
     var body: some View {
         NavigationStack {
@@ -22,7 +22,6 @@ struct SourcesView: View {
                 VStack(spacing: 18) {
                     headerCard
                     sourcesSection
-                    appsSection
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
