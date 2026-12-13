@@ -697,8 +697,7 @@ struct SigningSignView: View {
                     selectedCertificate: signing.selectedCertificate,
                     sourceIPAURL: signingInputURL,
                     onReplaceSourceIPA: { preparedIPAURL = $0 },
-                    signingEnabled: processingMode == .sign,                    targetBundleID: customBundleID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? job.app.bundleID : customBundleID.trimmingCharacters(in: .whitespacesAndNewlines),                    certificateFileExists: signing.selectedCertificate.map { FileManager.default.fileExists(atPath: signing.certificateURL(for: $0).path) } ?? false,                    profileFileExists: signing.selectedProfile.map { FileManager.default.fileExists(atPath: signing.profileURL(for: $0).path) } ?? false,
-                    passwordAvailable: signing.selectedCertificate.flatMap { signing.password(for: $0) } != nil,
+                    signingEnabled: processingMode == .sign,                    targetBundleID: customBundleID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? job.app.bundleID : customBundleID.trimmingCharacters(in: .whitespacesAndNewlines),                    certificateFileExists: signing.selectedCertificate.map { FileManager.default.fileExists(atPath: signing.certificateURL(for: $0).path) } ?? false,                    profileFileExists: signing.selectedProfile.map { FileManager.default.fileExists(atPath: signing.profileURL(for: $0).path) } ?? false,                    passwordAvailable: signing.selectedCertificate.flatMap { signing.password(for: $0) } != nil,
                     entitlementsValid: entitlementsAreValid(for: signing.selectedProfile),
                     selectedPluginFilesValid: injectablePlugins.filter { selectedPluginIDs.contains($0.id) }.allSatisfy { plugin in
                         guard let url = manager.fileURL(plugin) else { return false }
@@ -1397,8 +1396,7 @@ struct SigningSignView: View {
             }        }
     }
     private func share(_ url: URL, kind: PackageFilePresentation.Kind) {        do {
-            presentation = try PackageFileActions.prepare(url, name: url.lastPathComponent, kind: kind)
-        } catch {
+            presentation = try PackageFileActions.prepare(url, name: url.lastPathComponent, kind: kind)        } catch {
             store.errorMessage = error.localizedDescription
         }
     }
@@ -2097,8 +2095,7 @@ private struct SigningFileManagerView: View {
         return Array(Set(files.compactMap { file -> String? in            let components = file.relativePath.split(separator: "/").map(String.init)
             guard components.count > currentComponents.count,                  Array(components.prefix(currentComponents.count)) == currentComponents else { return nil }
             return components[currentComponents.count]
-        })).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-    }
+        })).sorted { $0.localizedStandardCompare($1) == .orderedAscending }    }
 
     private var filteredFiles: [SigningEngine.AppArchiveFile] {
         guard !searchText.isEmpty else { return visibleFiles }
@@ -2390,7 +2387,7 @@ private struct SigningFileManagerView: View {
                 replacementTargetPath = nil
                 Task { await importReplacement(url, targetPath: targetPath) }
             case .failure(let error):
-                issue = "导入失败：\\(error.localizedDescription)"
+                issue = "导入失败：\(error.localizedDescription)"
             }
         }
         .sheet(isPresented: Binding(get: { previewPath != nil }, set: { if !$0 { previewPath = nil; previewImage = nil; previewZoom = 1 } })) {
