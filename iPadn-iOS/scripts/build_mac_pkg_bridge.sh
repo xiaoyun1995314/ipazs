@@ -62,8 +62,23 @@ header.write_text(header_source.replace(
     "/* __int128_t is provided by Apple Clang on arm64. */"
 ))
 
-# The pinned QEMU osdep.c uses mprotect()/PROT_* directly. Include the
-# POSIX memory-protection declarations explicitly for the iOS cross-build.
+# The pinned QEMU POSIX allocator uses mmap()/PROT_* and memalign().
+# Add Darwin declarations and use posix_memalign on Apple platforms.
+posix = path.parent / "qemu/util/oslib-posix.c"
+posix_source = posix.read_text()
+marker = '#include "qemu/osdep.h"'
+if posix_source.count(marker) != 1:
+    raise SystemExit("Unexpected Unicorn qemu/util/oslib-posix.c include layout")
+for include in ["#include <sys/mman.h>", "#include <stdlib.h>"]:
+    if include not in posix_source:
+        posix_source = posix_source.replace(marker, marker + "\\n" + include, 1)
+posix_source = posix_source.replace(
+    "#if defined(CONFIG_POSIX_MEMALIGN)",
+    "#if defined(__APPLE__) || defined(CONFIG_POSIX_MEMALIGN)"
+)
+posix.write_text(posix_source)
+
+# Keep explicit mmap declarations in osdep.c too: it calls mprotect.
 osdep = path.parent / "qemu/util/osdep.c"
 osdep_source = osdep.read_text()
 include = "#include <sys/mman.h>"
@@ -71,7 +86,7 @@ if include not in osdep_source:
     marker = '#include "qemu/osdep.h"'
     if osdep_source.count(marker) != 1:
         raise SystemExit("Unexpected Unicorn qemu/util/osdep.c include layout")
-    osdep.write_text(osdep_source.replace(marker, marker + "\n" + include, 1))
+    osdep.write_text(osdep_source.replace(marker, marker + "\\n" + include, 1))
 PY
 
 SDKROOT="$(xcrun --sdk iphoneos --show-sdk-path)"
