@@ -316,8 +316,10 @@ enum SigningEngine {
             case .directory:
                 // ZIP 目录项允许且通常以一个 "/" 结尾，只移除这一个目录标记。
                 relative = rawRelative.hasSuffix("/") ? String(rawRelative.dropLast()) : rawRelative
+                // 主 .app 根目录本身不作为列表中的子目录显示。
+                if relative.isEmpty { continue }
                 guard isSafeArchivePath(relative) else {
-                    throw SigningEngineError.unpackFailed("IPA 中存在无效目录路径：\\(rawRelative)")
+                    throw SigningEngineError.unpackFailed("IPA 中存在无效目录路径：\(rawRelative)")
                 }
                 explicitDirectories.insert(relative)
             case .file:
@@ -345,7 +347,7 @@ enum SigningEngine {
                     let parent = components.prefix(depth).joined(separator: "/")
                     // 普通文件不能充当另一个文件的父目录。
                     guard !filePaths.contains(parent) else {
-                        throw SigningEngineError.unpackFailed("IPA 路径层级冲突：文件“\\(parent)”同时被用作目录")
+                        throw SigningEngineError.unpackFailed("IPA 路径层级冲突：文件“\(parent)”同时被用作目录")
                     }
                     inferredDirectories.insert(parent)
                 }
