@@ -2108,6 +2108,7 @@ private struct SigningFileManagerView: View {
     let onChanged: (URL) -> Void
     @State private var workingIPAURL: URL
     @State private var files: [SigningEngine.AppArchiveFile] = []
+    @State private var directories: [String] = []
     @State private var appDisplayName = ""
     @State private var currentDirectory = ""
     @State private var searchText = ""
@@ -2140,14 +2141,12 @@ private struct SigningFileManagerView: View {
 
     private var visibleFolders: [String] {
         let currentComponents = currentDirectory.split(separator: "/").map(String.init)
-        return Array(Set(files.compactMap { file -> String? in
-            let components = file.relativePath.split(separator: "/").map(String.init)
-            // 只有当前目录下还存在更深层路径时，下一层组件才是文件夹。
-            // 直接位于当前目录的 PNG、plist 等文件不能被误加入文件夹列表。
-            guard components.count > currentComponents.count + 1,
+        return directories.compactMap { path -> String? in
+            let components = path.split(separator: "/").map(String.init)
+            guard components.count == currentComponents.count + 1,
                   Array(components.prefix(currentComponents.count)) == currentComponents else { return nil }
-            return components[currentComponents.count]
-        })).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+            return components.last
+        }.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     }
 
     private var filteredFiles: [SigningEngine.AppArchiveFile] {
@@ -2638,16 +2637,19 @@ private struct SigningFileManagerView: View {
         let inputURL = workingIPAURL
         do {
             let result = try await Task.detached(priority: .utility) {
-                (try SigningEngine.listAppFiles(in: inputURL), try SigningEngine.appDisplayName(in: inputURL))
+                (try SigningEngine.listAppFiles(in: inputURL),
+                 try SigningEngine.listAppDirectories(in: inputURL),
+                 try SigningEngine.appDisplayName(in: inputURL))
             }.value
             files = result.0
-            appDisplayName = result.1
+            directories = result.1
+            appDisplayName = result.2
             let components = currentDirectory.split(separator: "/").map(String.init)
             if !components.isEmpty {
-                let directoryStillExists = files.contains { file in
-                    let pathComponents = file.relativePath.split(separator: "/").map(String.init)
-                    return pathComponents.count > components.count &&
-                        Array(pathComponents.prefix(components.count)) == components
+                let directoryStillExists = directories.contains { path in
+                    let pathComponents = path.split(separator: "/").map(String.init)
+                    return pathComponents.count == components.count &&
+                        pathComponents == components
                 }
                 if !directoryStillExists { currentDirectory = "" }
             }
