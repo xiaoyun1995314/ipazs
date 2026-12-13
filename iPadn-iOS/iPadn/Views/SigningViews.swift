@@ -497,8 +497,7 @@ struct SigningCertificatesView: View {
             }
         }
     }
-}/// 已签名产物的轻量模型。
-struct SignedFile: Identifiable, Hashable {
+}/// 已签名产物的轻量模型。struct SignedFile: Identifiable, Hashable {
     let id = UUID()
     let url: URL
     let size: Int64
@@ -997,8 +996,7 @@ struct SigningSignView: View {
                         Text(verbatim: "\(Int(progress * 100))%")
                             .font(.caption.monospacedDigit())                            .foregroundStyle(.secondary)
                     }                    if !detail.isEmpty {
-                        Text(verbatim: detail)
-                            .font(.caption)
+                        Text(verbatim: detail)                            .font(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -1497,8 +1495,7 @@ private struct SigningAdvancedSettingsView: View {
                 NavigationLink { signingPage } label: { category("签名处理", "自动匹配、嵌套签名、完整性检查和批量签名", "ipazs.signature") }
                     .disabled(!signingEnabled)                NavigationLink { installPage } label: { category("安装配置", "安装名称、应用共存和签名后安装", "iphone") }
                     .disabled(!signingEnabled)
-                NavigationLink { outputPage } label: { category("输出与预设", "保存、分享、原包保留和常用配置", "folder.badge.gearshape") }
-                NavigationLink { checkPage } label: { category("签名前检查与日志", "证书、描述文件、权限、插件和错误记录", "checklist") }
+                NavigationLink { outputPage } label: { category("输出与预设", "保存、分享、原包保留和常用配置", "folder.badge.gearshape") }                NavigationLink { checkPage } label: { category("签名前检查与日志", "证书、描述文件、权限、插件和错误记录", "checklist") }
                     .disabled(!signingEnabled)
                 if !signingEnabled {
                     Section {
@@ -1997,8 +1994,7 @@ private struct SigningAdvancedSettingsView: View {
             guard batchSigningEnabled else { return true }            guard let profile, !selectedBatchJobIDs.isEmpty else { return false }
             return selectedBatchJobIDs.allSatisfy { id in
                 guard let url = batchIPAURLs[id],
-                      let appInfo = try? PackageService.inspect(url) else { return false }
-                return profile.covers(bundleID: appInfo.bundleID)
+                      let appInfo = try? PackageService.inspect(url) else { return false }                return profile.covers(bundleID: appInfo.bundleID)
             }
         }()
 
@@ -2397,8 +2393,133 @@ private struct SigningFileManagerView: View {
                 guard let url = urls.first else { return }
                 let targetPath = replacementTargetPath
                 replacementTargetPath = nil
-                Task { await importReplacement(url, targetPath: targetPath) }
-            case .failure(let error):
-                replacementTargetPath = nil
+                Task { await importReplacement(url, targetPath: targetPath) }        }
+        .sheet(isPresented: Binding(get: { editorPath != nil }, set: { if !$0 { editorPath = nil } })) {
+            NavigationStack {
+                VStack(spacing: 0) {
+                    HStack {
+                        Image(systemName: "doc.text")
+                            .foregroundStyle(UX.tint)
+                        Text(editorPath ?? "")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 9)
+                    .background(.secondary.opacity(0.08))
+                    TextEditor(text: $editorText)
+                        .font(.system(.body, design: .monospaced))
+                        .padding(8)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                }
+                .navigationTitle(editorPath.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "编辑文件")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("取消") { editorPath = nil }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("保存") { Task { await saveTextFile() } }
+                            .disabled(saving)
+                    }
+                }
+            }
+        }
+    }
+
+    private func fileSymbol(for name: String) -> String {
+        switch name.lowercased().split(separator: ".").last.map(String.init) ?? "" {
+        case "plist": return "list.bullet.rectangle"
+        case "json", "xml", "yaml", "yml", "toml", "ini", "conf": return "doc.text"
+        case "dylib", "so", "framework": return "gearshape.2"
+        case "png", "jpg", "jpeg", "gif", "heic", "webp": return "photo"
+        case "strings", "txt", "md", "html", "css", "js": return "doc.plaintext"
+        default: return "doc"
+        }
+    }
+
+    private func refresh() async {
+        loading = true
+        let inputURL = workingIPAURL
+        do {
+            let result = try await Task.detached(priority: .utility) {
+                (try SigningEngine.listAppFiles(in: inputURL), try SigningEngine.appDisplayName(in: inputURL))
+            }.value
+            files = result.0
+            appDisplayName = result.1
+            let components = currentDirectory.split(separator: "/").map(String.init)
+            if !components.isEmpty {
+                let directoryStillExists = files.contains { file in
+                    let pathComponents = file.relativePath.split(separator: "/").map(String.init)
+                    return pathComponents.count > components.count &&
+                        Array(pathComponents.prefix(components.count)) == components
+                }
+                if !directoryStillExists { currentDirectory = "" }
+            }
+            issue = nil
+        } catch {
+            issue = "读取失败：\(error.localizedDescription)"
+        }
+        loading = false
+    }
+
+    private func openForEditing(_ file: SigningEngine.AppArchiveFile) {
+        let inputURL = workingIPAURL
+        Task {
+            do {
+                let data = try await Task.detached(priority: .utility) {
+                    try SigningEngine.readAppFile(in: inputURL, relativePath: file.relativePath)
+                }.value
+                guard let text = String(data: data, encoding: .utf8) else {
+                    issue = "该文件不是 UTF-8 文本，不能直接编辑。可通过长按或左滑导入同名文件替换。"
+                    return
+                }
+                editorPath = file.relativePath
+                editorText = text
+                issue = nil
+            } catch {
                 issue = error.localizedDescription
             }
+        }
+    }
+
+    private func saveTextFile() async {
+        guard let path = editorPath else { return }
+        await applyChange(path: path, data: Data(editorText.utf8), source: nil, remove: false)
+        if issue == nil { editorPath = nil }
+    }
+
+    private func remove(_ file: SigningEngine.AppArchiveFile) async {
+        await applyChange(path: file.relativePath, data: nil, source: nil, remove: true)
+    }
+
+    private func importReplacement(_ url: URL, targetPath: String?) async {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let path = targetPath ?? (currentDirectory.isEmpty ? url.lastPathComponent : currentDirectory + "/" + url.lastPathComponent)
+        await applyChange(path: path, data: nil, source: url, remove: false)
+    }
+
+    private func applyChange(path: String, data: Data?, source: URL?, remove: Bool) async {
+        saving = true
+        issue = nil
+        let inputURL = workingIPAURL
+        do {
+            let outputDirectory = FileManager.default.temporaryDirectory.appendingPathComponent("ipazs-file-edits", isDirectory: true)
+            let output = try await Task.detached(priority: .userInitiated) {
+                try SigningEngine.updateAppFile(in: inputURL, relativePath: path,
+                                                replacementData: data, replacementSourceURL: source,
+                                                remove: remove, outputDirectory: outputDirectory)
+            }.value
+            workingIPAURL = output
+            onChanged(output)
+            await refresh()
+        } catch {
+            issue = "修改失败：\(error.localizedDescription)"
+        }
+        saving = false
+    }
+}
