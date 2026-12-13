@@ -1972,7 +1972,7 @@ private struct SigningAdvancedSettingsView: View {
         let osCompatible = ipaInfo.map {
             $0.minimumOS.isEmpty ||
                 UIDevice.current.systemVersion.compare($0.minimumOS, options: .numeric) != .orderedAscending
-        } ?? false()
+        } ?? false
 
         return Form {
             Section {
