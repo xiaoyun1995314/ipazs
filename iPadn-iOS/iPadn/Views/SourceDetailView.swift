@@ -215,14 +215,13 @@ private struct SourceDetailAppRow: View {
                                 .font(.caption).foregroundStyle(.secondary)
                                 .lineLimit(2)
                         }
-                        let attribution = [
-                            app.developer.isEmpty ? nil : app.developer,
-                            app.sourceTitle.isEmpty ? nil : app.sourceTitle
-                        ].compactMap { $0 }
-                        if !attribution.isEmpty {
-                            Text(attribution.joined(separator: " · "))
+                        if !app.developer.isEmpty {
+                            Text("开发者：\(app.developer)")
                                 .font(.caption2).foregroundStyle(.secondary)
-                                .lineLimit(1)
+                        }
+                        if !app.sourceTitle.isEmpty {
+                            Text("软件源：\(app.sourceTitle)")
+                                .font(.caption2).foregroundStyle(.secondary)
                         }
                     }
                     Spacer()
