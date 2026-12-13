@@ -346,16 +346,21 @@ enum SigningEngine {
     }
 
     /// 从 ZIP 中只提取用户点击的单个文件；不再完整解压 IPA。
-    static func readAppFile(in ipaURL: URL, relativePath: String) throws -> Data {
+    static func readAppFile(in ipaURL: URL,
+                            relativePath: String,
+                            maximumByteCount: Int64 = 4 * 1024 * 1024) throws -> Data {
         guard isSafeArchivePath(relativePath) else { throw SigningEngineError.unpackFailed("文件路径无效") }
         guard ipaURL.isFileURL, FileManager.default.fileExists(atPath: ipaURL.path),
               let archive = ZIPFoundation.Archive(url: ipaURL, accessMode: .read) else {
             throw SigningEngineError.missingInput(ipaURL.lastPathComponent)
         }
         let prefix = try appArchivePrefix(in: archive)
-        guard let entry = archive.first(where: { $0.path == prefix + relativePath && $0.type == .file }),
-              entry.uncompressedSize <= 4 * 1024 * 1024 else {
-            throw SigningEngineError.unpackFailed("文件不存在、不是普通文件或超过 4 MB，不能作为文本编辑")
+        guard let entry = archive.first(where: { $0.path == prefix + relativePath && $0.type == .file }) else {
+            throw SigningEngineError.unpackFailed("文件不存在或不是普通文件")
+        }
+        guard entry.uncompressedSize <= UInt64(max(0, maximumByteCount)) else {
+            let limitMB = max(1, maximumByteCount / (1024 * 1024))
+            throw SigningEngineError.unpackFailed("文件超过 \(limitMB) MB 读取上限")
         }
         let temp = FileManager.default.temporaryDirectory.appendingPathComponent("IPAFileRead-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: temp) }
