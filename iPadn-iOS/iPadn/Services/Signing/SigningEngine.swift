@@ -3,9 +3,8 @@
 // 实现闭环：解包 IPA → 定位 Payload/*.app → 复制并注入 dylib/framework →
 // Zsign.sign → 重打包为 signed.ipa。
 //
-// 当前已接入：主应用签名、顺序批量签名、dylib/Framework/SO 注入、受描述文件授权
-// 约束的 Entitlements 编辑、签名结果校验与 IPA 重打包。
-// 尚未接入：多扩展 target 逐项签名、Watch App 处理。
+// 当前已接入：主应用及嵌套 App/Extension/Watch App 逐项签名、顺序批量签名、插件注入、
+// 描述文件授权预检、签名结果校验与 IPA 重打包。
 
 import Foundation
 import ZIPFoundation
@@ -140,9 +139,9 @@ enum SigningEngine {
             try applyInjections(preparedInjections, to: appURL, onUpdate: onUpdate)
         }
 
-        // App Extension 需要在各自 .appex 内嵌入描述文件；Zsign 默认只写主 App 的 profile。
+        // 每个独立 App/Extension（包括 Watch App）都需要自己的 embedded.mobileprovision。
         if request.embedProvision {
-            try embedProvisionInExtensions(appURL: appURL, profileURL: request.profileURL)
+            try embedProvisionInNestedTargets(appURL: appURL, profileURL: request.profileURL)
         }
 
         // 自定义图标：把选中 PNG 缩放覆盖 AppIcon.appiconset 内所有尺寸。
@@ -152,7 +151,7 @@ enum SigningEngine {
         }
 
         onUpdate(SigningProgress(phase: "签名", progress: 0.45, detail: request.certificateURL.lastPathComponent))
-        try signMainApp(appURL: appURL, request: request)
+        try signAppAndNestedTargets(appURL: appURL, request: request, onUpdate: onUpdate)
         try verifySignedApp(appURL: appURL, requireProvision: request.embedProvision)
         onUpdate(SigningProgress(phase: "签名完成", progress: 0.72, detail: request.bundleIdentifier.isEmpty ? appURL.lastPathComponent : request.bundleIdentifier))
 
@@ -1321,7 +1320,8 @@ enum SigningEngine {
             includingPropertiesForKeys: [.isDirectoryKey],
             options: [.skipsHiddenFiles]
         ) else { return }
-        for case let componentURL as URL in enumerator where componentURL.pathExtension.lowercased() == "appex" {
+        for case let componentURL as URL in enumerator
+        where ["app", "appex"].contains(componentURL.pathExtension.lowercased()) {
             let extensionID = try bundleID(at: componentURL)
             guard isCovered(extensionID) else {
                 throw SigningEngineError.signFailed("描述文件不授权扩展「\(componentURL.lastPathComponent)」：\(extensionID)。请使用包含该扩展 App ID 的描述文件。")
@@ -1373,10 +1373,10 @@ enum SigningEngine {
                       SigningGateway.isSigned(executablePath: nestedExecutableURL.path) else {
                     throw SigningEngineError.signFailed("嵌套组件签名校验失败：\(itemURL.lastPathComponent)")
                 }
-                if ext == "appex", requireProvision {
-                    let extensionProfile = itemURL.appendingPathComponent("embedded.mobileprovision")
-                    guard FileManager.default.fileExists(atPath: extensionProfile.path) else {
-                        throw SigningEngineError.signFailed("扩展缺少内嵌描述文件：\(itemURL.lastPathComponent)")
+                if ["app", "appex"].contains(ext), requireProvision {
+                    let nestedProfile = itemURL.appendingPathComponent("embedded.mobileprovision")
+                    guard FileManager.default.fileExists(atPath: nestedProfile.path) else {
+                        throw SigningEngineError.signFailed("嵌套应用或扩展缺少内嵌描述文件：\(itemURL.lastPathComponent)")
                     }
                 }
             } else if ext == "dylib" {
@@ -1387,9 +1387,9 @@ enum SigningEngine {
         }
     }
 
-    /// 将已通过 Bundle ID 授权检查的描述文件复制到每个 App Extension。
-    /// Zsign 递归签署 .appex，但其默认逻辑只在主 .app 写入 embedded.mobileprovision。
-    private static func embedProvisionInExtensions(appURL: URL, profileURL: URL) throws {
+    /// 将当前描述文件复制到每个独立嵌套 App/Extension，包括 Watch App 及其 WatchKit Extension。
+    /// 每个目标的 Bundle ID 已在签名前统一完成授权范围检查。
+    private static func embedProvisionInNestedTargets(appURL: URL, profileURL: URL) throws {
         let fm = FileManager.default
         let profileData: Data
         do {
@@ -1407,24 +1407,104 @@ enum SigningEngine {
         ) else {
             throw SigningEngineError.signFailed("无法扫描 App Extension")
         }
-        for case let extensionURL as URL in enumerator where extensionURL.pathExtension.lowercased() == "appex" {
+        for case let extensionURL as URL in enumerator
+        where ["app", "appex"].contains(extensionURL.pathExtension.lowercased()) {
             let infoURL = extensionURL.appendingPathComponent("Info.plist")
             guard let infoData = try? Data(contentsOf: infoURL),
                   let info = (try? PropertyListSerialization.propertyList(from: infoData, format: nil)) as? [String: Any],
                   let identifier = info["CFBundleIdentifier"] as? String,
                   !identifier.isEmpty else {
-                throw SigningEngineError.signFailed("无法读取扩展 Bundle ID：\(extensionURL.lastPathComponent)")
+                throw SigningEngineError.signFailed("无法读取嵌套应用/扩展 Bundle ID：\(extensionURL.lastPathComponent)")
             }
             let destination = extensionURL.appendingPathComponent("embedded.mobileprovision")
             do {
                 try profileData.write(to: destination, options: .atomic)
             } catch {
-                throw SigningEngineError.signFailed("无法为扩展 \(identifier) 写入描述文件：\(error.localizedDescription)")
+                throw SigningEngineError.signFailed("无法为嵌套目标 \(identifier) 写入描述文件：\(error.localizedDescription)")
             }
         }
     }
 
-    private static func signMainApp(appURL: URL, request: SigningRequest) throws {
+    /// 先签主 App，再按由内到外的顺序独立签署每个嵌套 .app/.appex。
+    /// 主包签名时跳过这些目标，避免 zsign 用主 App 的签名上下文覆盖子目标；
+    /// 每个子目标签名时也跳过自己的子目标，确保每个 Bundle 独立完成签名。
+    private static func signAppAndNestedTargets(
+        appURL: URL,
+        request: SigningRequest,
+        onUpdate: @escaping @Sendable (SigningProgress) -> Void
+    ) throws {
+        let fm = FileManager.default
+        guard let enumerator = fm.enumerator(
+            at: appURL,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        ) else {
+            throw SigningEngineError.signFailed("无法扫描嵌套应用和扩展")
+        }
+
+        let targets = enumerator.compactMap { $0 as? URL }.filter {
+            ["app", "appex"].contains($0.pathExtension.lowercased())
+        }.sorted {
+            let leftDepth = $0.pathComponents.count
+            let rightDepth = $1.pathComponents.count
+            return leftDepth == rightDepth
+                ? $0.path < $1.path
+                : leftDepth > rightDepth
+        }
+
+        let rootPath = appURL.standardizedFileURL.path
+        func relativePath(_ url: URL) -> String {
+            String(url.standardizedFileURL.path.dropFirst(rootPath.count + 1))
+        }
+        func descendants(of target: URL) -> [String] {
+            let base = target.standardizedFileURL.path + "/"
+            return targets.compactMap { candidate in
+                let path = candidate.standardizedFileURL.path
+                guard path.hasPrefix(base) else { return nil }
+                return String(path.dropFirst(base.count))
+            }
+        }
+
+        try signMainApp(
+            appURL: appURL,
+            request: request,
+            skipSignPaths: targets.map(relativePath)
+        )
+
+        for (index, target) in targets.enumerated() {
+            let identifier = try readBundleIdentifier(at: target)
+            onUpdate(SigningProgress(
+                phase: "签名扩展",
+                progress: 0.48 + 0.20 * Double(index + 1) / Double(max(targets.count, 1)),
+                detail: "\(identifier) · \(target.lastPathComponent)"
+            ))
+            try SigningGateway.signBundle(
+                appPath: target.path,
+                profilePath: request.profileURL.path,
+                p12Path: request.certificateURL.path,
+                password: request.password,
+                removeProvision: !request.embedProvision,
+                skipSignPaths: descendants(of: target)
+            )
+        }
+    }
+
+    private static func readBundleIdentifier(at bundleURL: URL) throws -> String {
+        let infoURL = bundleURL.appendingPathComponent("Info.plist")
+        guard let data = try? Data(contentsOf: infoURL),
+              let info = (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String: Any],
+              let identifier = info["CFBundleIdentifier"] as? String,
+              !identifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw SigningEngineError.signFailed("无法读取组件 Bundle ID：\(bundleURL.lastPathComponent)")
+        }
+        return identifier
+    }
+
+    private static func signMainApp(
+        appURL: URL,
+        request: SigningRequest,
+        skipSignPaths: [String]
+    ) throws {
         var entitlementsPath = ""
         var temporaryEntitlementsURL: URL?
         if let data = request.entitlementsData {
@@ -1446,7 +1526,8 @@ enum SigningEngine {
             customIdentifier: request.bundleIdentifier,
             customName: request.displayName,
             customVersion: request.version,
-            removeProvision: !request.embedProvision
+            removeProvision: !request.embedProvision,
+            skipSignPaths: skipSignPaths
         )
     }
 
