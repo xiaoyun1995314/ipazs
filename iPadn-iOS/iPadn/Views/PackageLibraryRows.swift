@@ -5,6 +5,7 @@ struct PackageLibraryRow: View {
     let icon: URL?
     let metadata: String
     let status: String
+    var filename: String? = nil
     var symbol: String? = nil
     var color: Color = .secondary
     var iconSize: CGFloat = 54
@@ -102,6 +103,14 @@ struct PackageLibraryRow: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
+        }
+        if let filename, !filename.isEmpty {
+            Text(verbatim: filename)
+                .font(.caption)
+                .foregroundStyle(.tertiary)
+                .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
         }
         HStack(alignment: .firstTextBaseline, spacing: 4) {
             if let symbol {
