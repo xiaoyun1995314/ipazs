@@ -48,7 +48,6 @@ struct PackagesView: View {
     @State private var importProcessed = 0
     @State private var importSucceeded = 0
     @State private var importAllowsAutoOpen = false
-    @State private var pendingImport: [URL] = []
     @State private var importIssue: String?
     @State private var presentation: PackageFilePresentation?
     @State private var pendingDelete: PendingDelete?
