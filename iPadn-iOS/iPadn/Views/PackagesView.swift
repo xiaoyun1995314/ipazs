@@ -756,17 +756,10 @@ struct PackagesView: View {
         let existingIDs = Set(manager.jobs.map(\.id))
         importedIDs.formIntersection(existingIDs)
         var finished = Set<UUID>()
-        var singleCompletedID: UUID?
         for job in manager.jobs {
             guard importedIDs.contains(job.id) else { continue }
             if job.status == .completed {
                 importSucceeded += 1
-                if !importing && importAllowsAutoOpen && importedIDs.count == 1,
-                   store.tabs.id == .packages, ui.path.isEmpty,
-                   let kind = PackageKind(rawValue: job.packageKind ?? ""),
-                   !kind.isPlugin, kind != .zip {
-                    singleCompletedID = job.id
-                }
                 finished.insert(job.id)
             } else if job.status == .failed {
                 importIssue = (importIssue.map { $0 + "\n" } ?? "") + (job.error ?? AppText.text("安装包未能添加"))
@@ -774,22 +767,13 @@ struct PackagesView: View {
             }
         }
         importedIDs.subtract(finished)
-        if let singleCompletedID {
-            importAllowsAutoOpen = false
-            importTotal = 0
-            importProcessed = 0
-            importSucceeded = 0
-            ui.navigate(.source(singleCompletedID))
-            return
-        }
         if !importing && importedIDs.isEmpty && importTotal > 0 {
-            let total = importTotal
             let succeeded = importSucceeded
             importTotal = 0
             importProcessed = 0
             importSucceeded = 0
             importAllowsAutoOpen = false
-            if total > 1 && succeeded > 0 {
+            if succeeded > 0 {
                 store.infoMessage = AppText.text("已添加 \(succeeded) 个安装包")
             }
         }
@@ -1870,7 +1854,7 @@ struct PackagesView: View {
         importTotal = supportedURLs.count
         importProcessed = 0
         importSucceeded = 0
-        importAllowsAutoOpen = supportedURLs.count == 1
+        importAllowsAutoOpen = false
         products = false
         term = ""
         Task { @MainActor in
