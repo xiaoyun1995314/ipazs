@@ -697,8 +697,7 @@ struct SigningSignView: View {
                     selectedCertificate: signing.selectedCertificate,
                     sourceIPAURL: signingInputURL,
                     onReplaceSourceIPA: { preparedIPAURL = $0 },
-                    signingEnabled: processingMode == .sign,                    targetBundleID: customBundleID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? job.app.bundleID : customBundleID.trimmingCharacters(in: .whitespacesAndNewlines),
-                    certificateFileExists: signing.selectedCertificate.map { FileManager.default.fileExists(atPath: signing.certificateURL(for: $0).path) } ?? false,
+                    signingEnabled: processingMode == .sign,                    targetBundleID: customBundleID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? job.app.bundleID : customBundleID.trimmingCharacters(in: .whitespacesAndNewlines),                    certificateFileExists: signing.selectedCertificate.map { FileManager.default.fileExists(atPath: signing.certificateURL(for: $0).path) } ?? false,
                     profileFileExists: signing.selectedProfile.map { FileManager.default.fileExists(atPath: signing.profileURL(for: $0).path) } ?? false,
                     passwordAvailable: signing.selectedCertificate.flatMap { signing.password(for: $0) } != nil,
                     entitlementsValid: entitlementsAreValid(for: signing.selectedProfile),
@@ -1398,7 +1397,6 @@ struct SigningSignView: View {
                 store.errorMessage = error.localizedDescription
             }        }
     }
-
     private func share(_ url: URL, kind: PackageFilePresentation.Kind) {
         do {
             presentation = try PackageFileActions.prepare(url, name: url.lastPathComponent, kind: kind)
@@ -2097,8 +2095,7 @@ private struct SigningFileManagerView: View {
         }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
-    private var visibleFolders: [String] {
-        let currentComponents = currentDirectory.split(separator: "/").map(String.init)
+    private var visibleFolders: [String] {        let currentComponents = currentDirectory.split(separator: "/").map(String.init)
         return Array(Set(files.compactMap { file -> String? in            let components = file.relativePath.split(separator: "/").map(String.init)
             guard components.count > currentComponents.count,
                   Array(components.prefix(currentComponents.count)) == currentComponents else { return nil }
@@ -2394,7 +2391,9 @@ private struct SigningFileManagerView: View {
                 guard let url = urls.first else { return }
                 let targetPath = replacementTargetPath
                 replacementTargetPath = nil
-                Task { await importReplacement(url, targetPath: targetPath) }        }
+                Task { await importReplacement(url, targetPath: targetPath) }
+            }
+        }
         .sheet(isPresented: Binding(get: { previewPath != nil }, set: { if !$0 { previewPath = nil; previewImage = nil; previewZoom = 1 } })) {
             NavigationStack {
                 VStack(spacing: 0) {
@@ -2412,7 +2411,11 @@ private struct SigningFileManagerView: View {
                             .background(Color.black.opacity(0.94))
                         }
                     } else {
-                        ContentUnavailableView("无法预览图片", systemImage: "photo", description: Text("图片格式不受支持或文件已损坏。"))
+                        VStack(spacing: 10) {
+                            Image(systemName: "photo").font(.largeTitle).foregroundStyle(.secondary)
+                            Text("无法预览图片").font(.headline)
+                            Text("图片格式不受支持或文件已损坏。").font(.footnote).foregroundStyle(.secondary)
+                        }.frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                     HStack {
                         Label("\(Int(previewPixelSize.width)) × \(Int(previewPixelSize.height))", systemImage: "aspectratio")
@@ -2598,14 +2601,3 @@ private struct SigningFileManagerView: View {
             let output = try await Task.detached(priority: .userInitiated) {
                 try SigningEngine.updateAppFile(in: inputURL, relativePath: path,
                                                 replacementData: data, replacementSourceURL: source,
-                                                remove: remove, outputDirectory: outputDirectory)
-            }.value
-            workingIPAURL = output
-            onChanged(output)
-            await refresh()
-        } catch {
-            issue = "修改失败：\(error.localizedDescription)"
-        }
-        saving = false
-    }
-}
