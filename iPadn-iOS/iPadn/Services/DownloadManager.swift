@@ -1931,6 +1931,7 @@ final class DownloadManager: NSObject, ObservableObject {
         let existing = Set(jobs.compactMap { item -> String? in
             guard item.id != id, item.status == .completed,
                   item.rawFormat == nil,
+                  item.app.category == "插件" || item.app.category == "压缩包",
                   let filename = item.originalFilename ?? item.sourceURL?.lastPathComponent,
                   !filename.isEmpty else { return nil }
             return filename.folding(options: [.caseInsensitive], locale: .current)
