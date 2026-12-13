@@ -552,7 +552,7 @@ struct PackagesView: View {
 
         HStack(spacing: 10) {
             Menu {
-                Button("默认库") { selectedPluginFolder = nil }
+                Button("默认插件库") { selectedPluginFolder = nil }
                 if !pluginFolderStore.folders.isEmpty { Divider() }
                 ForEach(pluginFolderStore.folders, id: \.self) { folder in
                     Button(folder) { selectedPluginFolder = folder }
@@ -572,7 +572,7 @@ struct PackagesView: View {
                     }
                 }
             } label: {
-                Label(selectedPluginFolder ?? "默认库", systemImage: "folder")
+                Label(selectedPluginFolder ?? "默认插件库", systemImage: "folder")
                     .font(.subheadline.weight(.medium))
             }
             Spacer()
@@ -580,6 +580,12 @@ struct PackagesView: View {
                 .font(.caption).foregroundStyle(.secondary)
         }
         .padding(.vertical, 4)
+
+        Text("默认插件库用于存放未分配到自建文件夹的插件。点击上方文件夹名称，可切换默认插件库或其他文件夹。")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.bottom, 4)
         .alert(pendingFolderRename == nil ? "新建插件文件夹" : "重命名插件文件夹", isPresented: $showingFolderPrompt) {
             TextField("文件夹名称", text: $folderNameInput)
             Button("取消", role: .cancel) { pendingFolderRename = nil }
@@ -1897,7 +1903,7 @@ private struct PluginFolderAssignmentSheet: View {
                 }
                 Section("保存位置") {
                     Button { onAssign(nil); dismiss() } label: {
-                        Label("默认库", systemImage: "folder")
+                        Label("默认插件库", systemImage: "folder")
                     }
                     ForEach(folders, id: \.self) { folder in
                         Button { onAssign(folder); dismiss() } label: {
@@ -1936,7 +1942,7 @@ private struct ZIPPluginSelectionSheet: View {
                     Text("只列出 ZIP 内可识别的插件。勾选后导入插件库，原 ZIP 会保留。")
                         .font(.caption).foregroundStyle(.secondary)
                     Picker("保存到", selection: Binding(get: { destination ?? "" }, set: { destination = $0.isEmpty ? nil : $0 })) {
-                        Text("默认库").tag("")
+                        Text("默认插件库").tag("")
                         ForEach(folders, id: \.self) { Text($0).tag($0) }
                     }
                 }
