@@ -49,6 +49,8 @@ struct PackagesView: View {
     @State private var importSucceeded = 0
     @State private var importAllowsAutoOpen = false
     @State private var importIssue: String?
+    @State private var duplicateImportName: String?
+    @State private var duplicateImportContinuation: CheckedContinuation<DuplicateImportChoice, Never>?
     @State private var presentation: PackageFilePresentation?
     @State private var pendingDelete: PendingDelete?
     @State private var swipingDeleteJobs = Set<UUID>()
@@ -68,6 +70,8 @@ struct PackagesView: View {
     @Environment(\.openURL) private var openURL
     /// 本地独立 IPA 一键安装的进行中文件。
     @State private var installingStandalone: URL?
+
+    private enum DuplicateImportChoice { case replace, keepBoth, skip }
 
     private enum SelectionItem: Hashable {
         case job(UUID)
@@ -279,6 +283,16 @@ struct PackagesView: View {
             .navigationBarTitleDisplayMode(isZIPLibrary || isPluginLibrary || isSigningCenterEmbedded ? .inline : .large)
             .toolbar { libraryToolbar }
             .packageFilePresenter($presentation)
+            .confirmationDialog("发现同名 IPA", isPresented: Binding(
+                get: { duplicateImportName != nil },
+                set: { if !$0 { resolveDuplicateImport(.skip) } }
+            ), titleVisibility: .visible) {
+                Button("覆盖原文件", role: .destructive) { resolveDuplicateImport(.replace) }
+                Button("不覆盖，保留副本") { resolveDuplicateImport(.keepBoth) }
+                Button("跳过导入", role: .cancel) { resolveDuplicateImport(.skip) }
+            } message: {
+                Text("已存在同名 IPA：\\(duplicateImportName ?? "")。选择覆盖、保留副本或跳过。")
+            }
             #if canImport(TestFlightKit)
             .sheet(item: $installingTFItem) { item in
                 PackageInstallationView(
@@ -1814,31 +1828,40 @@ struct PackagesView: View {
         }
     }
 
+    private func resolveDuplicateImport(_ choice: DuplicateImportChoice) {
+        let continuation = duplicateImportContinuation
+        duplicateImportContinuation = nil
+        duplicateImportName = nil
+        continuation?.resume(returning: choice)
+    }
+
+    private func uniqueIPAImportName(_ proposed: String) -> String {
+        let ext = (proposed as NSString).pathExtension
+        let stem = ext.isEmpty ? proposed : (proposed as NSString).deletingPathExtension
+        let suffix = ext.isEmpty ? "" : ".\(ext)"
+        var used = Set(manager.jobs.compactMap { $0.originalFilename?.folding(options: [.caseInsensitive], locale: .current) })
+        used.formUnion(standalone.map { $0.lastPathComponent.folding(options: [.caseInsensitive], locale: .current) })
+        if !used.contains(proposed.folding(options: [.caseInsensitive], locale: .current)) { return proposed }
+        var index = 1
+        while true {
+            let candidate = "\(stem)(\(index))\(suffix)"
+            if !used.contains(candidate.folding(options: [.caseInsensitive], locale: .current)) { return candidate }
+            index += 1
+        }
+    }
+
     private func importFiles(_ urls: [URL]) {
         guard !urls.isEmpty else { return }
         let temporary = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().path
-        let supportedURLs: [URL]
-        if isZIPLibrary {
-            supportedURLs = urls.filter { $0.pathExtension.lowercased() == "zip" }
-        } else {
-            // 插件库手动导入沿用下载页的通用导入逻辑，不按扩展名预先限制；
-            // 由 DownloadManager / PackageKindInspector 识别类型并归入对应分类。
-            supportedURLs = urls
-        }
+        let supportedURLs = isZIPLibrary ? urls.filter { $0.pathExtension.lowercased() == "zip" } : urls
         for rejected in urls where !supportedURLs.contains(rejected) {
-            if rejected.resolvingSymlinksInPath().path.hasPrefix(temporary) {
-                try? FileManager.default.removeItem(at: rejected)
-            }
+            if rejected.resolvingSymlinksInPath().path.hasPrefix(temporary) { try? FileManager.default.removeItem(at: rejected) }
         }
         guard !supportedURLs.isEmpty else {
-            importIssue = isZIPLibrary ? "ZIP库只接受 .zip 文件。" : (isPluginLibrary ? "插件库只接受 .framework、.dylib 或 .deb 文件。" : "没有可导入的文件。")
+            importIssue = isZIPLibrary ? "ZIP库只接受 .zip 文件。" : (isPluginLibrary ? "没有可导入的插件文件。" : "没有可导入的文件。")
             return
         }
-        if supportedURLs.count != urls.count {
-            importIssue = isZIPLibrary ? "已跳过非 ZIP 文件。" : (isPluginLibrary ? "已跳过非插件文件。" : nil)
-        } else {
-            importIssue = nil
-        }
+        importIssue = supportedURLs.count != urls.count ? (isZIPLibrary ? "已跳过非 ZIP 文件。" : "已跳过不支持的文件。") : nil
         importing = true
         importTotal = supportedURLs.count
         importProcessed = 0
@@ -1850,15 +1873,40 @@ struct PackagesView: View {
             for url in supportedURLs {
                 let before = Set(manager.jobs.map(\.id))
                 do {
-                    try await manager.importFile(url)
+                    var chosenFilename: String?
+                    if url.pathExtension.lowercased() == "ipa" {
+                        let filename = url.lastPathComponent
+                        let key = filename.folding(options: [.caseInsensitive], locale: .current)
+                        let duplicateJobs = manager.jobs.filter {
+                            $0.status == .completed && ($0.originalFilename ?? $0.sourceURL?.lastPathComponent ?? "").folding(options: [.caseInsensitive], locale: .current) == key
+                        }
+                        let duplicateFiles = standalone.filter { $0.lastPathComponent.folding(options: [.caseInsensitive], locale: .current) == key }
+                        if !duplicateJobs.isEmpty || !duplicateFiles.isEmpty {
+                            let choice = await withCheckedContinuation { continuation in
+                                duplicateImportName = filename
+                                duplicateImportContinuation = continuation
+                            }
+                            switch choice {
+                            case .replace:
+                                for job in duplicateJobs { try manager.remove(job.id) }
+                                for file in duplicateFiles { try FileManager.default.removeItem(at: file) }
+                                standalone.removeAll { duplicateFiles.contains($0) }
+                            case .keepBoth:
+                                chosenFilename = uniqueIPAImportName(filename)
+                            case .skip:
+                                importProcessed += 1
+                                if url.resolvingSymlinksInPath().path.hasPrefix(temporary) { try? FileManager.default.removeItem(at: url) }
+                                continue
+                            }
+                        }
+                    }
+                    try await manager.importFile(url, originalFilename: chosenFilename)
                     importedIDs.formUnion(Set(manager.jobs.map(\.id)).subtracting(before))
                 } catch {
                     importIssue = (importIssue.map { $0 + "\n" } ?? "") + url.lastPathComponent + ": " + error.localizedDescription
                 }
                 importProcessed += 1
-                if url.resolvingSymlinksInPath().path.hasPrefix(temporary) {
-                    try? FileManager.default.removeItem(at: url)
-                }
+                if url.resolvingSymlinksInPath().path.hasPrefix(temporary) { try? FileManager.default.removeItem(at: url) }
             }
             importing = false
             finishImports()
