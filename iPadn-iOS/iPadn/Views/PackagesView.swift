@@ -47,7 +47,6 @@ struct PackagesView: View {
     @State private var importTotal = 0
     @State private var importProcessed = 0
     @State private var importSucceeded = 0
-    @State private var importAllowsAutoOpen = false
     @State private var importIssue: String?
     @State private var duplicateImportName: String?
     @State private var duplicateImportContinuation: CheckedContinuation<DuplicateImportChoice, Never>?
@@ -772,7 +771,6 @@ struct PackagesView: View {
             importTotal = 0
             importProcessed = 0
             importSucceeded = 0
-            importAllowsAutoOpen = false
             if succeeded > 0 {
                 store.infoMessage = AppText.text("已添加 \(succeeded) 个安装包")
             }
@@ -1854,7 +1852,6 @@ struct PackagesView: View {
         importTotal = supportedURLs.count
         importProcessed = 0
         importSucceeded = 0
-        importAllowsAutoOpen = false
         products = false
         term = ""
         Task { @MainActor in
