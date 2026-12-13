@@ -2585,6 +2585,11 @@ private struct SigningFileManagerView: View {
         }
     }
 
+    private func isImageFile(_ name: String) -> Bool {
+        let ext = URL(fileURLWithPath: name).pathExtension.lowercased()
+        return ["png", "jpg", "jpeg", "heic", "gif", "webp"].contains(ext)
+    }
+
     private func fileSymbol(for name: String) -> String {
         switch name.lowercased().split(separator: ".").last.map(String.init) ?? "" {
         case "plist": return "list.bullet.rectangle"
