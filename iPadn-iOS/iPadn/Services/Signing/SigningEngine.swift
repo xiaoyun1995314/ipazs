@@ -297,6 +297,41 @@ enum SigningEngine {
         throw SigningEngineError.noPayload
     }
 
+    /// 独立读取主 App 的目录清单。兼容显式 ZIP 目录项和仅通过文件路径表达目录层级的归档。
+    static func listAppDirectories(in ipaURL: URL) throws -> [String] {
+        guard ipaURL.isFileURL, FileManager.default.fileExists(atPath: ipaURL.path),
+              let archive = ZIPFoundation.Archive(url: ipaURL, accessMode: .read) else {
+            throw SigningEngineError.missingInput(ipaURL.lastPathComponent)
+        }
+        let prefix = try appArchivePrefix(in: archive)
+        var directories = Set<String>()
+        var filePaths = Set<String>()
+
+        for entry in archive {
+            guard entry.path.hasPrefix(prefix) else { continue }
+            let rawRelative = String(entry.path.dropFirst(prefix.count))
+            let relative = rawRelative.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            guard isSafeArchivePath(relative) else { continue }
+
+            if entry.type == .directory {
+                directories.insert(relative)
+            } else if entry.type == .file {
+                filePaths.insert(relative)
+                let components = relative.split(separator: "/").map(String.init)
+                if components.count > 1 {
+                    for depth in 1..<components.count {
+                        directories.insert(components.prefix(depth).joined(separator: "/"))
+                    }
+                }
+            }
+            if directories.count + filePaths.count >= 50_000 { break }
+        }
+
+        // 同一路径若实际是普通文件，绝不能同时作为目录显示。
+        directories.subtract(filePaths)
+        return directories.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+
     /// 从 IPA 主 App 的 Info.plist 读取桌面显示名称，只提取这一个小文件。
     static func appDisplayName(in ipaURL: URL) throws -> String {
         guard ipaURL.isFileURL, FileManager.default.fileExists(atPath: ipaURL.path),
