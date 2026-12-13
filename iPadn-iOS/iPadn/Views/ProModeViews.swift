@@ -97,7 +97,16 @@ enum PackageContents {
             // Folders are often implied by their files rather than stored.
             var parent = (path as NSString).deletingLastPathComponent
             while !parent.isEmpty, folders.insert(parent).inserted { parent = (parent as NSString).deletingLastPathComponent }
-            if entry.type == .directory { folders.insert(path); continue }
+            // Some IPA ZIP entries carry incorrect directory attributes for image/icon files.
+            // A trailing slash is the strongest directory marker; known image formats must remain files.
+            let imageExtensions: Set<String> = [
+                "png", "jpg", "jpeg", "gif", "heic", "heif", "webp",
+                "bmp", "tif", "tiff", "icns", "ico", "svg"
+            ]
+            let pathExtension = (path as NSString).pathExtension.lowercased()
+            let isDirectory = entry.path.hasSuffix("/") ||
+                (entry.type == .directory && !imageExtensions.contains(pathExtension))
+            if isDirectory { folders.insert(path); continue }
             let item = PackageItem(path: path, name: (path as NSString).lastPathComponent, isFolder: false,
                                    size: entry.uncompressedSize, compressedSize: entry.compressedSize,
                                    modified: entry.fileAttributes[.modificationDate] as? Date)
@@ -247,8 +256,7 @@ enum PackageContents {
         let archive = try Archive(url: file, accessMode: .update)
         let isFolder = archive[path + "/"] != nil || archive.contains(where: { $0.path.hasPrefix(path + "/") })
         let sourcePrefix = isFolder ? path + "/" : path
-        let targets = archive.filter { $0.path == path || $0.path == sourcePrefix || (isFolder && $0.path.hasPrefix(sourcePrefix)) }
-        guard !targets.isEmpty else { throw ToolError.message(AppText.text("找不到要复制的项目")) }
+        let targets = archive.filter { $0.path == path || $0.path == sourcePrefix || (isFolder && $0.path.hasPrefix(sourcePrefix)) }        guard !targets.isEmpty else { throw ToolError.message(AppText.text("找不到要复制的项目")) }
         let destinationPrefix = isFolder ? destination + "/" : destination
         guard !archive.contains(where: { $0.path == destination || $0.path == destinationPrefix || $0.path.hasPrefix(destinationPrefix) }) else {
             throw ToolError.message(AppText.text("目标位置已存在同名项目"))
@@ -497,8 +505,7 @@ struct PackageContentsView: View {
     @State private var selectionMode = false
     @State private var showingBatchDestination = false
     @State private var batchDestination = ""
-    @State private var batchOperation: BatchOperation = .copy
-    private enum BatchOperation { case copy, move }
+    @State private var batchOperation: BatchOperation = .copy    private enum BatchOperation { case copy, move }
 
     private func toggleSelection(_ item: PackageItem) {
         if selectedPaths.contains(item.path) { selectedPaths.remove(item.path) }
