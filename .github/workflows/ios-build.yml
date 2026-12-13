@@ -122,3 +122,52 @@ jobs:
               message: 'chore: sync v2.5.0 IPA size in source catalog',
               content: Buffer.from(JSON.stringify(source, null, 2)).toString('base64')
             });
+
+      - name: Sync 訫云 built-in source package metadata
+        if: github.ref == 'refs/heads/main'
+        uses: actions/github-script@v7
+        env:
+          MY_SOURCE_TOKEN: ${{ secrets.MY_SOURCE_TOKEN }}
+        with:
+          github-token: ${{ secrets.MY_SOURCE_TOKEN || github.token }}
+          script: |
+            const token = process.env.MY_SOURCE_TOKEN;
+            if (!token) {
+              core.warning('MY_SOURCE_TOKEN is not configured; 訫云软件源 was not updated. Add a token with Contents read/write access to xiaoyun1995314/my-source.');
+              return;
+            }
+            const fs = require('fs');
+            const packagePath = 'iPadn-iOS/build/ipazs-2.5.0.ipa';
+            const packageSize = fs.statSync(packagePath).size;
+            const owner = 'xiaoyun1995314';
+            const repo = 'my-source';
+            const path = 'appstore.json';
+            const current = await github.rest.repos.getContent({ owner, repo, path, ref: 'main' });
+            const source = JSON.parse(Buffer.from(current.data.content, 'base64').toString('utf8'));
+            const app = source.apps.find(item => item.bundleID === 'app.local.ipazs');
+            if (!app) throw new Error('ipazs entry (bundleID app.local.ipazs) is missing from my-source/appstore.json');
+            const versionDate = new Date().toISOString();
+            app.version = '2.5.0';
+            app.versionDate = versionDate;
+            app.size = packageSize;
+            app.downloadURL = 'https://github.com/xiaoyun1995314/ipazs/releases/download/v2.5.0/ipazs-2.5.0.ipa';
+            app.versionDescription = [
+              'ipazs 2.5.0 更新内容（Build 49）',
+              '',
+              '【签名中心与 IPA / 插件管理】',
+              '• 完善签名中心、证书与描述文件管理，以及主 App 和扩展的签名处理。',
+              '• 优化 IPA 导入覆盖策略、安装包信息展示、插件提取与 ZIP 分类管理。',
+              '• 改进包内文件识别与图片预览。',
+              '• 优化软件源主页、APP 平铺列表和 APP 元信息展示。',
+              '• 修复软件源同步竞态与应用列表行标识问题。',
+              '',
+              '版本：2.5.0（Build 49）',
+              '系统要求：iOS / iPadOS 16.0 或更高版本。',
+              'IPA 为未签名安装包，请使用自己的签名工具签名后安装。'
+            ].join('\\n');
+            await github.rest.repos.createOrUpdateFileContents({
+              owner, repo, path, branch: 'main', sha: current.data.sha,
+              message: 'chore: publish ipazs 2.5.0 in 訫云 software source',
+              content: Buffer.from(JSON.stringify(source, null, 2)).toString('base64')
+            });
+
