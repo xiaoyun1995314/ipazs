@@ -1488,17 +1488,13 @@ enum SigningEngine {
             }
         }
 
-        try signMainApp(
-            appURL: appURL,
-            request: request,
-            skipSignPaths: targets.map(relativePath)
-        )
-
+        // 先签最深层组件，再签它们的父级，最后签主 App。
+        // 这样父级 CodeResources 记录的是子组件最终签名后的内容，不会被后续子签名破坏。
         for (index, target) in targets.enumerated() {
             let identifier = try readBundleIdentifier(at: target)
             onUpdate(SigningProgress(
-                phase: "签名扩展",
-                progress: 0.48 + 0.20 * Double(index + 1) / Double(max(targets.count, 1)),
+                phase: "签名组件",
+                progress: 0.48 + 0.18 * Double(index + 1) / Double(max(targets.count, 1)),
                 detail: "\(identifier) · \(target.lastPathComponent)"
             ))
             try SigningGateway.signBundle(
@@ -1510,6 +1506,13 @@ enum SigningEngine {
                 skipSignPaths: descendants(of: target)
             )
         }
+
+        onUpdate(SigningProgress(phase: "签名主应用", progress: 0.70, detail: appURL.lastPathComponent))
+        try signMainApp(
+            appURL: appURL,
+            request: request,
+            skipSignPaths: targets.map(relativePath)
+        )
     }
 
     private static func bundleExecutableURL(at bundleURL: URL) -> URL? {
