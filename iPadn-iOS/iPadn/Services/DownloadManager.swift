@@ -1407,7 +1407,7 @@ final class DownloadManager: NSObject, ObservableObject {
     }
 
     @discardableResult
-    func importFile(_ source: URL) async throws -> UUID {
+    func importFile(_ source: URL, originalFilename: String? = nil) async throws -> UUID {
         guard storageError == nil else { throw ToolError.message(storageError!) }
         // Keep the document picker's security-scoped grant alive across the
         // detached inspection/copy task. Some Files providers revoke access
@@ -1427,7 +1427,7 @@ final class DownloadManager: NSObject, ObservableObject {
         var next = jobs
         // 保留原始文件后缀，供 process 阶段按类型分流（ipa / zip / deb / dylib）。
         // origin=import：本地导入，归入应用包页，下载页不显示。
-        next.insert(DownloadJob(id: id, app: inspected, sourceURL: source, status: .processing, originalFilename: source.lastPathComponent, origin: "import"), at: 0)
+        next.insert(DownloadJob(id: id, app: inspected, sourceURL: source, status: .processing, originalFilename: originalFilename ?? source.lastPathComponent, origin: "import"), at: 0)
         do { try saveNewJobs(next) }
         catch { try? FileManager.default.removeItem(at: LocalResources.stagingURL(id)); throw error }
         process(id)
