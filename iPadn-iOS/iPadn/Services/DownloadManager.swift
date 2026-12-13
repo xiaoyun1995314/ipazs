@@ -1515,6 +1515,13 @@ final class DownloadManager: NSObject, ObservableObject {
                 self.packageIconCache.removeValue(forKey: id)
                 self.jobs[index].localFilename = result.0
                 self.jobs[index].app = job.completing(with: result.1)
+                // 仅插件和 ZIP 使用可见原始文件名去重；IPA 的原名与处理规则保持不变。
+                if result.1.category == "插件" || result.1.category == "压缩包" {
+                    let sourceName = job.originalFilename
+                        ?? job.sourceURL?.lastPathComponent
+                        ?? result.0
+                    self.jobs[index].originalFilename = self.uniqueArchiveFilename(sourceName, excluding: id)
+                }
                 self.jobs[index].packageIconScanned = true
                 self.jobs[index].status = .completed
                 self.jobs[index].downloaded = result.1.size; self.jobs[index].expected = result.1.size
@@ -1910,6 +1917,37 @@ final class DownloadManager: NSObject, ObservableObject {
         }
     }
 
+    /// 插件和 ZIP 的用户可见文件名去重。只检查已完成的归档任务；内部文件仍使用 UUID，
+    /// 因此两个并发导入不会争抢同一个物理路径，也不会触碰 IPA。
+    private func uniqueArchiveFilename(_ proposed: String, excluding id: UUID) -> String {
+        let illegal = CharacterSet(charactersIn: "/\\:?%*|\"<>").union(.newlines).union(.controlCharacters)
+        let cleaned = proposed.components(separatedBy: illegal).joined(separator: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let fallback = "文件"
+        let name = cleaned.isEmpty ? fallback : cleaned
+        let ext = (name as NSString).pathExtension
+        let stem = ext.isEmpty ? name : (name as NSString).deletingPathExtension
+        let suffix = ext.isEmpty ? "" : ".\(ext)"
+        let existing = Set(jobs.compactMap { item -> String? in
+            guard item.id != id, item.status == .completed,
+                  item.rawFormat == nil,
+                  let filename = item.originalFilename ?? item.sourceURL?.lastPathComponent,
+                  !filename.isEmpty else { return nil }
+            return filename.folding(options: [.caseInsensitive], locale: .current)
+        })
+        if !existing.contains(name.folding(options: [.caseInsensitive], locale: .current)) {
+            return name
+        }
+        var index = 1
+        while true {
+            let candidate = "\(stem)(\(index))\(suffix)"
+            if !existing.contains(candidate.folding(options: [.caseInsensitive], locale: .current)) {
+                return candidate
+            }
+            index += 1
+        }
+    }
+
     /// 名字是否为无意义的哈希串（纯十六进制、无空格/中文/点号分隔），用于兜底替换乱码名。
     nonisolated private static func looksLikeHash(_ name: String) -> Bool {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1932,7 +1970,7 @@ final class DownloadManager: NSObject, ObservableObject {
         let base = PackageService.safeName(displayName)
         let filename = "\(id.uuidString)-\(base.prefix(60)).\(ext)"
         let destination = LocalResources.packages.appendingPathComponent(filename)
-        try? fm.removeItem(at: destination)
+        // UUID-based storage must never delete or replace an existing package.
         try fm.moveItem(at: staging, to: destination)
         var app = job.app
         app.name = displayName
@@ -1951,7 +1989,7 @@ final class DownloadManager: NSObject, ObservableObject {
         let base = PackageService.safeName(displayName)
         let filename = "\(id.uuidString)-\(base.prefix(60)).zip"
         let destination = LocalResources.packages.appendingPathComponent(filename)
-        try? fm.removeItem(at: destination)
+        // UUID-based storage must never delete or replace an existing archive.
         try fm.moveItem(at: staging, to: destination)
         var app = job.app
         app.name = displayName
