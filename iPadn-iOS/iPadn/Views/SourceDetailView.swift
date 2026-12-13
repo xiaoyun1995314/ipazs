@@ -205,11 +205,24 @@ private struct SourceDetailAppRow: View {
                     AppIcon(url: app.iconURL, size: 52)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(app.name).font(.headline).foregroundStyle(.primary)
-                        if !app.developer.isEmpty {
-                            Text(app.developer).font(.caption).foregroundStyle(.secondary)
+                        let metadata = [
+                            app.version.isEmpty ? nil : "版本 \(app.version)",
+                            app.size > 0 ? "大小 \(app.size.byteLabel)" : nil,
+                            app.bundleID.isEmpty ? nil : "Bundle ID \(app.bundleID)"
+                        ].compactMap { $0 }
+                        if !metadata.isEmpty {
+                            Text(metadata.joined(separator: " · "))
+                                .font(.caption).foregroundStyle(.secondary)
+                                .lineLimit(2)
                         }
-                        if !app.versionDate.isEmpty {
-                            Text(app.versionDate).font(.caption2).foregroundStyle(.secondary)
+                        let attribution = [
+                            app.developer.isEmpty ? nil : app.developer,
+                            app.sourceTitle.isEmpty ? nil : app.sourceTitle
+                        ].compactMap { $0 }
+                        if !attribution.isEmpty {
+                            Text(attribution.joined(separator: " · "))
+                                .font(.caption2).foregroundStyle(.secondary)
+                                .lineLimit(1)
                         }
                     }
                     Spacer()
