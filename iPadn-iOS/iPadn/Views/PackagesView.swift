@@ -1028,7 +1028,7 @@ struct PackagesView: View {
         if let url = manager.fileURL(job) {
             let result = ui.attempts(url: url, jobID: job.id).first
             let hasOutput = result.flatMap { ui.currentOutput($0) } != nil
-            let status = PackageStage.sourceSummary(
+            let status = PackageStage.sourceListStatus(
                 checking: ui.detecting.contains(url),
                 detection: ui.detections[url],
                 latest: result,
@@ -1036,9 +1036,9 @@ struct PackagesView: View {
             )
             let metadata = [job.conciseVersionLabel, job.app.size > 0 ? job.app.size.byteLabel : "", job.app.bundleID]
                 .filter { !$0.isEmpty }.joined(separator: " · ")
-            let originalFilename = job.originalFilename ?? job.sourceURL?.lastPathComponent ?? url.lastPathComponent
+            let sourceFilename = job.originalFilename ?? job.sourceURL?.lastPathComponent ?? url.lastPathComponent
+            let originalFilename = sourceFilename.lowercased().hasSuffix(".ipa") ? sourceFilename : sourceFilename + ".ipa"
             let rowName = PackageStage.displayName(job.app.name)
-            let jobPlatform: String? = (job.platformLabel == "tvOS" || job.platformLabel == "iPad") ? job.platformLabel : nil
             let row = PackageLibraryRow(
                 name: rowName,
                 icon: manager.packageIconURL(job) ?? job.app.iconURL,
@@ -1046,8 +1046,7 @@ struct PackagesView: View {
                 status: status.text,
                 filename: originalFilename,
                 symbol: status.symbol,
-                color: status.color,
-                platform: jobPlatform
+                color: status.color
             )
             let jobActions: [RevealAction] = {
                 var actions: [RevealAction] = [
@@ -1280,7 +1279,7 @@ struct PackagesView: View {
         let displayName = PackageStage.displayName(meta?.name ?? url.deletingPathExtension().lastPathComponent)
         let result = ui.attempts(url: url).first
         let hasOutput = result.flatMap { ui.currentOutput($0) } != nil
-        let status = PackageStage.sourceSummary(
+        let status = PackageStage.sourceListStatus(
             checking: ui.detecting.contains(url),
             detection: ui.detections[url],
             latest: result,
@@ -1289,9 +1288,10 @@ struct PackagesView: View {
         let version = (meta?.version ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let bytes = meta?.bytes ?? 0
         let sizeText = bytes > 0 ? bytes.byteLabel : ""
-        let metadata = [version.isEmpty ? "" : "v\(version)", sizeText, meta?.bundleID ?? "", AppText.text("本地文件")]
+        let metadata = [version.isEmpty ? "" : "v\(version)", sizeText, meta?.bundleID ?? ""]
             .filter { !$0.isEmpty }.joined(separator: " · ")
-        let originalFilename = url.lastPathComponent
+        let sourceFilename = url.lastPathComponent
+        let originalFilename = sourceFilename.lowercased().hasSuffix(".ipa") ? sourceFilename : sourceFilename + ".ipa"
         let row = PackageLibraryRow(
             name: displayName,
             icon: meta?.iconURL,
