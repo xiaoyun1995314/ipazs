@@ -1034,8 +1034,9 @@ struct PackagesView: View {
                 latest: result,
                 hasOutput: hasOutput
             )
-            let metadata = [job.conciseVersionLabel, job.app.size > 0 ? job.app.size.byteLabel : ""]
+            let metadata = [job.conciseVersionLabel, job.app.size > 0 ? job.app.size.byteLabel : "", job.app.bundleID]
                 .filter { !$0.isEmpty }.joined(separator: " · ")
+            let originalFilename = job.originalFilename ?? url.lastPathComponent
             let rowName = PackageStage.displayName(job.app.name)
             let jobPlatform: String? = (job.platformLabel == "tvOS" || job.platformLabel == "iPad") ? job.platformLabel : nil
             let row = PackageLibraryRow(
@@ -1043,6 +1044,7 @@ struct PackagesView: View {
                 icon: manager.packageIconURL(job) ?? job.app.iconURL,
                 metadata: metadata,
                 status: status.text,
+                filename: originalFilename,
                 symbol: status.symbol,
                 color: status.color,
                 platform: jobPlatform
@@ -1051,7 +1053,7 @@ struct PackagesView: View {
                 var actions: [RevealAction] = [
                     .delete(fills: true) { swipeDeleteOriginalJob(job) },
                     RevealAction(title: "分享", systemImage: "square.and.arrow.up", tint: .blue, role: nil) {
-                        exportFile(url, suggestedName: rowName + ".ipa", kind: .share)
+                        exportFile(url, suggestedName: originalFilename, kind: .share)
                     }
                 ]
                 if ui.detections[url]?.state != .encrypted {
@@ -1129,8 +1131,8 @@ struct PackagesView: View {
                                 SigningActionLabel()
                             }
                         }
-                        Button("保存原始 IPA", systemImage: "folder") { exportFile(url, suggestedName: rowName + ".ipa", kind: .save) }
-                        Button("分享原始 IPA", systemImage: "square.and.arrow.up") { exportFile(url, suggestedName: rowName + ".ipa", kind: .share) }
+                        Button("保存原始 IPA", systemImage: "folder") { exportFile(url, suggestedName: originalFilename, kind: .save) }
+                        Button("分享原始 IPA", systemImage: "square.and.arrow.up") { exportFile(url, suggestedName: originalFilename, kind: .share) }
                         Button("重新检查", systemImage: "arrow.triangle.2.circlepath") { Task { await ui.detect(url, force: true) } }
                         Button("删除原始 IPA", systemImage: "trash", role: .destructive) { requestDeleteOriginalJob(job) }
                             .disabled(ui.protects(job.id))
@@ -1287,13 +1289,15 @@ struct PackagesView: View {
         let version = (meta?.version ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let bytes = meta?.bytes ?? 0
         let sizeText = bytes > 0 ? bytes.byteLabel : ""
-        let metadata = [version.isEmpty ? "" : "v\(version)", sizeText, AppText.text("本地文件")]
+        let metadata = [version.isEmpty ? "" : "v\(version)", sizeText, meta?.bundleID ?? "", AppText.text("本地文件")]
             .filter { !$0.isEmpty }.joined(separator: " · ")
+        let originalFilename = url.lastPathComponent
         let row = PackageLibraryRow(
             name: displayName,
             icon: meta?.iconURL,
             metadata: metadata,
             status: status.text,
+            filename: originalFilename,
             symbol: status.symbol,
             color: status.color
         )
@@ -1302,7 +1306,7 @@ struct PackagesView: View {
             var actions: [RevealAction] = [
                 .delete(fills: true) { swipeDeleteStandaloneFile(url) },
                 RevealAction(title: "分享", systemImage: "square.and.arrow.up", tint: .blue, role: nil) {
-                    exportFile(url, suggestedName: displayName + ".ipa", kind: .share)
+                    exportFile(url, suggestedName: originalFilename, kind: .share)
                 }
             ]
             if url.pathExtension.lowercased() == "ipa" {
@@ -1346,7 +1350,7 @@ struct PackagesView: View {
                         Button("解密 IPA", systemImage: "lock.open") { ui.requestStart(url: url) }
                     }
                     Button("保存原始 IPA", systemImage: "folder") { exportFile(url, suggestedName: displayName + ".ipa", kind: .save) }
-                    Button("分享原始 IPA", systemImage: "square.and.arrow.up") { exportFile(url, suggestedName: displayName + ".ipa", kind: .share) }
+                    Button("分享原始 IPA", systemImage: "square.and.arrow.up") { exportFile(url, suggestedName: originalFilename, kind: .share) }
                     Button("重新检查", systemImage: "arrow.triangle.2.circlepath") { Task { await ui.detect(url, force: true) } }
                     Button("删除文件", systemImage: "trash", role: .destructive) { requestDeleteStandaloneFile(url) }
                         .disabled(ui.protects(url: url))
