@@ -45,6 +45,9 @@ struct SourceApp: Identifiable, Hashable {
     let minimumOS: String?
     let sourceID: String
     let sourceTitle: String
+    /// 软件源实例 ID，仅用于区分不同来源中的同一应用列表行。
+    let sourceInstanceID: String
+    var rowID: String { "\(sourceInstanceID)::\(id)" }
     /// LCSign 私有格式：版本日期（2026-11-24）。
     let versionDate: String
     /// LCSign 私有格式：长版本说明（versionDescription）。
@@ -263,7 +266,7 @@ enum SourceCatalog {
     }
 
     /// 拉取并解析一个源 URL。
-    static func fetch(urlString: String) async throws -> SourceSyncResult {
+    static func fetch(urlString: String, sourceInstanceID: String = "") async throws -> SourceSyncResult {
         let trimmed = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let url = URL(string: trimmed),
               let scheme = url.scheme, ["http", "https"].contains(scheme),
@@ -309,6 +312,7 @@ enum SourceCatalog {
                 minimumOS: minOS,
                 sourceID: root.identifier ?? host,
                 sourceTitle: root.name ?? host,
+                sourceInstanceID: sourceInstanceID,
                 versionDate: entry.versionDate ?? "",
                 versionDescription: entry.versionDescription ?? ""
             ))
