@@ -294,6 +294,22 @@ enum PackageContents {
         }
     }
 
+    /// Reads image bytes directly from the IPA archive for list thumbnails.
+    static func imageData(_ path: String, from file: URL) throws -> Data {
+        let archive = try Archive(url: file, accessMode: .read)
+        guard PackageService.isSafeArchivePath(path),
+              let entry = archive[path], entry.type != .directory,
+              entry.uncompressedSize <= 20 * 1024 * 1024 else {
+            throw ToolError.message(AppText.text("图片文件不存在或过大"))
+        }
+        var data = Data()
+        let checksum = try archive.extract(entry, consumer: { data.append($0) })
+        guard checksum == entry.checksum else {
+            throw ToolError.message(AppText.text("图片文件校验失败"))
+        }
+        return data
+    }
+
     static func textForEditing(_ path: String, from file: URL) throws -> String {
         let archive = try Archive(url: file, accessMode: .read)
         guard PackageService.isSafeArchivePath(path), let entry = archive[path], entry.type == .file,
@@ -312,6 +328,42 @@ enum PackageContents {
         return text
     }
 
+}
+
+/// Shows the real image instead of a generic file-type symbol in the IPA list.
+private struct PackageImageThumbnail: View {
+    let file: URL
+    let path: String
+    @State private var image: UIImage?
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                Image(systemName: "photo")
+                    .resizable()
+                    .scaledToFit()
+                    .padding(6)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .frame(width: 34, height: 34)
+        .background(Color(uiColor: .secondarySystemBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .task(id: path) {
+            let source = file
+            let imagePath = path
+            image = await Task.detached(priority: .utility) {
+                guard let data = try? PackageContents.imageData(imagePath, from: source),
+                      let decoded = UIImage(data: data) else { return nil }
+                let size = CGSize(width: 100, height: 100)
+                return await decoded.byPreparingThumbnail(ofSize: size) ?? decoded
+            }.value
+        }
+    }
 }
 
 /// Browse, edit and export files inside a working copy of an IPA.
@@ -471,7 +523,12 @@ struct PackageContentsView: View {
                         Image(systemName: selectedPaths.contains(item.path) ? "checkmark.circle.fill" : "circle")
                             .foregroundStyle(selectedPaths.contains(item.path) ? Color.accentColor : Color.secondary)
                     }
-                    Label(item.name, systemImage: Self.symbol(item.name)).lineLimit(1)
+                    if Self.isImage(item.name) {
+                        PackageImageThumbnail(file: activeFile, path: item.path)
+                        Text(item.name).lineLimit(1)
+                    } else {
+                        Label(item.name, systemImage: Self.symbol(item.name)).lineLimit(1)
+                    }
                     Spacer(minLength: 8)
                     Text(Int64(clamping: item.size).byteLabel)
                         .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
@@ -599,6 +656,11 @@ struct PackageContentsView: View {
     private func reloadItems() {
         do { items = try PackageContents.items(activeFile); failure = nil }
         catch { failure = error.localizedDescription }
+    }
+
+    static func isImage(_ name: String) -> Bool {
+        ["png", "jpg", "jpeg", "gif", "heic", "heif", "webp", "bmp", "tif", "tiff"]
+            .contains((name as NSString).pathExtension.lowercased())
     }
 
     static func symbol(_ name: String) -> String {
