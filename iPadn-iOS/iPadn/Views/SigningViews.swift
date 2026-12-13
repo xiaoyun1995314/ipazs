@@ -497,7 +497,10 @@ struct SigningCertificatesView: View {
             }
         }
     }
-}/// 已签名产物的轻量模型。struct SignedFile: Identifiable, Hashable {
+}
+
+/// 已签名产物的轻量模型。
+struct SignedFile: Identifiable, Hashable {
     let id = UUID()
     let url: URL
     let size: Int64
@@ -2116,182 +2119,211 @@ private struct SigningFileManagerView: View {
         return "Payload  /  \(appDisplayName.isEmpty ? "APP" : appDisplayName)  /  \(suffix)"
     }
 
-    var body: some View {
-        List {
-            Section {
-                HStack(spacing: 14) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(UX.tint.opacity(0.13))
-                            .frame(width: 54, height: 54)
-                        Image(systemName: "app")
-                            .font(.system(size: 25, weight: .medium))
-                            .foregroundStyle(UX.tint)
-                    }
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(appDisplayName.isEmpty ? workingIPAURL.deletingPathExtension().lastPathComponent : appDisplayName)
-                            .font(.headline)
-                            .lineLimit(1)
-                        Text("正在查看 IPA 内部文件")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer(minLength: 0)
-                    if saving {
-                        ProgressView()
-                    } else if loading {
-                        ProgressView()
-                    } else {
-                        Image(systemName: "checkmark.circle.fill")
-                            .foregroundStyle(.green)
-                    }
+    @ViewBuilder
+    private var directoryHeader: some View {
+        Section {
+            HStack(spacing: 14) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(UX.tint.opacity(0.13))
+                        .frame(width: 54, height: 54)
+                    Image(systemName: "app")
+                        .font(.system(size: 25, weight: .medium))
+                        .foregroundStyle(UX.tint)
                 }
-                .padding(.vertical, 5)
-                Text(breadcrumb)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(appDisplayName.isEmpty ? workingIPAURL.deletingPathExtension().lastPathComponent : appDisplayName)
+                        .font(.headline)
+                        .lineLimit(1)
+                    Text("正在查看 IPA 内部文件")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                if saving || loading {
+                    ProgressView()
+                } else {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(.green)
+                }
+            }
+            .padding(.vertical, 5)
+            Text(breadcrumb)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+                .textSelection(.enabled)
+        }
+    }
+
+    @ViewBuilder
+    private var directoryIssueSection: some View {
+        if let issue {
+            Section {
+                Label(issue, systemImage: "exclamationmark.triangle.fill")
+                    .font(.footnote)
+                    .foregroundStyle(.red)
                     .textSelection(.enabled)
             }
+        }
+    }
 
-            if let issue {
-                Section {
-                    Label(issue, systemImage: "exclamationmark.triangle.fill")
-                        .font(.footnote)
-                        .foregroundStyle(.red)
-                        .textSelection(.enabled)
+    @ViewBuilder
+    private var directoryLoadingSection: some View {
+        if loading && files.isEmpty {
+            Section {
+                HStack {
+                    Spacer()
+                    ProgressView("正在读取目录…")
+                    Spacer()
                 }
+                .padding(.vertical, 24)
             }
+        }
+    }
 
-            if loading && files.isEmpty {
+    @ViewBuilder
+    private var folderSection: some View {
+        if !loading || !files.isEmpty {
+            if !filteredFolders.isEmpty {
                 Section {
-                    HStack {
-                        Spacer()
-                        ProgressView("正在读取目录…")
-                        Spacer()
-                    }
-                    .padding(.vertical, 24)
-                }
-            } else {
-                if !filteredFolders.isEmpty {
-                    Section {
-                        ForEach(filteredFolders, id: \.self) { folder in
-                            Button {
-                                withAnimation(.easeInOut(duration: 0.18)) {
-                                    currentDirectory = currentDirectory.isEmpty ? folder : currentDirectory + "/" + folder
-                                    searchText = ""
-                                }
-                            } label: {
-                                HStack(spacing: 13) {
-                                    Image(systemName: "folder.fill")
-                                        .font(.system(size: 25))
-                                        .foregroundStyle(Color(red: 0.91, green: 0.66, blue: 0.25))
-                                        .frame(width: 34)
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        Text(folder)
-                                            .font(.body.weight(.medium))
-                                            .foregroundStyle(.primary)
-                                            .lineLimit(1)
-                                        Text("文件夹")
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    Spacer()
-                                    Image(systemName: "chevron.right")
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundStyle(.tertiary)
-                                }
-                                .padding(.vertical, 5)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    } header: {
-                        HStack {
-                            Text("文件夹")
-                            Spacer()
-                            Text("\(filteredFolders.count) 项")
-                                .textCase(nil)
-                        }
-                    }
-                }
-
-                Section {
-                    if filteredFiles.isEmpty {
-                        VStack(spacing: 10) {
-                            Image(systemName: searchText.isEmpty ? "folder" : "magnifyingglass")
-                                .font(.system(size: 30))
-                                .foregroundStyle(.tertiary)
-                            Text(searchText.isEmpty ? "此目录暂无文件" : "没有找到匹配文件")
-                                .font(.headline)
-                                .foregroundStyle(.secondary)
-                            Text(searchText.isEmpty ? "当前目录没有直接文件，可以导入文件到这里。" : "试试其他文件名称。")
-                                .font(.footnote)
-                                .foregroundStyle(.tertiary)
-                                .multilineTextAlignment(.center)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 28)
-                        .listRowBackground(Color.clear)
-                    } else {
-                        ForEach(filteredFiles) { file in
-                            Button {
-                                openForEditing(file)
-                            } label: {
-                                HStack(spacing: 13) {
-                                    Image(systemName: fileSymbol(for: file.name))
-                                        .font(.system(size: 23))
-                                        .foregroundStyle(fileColor(for: file.name))
-                                        .frame(width: 34)
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text(file.name)
-                                            .font(.body.weight(.medium))
-                                            .foregroundStyle(.primary)
-                                            .lineLimit(1)
-                                        Text("\(file.name.pathExtension.uppercased().isEmpty ? "文件" : file.name.pathExtension.uppercased())  ·  \(file.byteCount.byteLabel)")
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    Spacer(minLength: 4)
-                                    Image(systemName: "chevron.right")
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundStyle(.tertiary)
-                                }
-                                .padding(.vertical, 5)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .contextMenu {
-                                Button("编辑 / 查看", systemImage: "pencil") { openForEditing(file) }
-                                Button("导入替换", systemImage: "arrow.triangle.2.circlepath") {
-                                    replacementTargetPath = file.relativePath
-                                    importing = true
-                                }
-                                Button("删除文件", systemImage: "trash", role: .destructive) {
-                                    Task { await remove(file) }
-                                }
-                            }
-                            .swipeActions {
-                                Button("删除", systemImage: "trash", role: .destructive) {
-                                    Task { await remove(file) }
-                                }
-                                Button("替换", systemImage: "arrow.triangle.2.circlepath") {
-                                    replacementTargetPath = file.relativePath
-                                    importing = true
-                                }
-                                .tint(UX.tint)
-                            }
-                        }
+                    ForEach(filteredFolders, id: \.self) { folder in
+                        folderRow(folder)
                     }
                 } header: {
                     HStack {
-                        Text("文件")
+                        Text("文件夹")
                         Spacer()
-                        Text("\(filteredFiles.count) 项")
-                            .textCase(nil)
+                        Text("\(filteredFolders.count) 项").textCase(nil)
                     }
                 }
             }
+        }
+    }
+
+    private func folderRow(_ folder: String) -> some View {
+        Button {
+            withAnimation(.easeInOut(duration: 0.18)) {
+                currentDirectory = currentDirectory.isEmpty ? folder : currentDirectory + "/" + folder
+                searchText = ""
+            }
+        } label: {
+            HStack(spacing: 13) {
+                Image(systemName: "folder.fill")
+                    .font(.system(size: 25))
+                    .foregroundStyle(Color(red: 0.91, green: 0.66, blue: 0.25))
+                    .frame(width: 34)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(folder)
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Text("文件夹")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.vertical, 5)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private var filesSection: some View {
+        if !loading || !files.isEmpty {
+            Section {
+                if filteredFiles.isEmpty {
+                    VStack(spacing: 10) {
+                        Image(systemName: searchText.isEmpty ? "folder" : "magnifyingglass")
+                            .font(.system(size: 30))
+                            .foregroundStyle(.tertiary)
+                        Text(searchText.isEmpty ? "此目录暂无文件" : "没有找到匹配文件")
+                            .font(.headline)
+                            .foregroundStyle(.secondary)
+                        Text(searchText.isEmpty ? "当前目录没有直接文件，可以导入文件到这里。" : "试试其他文件名称。")
+                            .font(.footnote)
+                            .foregroundStyle(.tertiary)
+                            .multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 28)
+                    .listRowBackground(Color.clear)
+                } else {
+                    ForEach(filteredFiles) { file in
+                        fileRow(file)
+                    }
+                }
+            } header: {
+                HStack {
+                    Text("文件")
+                    Spacer()
+                    Text("\(filteredFiles.count) 项").textCase(nil)
+                }
+            }
+        }
+    }
+
+    private func fileRow(_ file: SigningEngine.AppArchiveFile) -> some View {
+        Button {
+            openForEditing(file)
+        } label: {
+            HStack(spacing: 13) {
+                Image(systemName: fileSymbol(for: file.name))
+                    .font(.system(size: 23))
+                    .foregroundStyle(fileColor(for: file.name))
+                    .frame(width: 34)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(file.name)
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Text("\(file.name.pathExtension.uppercased().isEmpty ? "文件" : file.name.pathExtension.uppercased())  ·  \(file.byteCount.byteLabel)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.vertical, 5)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button("编辑 / 查看", systemImage: "pencil") { openForEditing(file) }
+            Button("导入替换", systemImage: "arrow.triangle.2.circlepath") {
+                replacementTargetPath = file.relativePath
+                importing = true
+            }
+            Button("删除文件", systemImage: "trash", role: .destructive) {
+                Task { await remove(file) }
+            }
+        }
+        .swipeActions {
+            Button("删除", systemImage: "trash", role: .destructive) {
+                Task { await remove(file) }
+            }
+            Button("替换", systemImage: "arrow.triangle.2.circlepath") {
+                replacementTargetPath = file.relativePath
+                importing = true
+            }
+            .tint(UX.tint)
+        }
+    }
+
+    var body: some View {
+        List {
+            directoryHeader
+            directoryIssueSection
+            directoryLoadingSection
+            folderSection
+            filesSection
         }
         .listStyle(.insetGrouped)
         .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索当前目录")
