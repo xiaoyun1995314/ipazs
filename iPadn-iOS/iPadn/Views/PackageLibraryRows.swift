@@ -259,6 +259,42 @@ enum PackageStage {
         }
     }
 
+    /// Compact fourth line for the original IPA list: report the source/output state,
+    /// without mixing in unrelated diagnostic details from a previous decrypt attempt.
+    static func sourceListStatus(checking: Bool, detection: IPADetection?, latest: DecryptRecord?, hasOutput: Bool) -> (text: String, symbol: String, color: Color) {
+        if checking {
+            return (AppText.text("正在检查加密状态…"), "circle.dotted", .secondary)
+        }
+        if let latest {
+            let outcome = DecryptOutcomeStyle(latest)
+            if outcome == .running {
+                return (AppText.text("正在解密"), "lock.open", UX.tint)
+            }
+            if outcome == .success && hasOutput {
+                return (AppText.text("已解密"), "checkmark.circle.fill", .green)
+            }
+            if outcome == .partial {
+                return (AppText.text("部分解密"), "exclamationmark.triangle.fill", .orange)
+            }
+            if outcome == .failed || outcome == .interrupted {
+                return (AppText.text("解密未完成"), "exclamationmark.triangle.fill", .orange)
+            }
+            if outcome == .cancelled {
+                return (AppText.text("解密已取消"), "xmark.circle", .secondary)
+            }
+        }
+        switch detection?.state {
+        case .encrypted:
+            return (AppText.text("已加密"), "lock.fill", .primary)
+        case .plain:
+            return (AppText.text("未加密"), "checkmark.seal", .secondary)
+        case .unknown:
+            return (AppText.text("无法确定加密状态"), "questionmark.circle", .orange)
+        case nil:
+            return (AppText.text("尚未检查加密状态"), "circle.dotted", .secondary)
+        }
+    }
+
     static func sourceSummary(checking: Bool, detection: IPADetection?, latest: DecryptRecord?, hasOutput: Bool) -> (text: String, symbol: String, color: Color) {
         if checking {
             return (AppText.text("正在检查…"), "circle.dotted", .secondary)
