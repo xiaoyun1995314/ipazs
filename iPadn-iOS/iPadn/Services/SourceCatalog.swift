@@ -191,6 +191,7 @@ struct SourceAppEntry: Decodable {
     let developerName: String?
     let subtitle: String?
     let description: String?
+    let localizedDescription: String?
     let category: String?
     let minOSVersion: String?
     let appID: String?
@@ -307,7 +308,7 @@ enum SourceCatalog {
                 iconURL: iconURL,
                 developer: entry.developerName ?? "",
                 subtitle: entry.subtitle ?? "",
-                description: entry.description ?? "",
+                description: entry.description ?? entry.localizedDescription ?? "",
                 category: entry.category ?? "",
                 minimumOS: minOS,
                 sourceID: root.identifier ?? host,
