@@ -1123,10 +1123,6 @@ struct SigningSignView: View {
             errorText = AppText.text("缺少证书或描述文件，请先在「签名证书」中导入并选中。")
             return
         }
-        let originalBundleID = (try? PackageService.inspect(ipaURL).bundleID) ?? job.app.bundleID
-        let targetBundleID = customBundleID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            ? originalBundleID
-            : customBundleID.trimmingCharacters(in: .whitespacesAndNewlines)
         if let expiry = certificate.expiresAt, expiry <= Date() {
             errorText = "所选证书已过期，请更换证书。"
             return
@@ -1134,12 +1130,7 @@ struct SigningSignView: View {
         if let expiry = profile.expiresAt, expiry <= Date() {
             errorText = "所选描述文件已过期，请更换描述文件。"
             return
-        }
-        if !batchSigningEnabled && !profile.covers(bundleID: targetBundleID) {
-            errorText = "描述文件不允许当前 Bundle ID：\(targetBundleID)"
-            return
-        }
-        if !certificate.teamID.isEmpty, !profile.teamID.isEmpty, certificate.teamID != profile.teamID {
+        }        if !certificate.teamID.isEmpty, !profile.teamID.isEmpty, certificate.teamID != profile.teamID {
             errorText = "证书与描述文件的 Team ID 不匹配。"
             return
         }
@@ -1200,12 +1191,7 @@ struct SigningSignView: View {
                       let appInfo = try? PackageService.inspect(candidateURL) else {
                     errorText = "无法读取批量任务中的 IPA：\(candidate.app.name)"
                     return
-                }
-                guard profile.covers(bundleID: appInfo.bundleID) else {
-                    errorText = "当前描述文件不允许应用「\(appInfo.name)」的 Bundle ID：\(appInfo.bundleID)"
-                    return
-                }
-                targets.append((candidateURL, appInfo.name))
+                }                targets.append((candidateURL, appInfo.name))
             }
         } else {
             targets.append((ipaURL, job.app.name))
@@ -1225,7 +1211,6 @@ struct SigningSignView: View {
                 embedProvision: true,
                 injections: injections,
                 entitlementsData: customEntitlementsData,
-                profileBundleIDPattern: profile.bundleIDPattern,
                 forceLiquidGlass: forceLiquidGlass,
                 outputDirectory: signing.signedOutputDirectory
             )
@@ -1976,10 +1961,6 @@ private struct SigningAdvancedSettingsView: View {
         let teamMatches = certificate != nil && profile != nil &&
             (certificate!.teamID.isEmpty || profile!.teamID.isEmpty || certificate!.teamID == profile!.teamID)
         let ipaInfo = sourceIPAURL.flatMap { try? PackageService.inspect($0) }
-        let resolvedBundleID = bundleID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            ? (ipaInfo?.bundleID ?? targetBundleID)
-            : bundleID.trimmingCharacters(in: .whitespacesAndNewlines)
-        let bundleMatches = profile?.covers(bundleID: resolvedBundleID) ?? false
         let certificateAllowed: Bool = {
             guard let certificate, let profile else { return false }
             guard let allowed = profile.certificates, !allowed.isEmpty else { return true }
@@ -1991,22 +1972,11 @@ private struct SigningAdvancedSettingsView: View {
         let osCompatible = ipaInfo.map {
             $0.minimumOS.isEmpty ||
                 UIDevice.current.systemVersion.compare($0.minimumOS, options: .numeric) != .orderedAscending
-        } ?? false
-        let batchTargetsAuthorized: Bool = {
-            guard batchSigningEnabled else { return true }
-            guard let profile, !selectedBatchJobIDs.isEmpty else { return false }
-            return selectedBatchJobIDs.allSatisfy { id in
-                guard let url = batchIPAURLs[id],
-                      let appInfo = try? PackageService.inspect(url) else { return false }
-                return profile.covers(bundleID: appInfo.bundleID)
-            }
-        }()
+        } ?? false()
 
         return Form {
             Section {
                 if batchSigningEnabled {
-                    preflightRow("批量 IPA 与描述文件授权", passed: batchTargetsAuthorized,
-                                 detail: batchTargetsAuthorized ? "所选 IPA 的 Bundle ID 均在当前描述文件范围内" : "未选择 IPA、文件不可读或有 Bundle ID 未获授权")
                 }
                 preflightRow("IPA 文件与结构", passed: ipaReady,
                              detail: ipaInfo.map { "\($0.name) · \($0.bundleID)" } ?? "无法读取 Payload/Info.plist")
@@ -2024,8 +1994,6 @@ private struct SigningAdvancedSettingsView: View {
                              detail: profile?.expiresAt?.formatted(date: .abbreviated, time: .omitted) ?? (profile == nil ? "尚未选择描述文件" : "未提供到期时间"))
                 preflightRow("Team ID 匹配", passed: teamMatches,
                              detail: teamMatches ? "证书与描述文件一致" : "缺少证书/描述文件或 Team ID 不一致")
-                preflightRow("Bundle ID 授权", passed: bundleMatches,
-                             detail: resolvedBundleID.isEmpty ? "IPA 未提供 Bundle ID" : resolvedBundleID)
                 preflightRow("证书在描述文件允许列表中", passed: certificateAllowed,
                              detail: certificateAllowed ? "匹配或描述文件未限制证书列表" : "当前证书不在允许列表")
                 preflightRow("Entitlements 编辑内容", passed: entitlementsValid,
