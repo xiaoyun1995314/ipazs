@@ -32,6 +32,8 @@ struct RevocationStatus: Equatable {
 }
 
 enum SigningGateway {
+    /// zsign 的跳过路径集合是全局状态；串行锁确保设置路径与签名调用不可被其他任务交叉。
+    private static let signingLock = NSLock()
 
     /// 用 OpenSSL 解析 p12，返回证书 DER 数据；失败返回错误描述。
     static func certificateDER(p12Data: Data, password: String) throws -> Data {
@@ -75,7 +77,14 @@ enum SigningGateway {
                            customIdentifier: String = "",
                            customName: String = "",
                            customVersion: String = "",
-                           removeProvision: Bool = false) throws {
+                           removeProvision: Bool = false,
+                           skipSignPaths: [String] = []) throws {
+        signingLock.lock()
+        defer {
+            Zsign.setSkipSignPaths([])
+            signingLock.unlock()
+        }
+        Zsign.setSkipSignPaths(skipSignPaths)
         let box = ErrorBox()
         let semaphore = DispatchSemaphore(value: 0)
         DispatchQueue.global(qos: .userInitiated).async {
