@@ -293,18 +293,20 @@ struct PackagesView: View {
                 .environmentObject(store.downloads)
             }
             #endif
-            .sheet(isPresented: $picking, onDismiss: {
-                let urls = pendingImport
-                pendingImport = []
-                if !urls.isEmpty { importFiles(urls) }
-            }) {
-                PackageDocumentPicker(contentTypes: isZIPLibrary ? [.zip] : (isPluginLibrary ? [.data, .folder, .package] : [.data, .archive])) { result in
-                    switch result {
-                    case .success(let urls): pendingImport = urls
-                    case .failure(let error): importIssue = error.localizedDescription
-                    }
-                    picking = false
-                }.ignoresSafeArea()
+            .fileImporter(
+                isPresented: $picking,
+                allowedContentTypes: isZIPLibrary ? [.zip] : (isPluginLibrary ? [.data, .folder, .package] : [.data, .archive]),
+                allowsMultipleSelection: true
+            ) { result in
+                switch result {
+                case .success(let urls):
+                    // Use SwiftUI's native importer callback instead of wrapping a second
+                    // UIDocumentPickerController in a sheet. This avoids competing sheet
+                    // dismissal/presentation state across the IPA, plugin and ZIP libraries.
+                    importFiles(urls)
+                case .failure(let error):
+                    importIssue = error.localizedDescription
+                }
             }
             .sheet(item: $pendingPluginFolderAssignment) { job in
                 PluginFolderAssignmentSheet(job: job, folders: pluginFolderStore.folders) { folder in
