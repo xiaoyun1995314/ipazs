@@ -1409,6 +1409,13 @@ final class DownloadManager: NSObject, ObservableObject {
     @discardableResult
     func importFile(_ source: URL) async throws -> UUID {
         guard storageError == nil else { throw ToolError.message(storageError!) }
+        // Keep the document picker's security-scoped grant alive across the
+        // detached inspection/copy task. Some Files providers revoke access
+        // as soon as the picker callback returns unless the caller holds it.
+        let hasScopedAccess = source.startAccessingSecurityScopedResource()
+        defer {
+            if hasScopedAccess { source.stopAccessingSecurityScopedResource() }
+        }
         let id = UUID()
         let inspected = try await Task.detached(priority: .userInitiated) {
             try PackageImportService.prepare(source, id: id)
