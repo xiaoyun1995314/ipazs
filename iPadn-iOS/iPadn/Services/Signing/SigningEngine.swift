@@ -297,38 +297,62 @@ enum SigningEngine {
         throw SigningEngineError.noPayload
     }
 
-    /// 独立读取主 App 的目录清单。兼容显式 ZIP 目录项和仅通过文件路径表达目录层级的归档。
+    /// 独立读取主 App 的目录清单。目录只来自 ZIP 目录项或普通文件的父级路径。
+    /// 普通文件自身绝不作为目录；遇到同一路径类型冲突或不合法路径时直接报错。
     static func listAppDirectories(in ipaURL: URL) throws -> [String] {
         guard ipaURL.isFileURL, FileManager.default.fileExists(atPath: ipaURL.path),
               let archive = ZIPFoundation.Archive(url: ipaURL, accessMode: .read) else {
             throw SigningEngineError.missingInput(ipaURL.lastPathComponent)
         }
         let prefix = try appArchivePrefix(in: archive)
-        var directories = Set<String>()
+        var explicitDirectories = Set<String>()
         var filePaths = Set<String>()
 
         for entry in archive {
             guard entry.path.hasPrefix(prefix) else { continue }
             let rawRelative = String(entry.path.dropFirst(prefix.count))
-            let relative = rawRelative.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-            guard isSafeArchivePath(relative) else { continue }
-
-            if entry.type == .directory {
-                directories.insert(relative)
-            } else if entry.type == .file {
+            let relative: String
+            switch entry.type {
+            case .directory:
+                // ZIP 目录项允许且通常以一个 "/" 结尾，只移除这一个目录标记。
+                relative = rawRelative.hasSuffix("/") ? String(rawRelative.dropLast()) : rawRelative
+                guard isSafeArchivePath(relative) else {
+                    throw SigningEngineError.unpackFailed("IPA 中存在无效目录路径：\\(rawRelative)")
+                }
+                explicitDirectories.insert(relative)
+            case .file:
+                // 普通文件路径不做首尾斜杠修剪，避免把异常文件路径伪装成目录。
+                relative = rawRelative
+                guard isSafeArchivePath(relative) else {
+                    throw SigningEngineError.unpackFailed("IPA 中存在无效文件路径：\\(rawRelative)")
+                }
                 filePaths.insert(relative)
-                let components = relative.split(separator: "/").map(String.init)
-                if components.count > 1 {
-                    for depth in 1..<components.count {
-                        directories.insert(components.prefix(depth).joined(separator: "/"))
+            default:
+                continue
+            }
+        }
+
+        // 同一路径同时被 ZIP 标记为文件和目录，属于冲突归档，不猜测其类型。
+        guard explicitDirectories.isDisjoint(with: filePaths) else {
+            throw SigningEngineError.unpackFailed("IPA 目录清单存在文件与目录同名冲突")
+        }
+
+        var inferredDirectories = explicitDirectories
+        for filePath in filePaths {
+            let components = filePath.split(separator: "/").map(String.init)
+            if components.count > 1 {
+                for depth in 1..<components.count {
+                    let parent = components.prefix(depth).joined(separator: "/")
+                    // 普通文件不能充当另一个文件的父目录。
+                    guard !filePaths.contains(parent) else {
+                        throw SigningEngineError.unpackFailed("IPA 路径层级冲突：文件“\\(parent)”同时被用作目录")
                     }
+                    inferredDirectories.insert(parent)
                 }
             }
         }
 
-        // 同一路径若实际是普通文件，绝不能同时作为目录显示。
-        directories.subtract(filePaths)
-        return directories.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        return inferredDirectories.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     }
 
     /// 从 IPA 主 App 的 Info.plist 读取桌面显示名称，只提取这一个小文件。
