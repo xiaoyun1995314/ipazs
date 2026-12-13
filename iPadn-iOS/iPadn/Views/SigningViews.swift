@@ -2503,7 +2503,7 @@ private struct SigningFileManagerView: View {
         if name.lowercased() == "info.plist" { return .orange }
         switch ext {
         case "png", "jpg", "jpeg", "gif", "heic", "webp", "svg", "icns":
-            return .purple
+            return .black
         case "mp4", "mov", "m4v", "avi":
             return .pink
         case "mp3", "m4a", "wav", "aac", "caf":
