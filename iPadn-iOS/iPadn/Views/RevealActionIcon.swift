@@ -271,7 +271,8 @@ final class RevealIconView: UIView {
     static func makeSignatureImage() -> UIImage {
         let renderer = UIGraphicsImageRenderer(size: CGSize(width: 100, height: 100))
         return renderer.image { _ in
-            UIColor.white.setStroke()
+            UIColor.black.setStroke()
+            UIColor.black.setFill()
             let signature = UIBezierPath()
             signature.lineWidth = 5.2
             signature.lineCapStyle = .round
@@ -403,6 +404,9 @@ struct SigningActionLabel: View {
                 .resizable()
                 .scaledToFit()
                 .frame(width: 20, height: 20)
+                .foregroundStyle(.black)
+                .padding(3)
+                .background(Color.white, in: RoundedRectangle(cornerRadius: 5))
         }
     }
 }
