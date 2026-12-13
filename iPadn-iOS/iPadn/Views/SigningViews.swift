@@ -2530,7 +2530,9 @@ private struct SigningFileManagerView: View {
             Task {
                 do {
                     let data = try await Task.detached(priority: .utility) {
-                        try SigningEngine.readAppFile(in: inputURL, relativePath: file.relativePath)
+                        try SigningEngine.readAppFile(in: inputURL,
+                                                     relativePath: file.relativePath,
+                                                     maximumByteCount: 30 * 1024 * 1024)
                     }.value
                     guard let image = UIImage(data: data) else {
                         issue = "图片数据无法解码，可能文件已损坏。"
