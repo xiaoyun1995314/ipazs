@@ -1130,7 +1130,8 @@ struct SigningSignView: View {
         if let expiry = profile.expiresAt, expiry <= Date() {
             errorText = "所选描述文件已过期，请更换描述文件。"
             return
-        }        if !certificate.teamID.isEmpty, !profile.teamID.isEmpty, certificate.teamID != profile.teamID {
+        }
+        if !certificate.teamID.isEmpty, !profile.teamID.isEmpty, certificate.teamID != profile.teamID {
             errorText = "证书与描述文件的 Team ID 不匹配。"
             return
         }
@@ -1191,7 +1192,8 @@ struct SigningSignView: View {
                       let appInfo = try? PackageService.inspect(candidateURL) else {
                     errorText = "无法读取批量任务中的 IPA：\(candidate.app.name)"
                     return
-                }                targets.append((candidateURL, appInfo.name))
+                }
+                targets.append((candidateURL, appInfo.name))
             }
         } else {
             targets.append((ipaURL, job.app.name))
