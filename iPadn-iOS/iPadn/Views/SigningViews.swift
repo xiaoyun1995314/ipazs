@@ -697,8 +697,7 @@ struct SigningSignView: View {
                     selectedCertificate: signing.selectedCertificate,
                     sourceIPAURL: signingInputURL,
                     onReplaceSourceIPA: { preparedIPAURL = $0 },
-                    signingEnabled: processingMode == .sign,
-                    targetBundleID: customBundleID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? job.app.bundleID : customBundleID.trimmingCharacters(in: .whitespacesAndNewlines),
+                    signingEnabled: processingMode == .sign,                    targetBundleID: customBundleID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? job.app.bundleID : customBundleID.trimmingCharacters(in: .whitespacesAndNewlines),
                     certificateFileExists: signing.selectedCertificate.map { FileManager.default.fileExists(atPath: signing.certificateURL(for: $0).path) } ?? false,
                     profileFileExists: signing.selectedProfile.map { FileManager.default.fileExists(atPath: signing.profileURL(for: $0).path) } ?? false,
                     passwordAvailable: signing.selectedCertificate.flatMap { signing.password(for: $0) } != nil,
@@ -1397,8 +1396,7 @@ struct SigningSignView: View {
                 installing = false
                 installProgress = ""
                 store.errorMessage = error.localizedDescription
-            }
-        }
+            }        }
     }
 
     private func share(_ url: URL, kind: PackageFilePresentation.Kind) {
@@ -2076,6 +2074,10 @@ private struct SigningFileManagerView: View {
     @State private var issue: String?
     @State private var editorPath: String?
     @State private var editorText = ""
+    @State private var previewImage: UIImage?
+    @State private var previewPath: String?
+    @State private var previewPixelSize = CGSize.zero
+    @State private var previewZoom: CGFloat = 1
     @State private var importing = false
     @State private var replacementTargetPath: String?
     @State private var saving = false
@@ -2097,8 +2099,7 @@ private struct SigningFileManagerView: View {
 
     private var visibleFolders: [String] {
         let currentComponents = currentDirectory.split(separator: "/").map(String.init)
-        return Array(Set(files.compactMap { file -> String? in
-            let components = file.relativePath.split(separator: "/").map(String.init)
+        return Array(Set(files.compactMap { file -> String? in            let components = file.relativePath.split(separator: "/").map(String.init)
             guard components.count > currentComponents.count,
                   Array(components.prefix(currentComponents.count)) == currentComponents else { return nil }
             return components[currentComponents.count]
@@ -2394,6 +2395,62 @@ private struct SigningFileManagerView: View {
                 let targetPath = replacementTargetPath
                 replacementTargetPath = nil
                 Task { await importReplacement(url, targetPath: targetPath) }        }
+        .sheet(isPresented: Binding(get: { previewPath != nil }, set: { if !$0 { previewPath = nil; previewImage = nil; previewZoom = 1 } })) {
+            NavigationStack {
+                VStack(spacing: 0) {
+                    if let previewImage {
+                        GeometryReader { geometry in
+                            ScrollView([.horizontal, .vertical]) {
+                                Image(uiImage: previewImage)
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(width: max(geometry.size.width, 1) * previewZoom,
+                                           height: max(geometry.size.height, 1) * previewZoom)
+                                    .frame(minWidth: geometry.size.width, minHeight: geometry.size.height)
+                                    .gesture(MagnificationGesture().onChanged { previewZoom = min(max($0, 1), 5) })
+                            }
+                            .background(Color.black.opacity(0.94))
+                        }
+                    } else {
+                        ContentUnavailableView("无法预览图片", systemImage: "photo", description: Text("图片格式不受支持或文件已损坏。"))
+                    }
+                    HStack {
+                        Label("\(Int(previewPixelSize.width)) × \(Int(previewPixelSize.height))", systemImage: "aspectratio")
+                        Spacer()
+                        Text(previewPath.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "")
+                            .lineLimit(1)
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding()
+                }
+                .navigationTitle("图片预览")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("关闭") { previewPath = nil; previewImage = nil; previewZoom = 1 }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Menu {
+                            Button("替换图片", systemImage: "arrow.triangle.2.circlepath") {
+                                replacementTargetPath = previewPath
+                                previewPath = nil
+                                previewImage = nil
+                                importing = true
+                            }
+                            Button("删除图片", systemImage: "trash", role: .destructive) {
+                                guard let path = previewPath else { return }
+                                previewPath = nil
+                                previewImage = nil
+                                Task { await applyChange(path: path, data: nil, source: nil, remove: true) }
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis.circle")
+                        }
+                    }
+                }
+            }
+        }
         .sheet(isPresented: Binding(get: { editorPath != nil }, set: { if !$0 { editorPath = nil } })) {
             NavigationStack {
                 VStack(spacing: 0) {
@@ -2467,6 +2524,35 @@ private struct SigningFileManagerView: View {
     }
 
     private func openForEditing(_ file: SigningEngine.AppArchiveFile) {
+        let ext = URL(fileURLWithPath: file.name).pathExtension.lowercased()
+        let imageExtensions: Set<String> = ["png", "jpg", "jpeg", "heic", "gif"]
+        if imageExtensions.contains(ext) {
+            let inputURL = workingIPAURL
+            Task {
+                do {
+                    let data = try await Task.detached(priority: .utility) {
+                        try SigningEngine.readAppFile(in: inputURL, relativePath: file.relativePath)
+                    }.value
+                    guard let image = UIImage(data: data) else {
+                        issue = "图片数据无法解码，可能文件已损坏。"
+                        return
+                    }
+                    previewImage = image
+                    previewPath = file.relativePath
+                    previewPixelSize = CGSize(width: image.size.width * image.scale,
+                                              height: image.size.height * image.scale)
+                    previewZoom = 1
+                    issue = nil
+                } catch {
+                    issue = "图片读取失败：\(error.localizedDescription)。当前单文件读取上限为 4 MB。"
+                }
+            }
+            return
+        }
+        if ext == "car" {
+            issue = "这是编译后的 Assets.car 资源目录，当前不能直接预览。请先查找同目录中的 PNG 图标；Assets.car 图标解析需要单独支持。"
+            return
+        }
         let inputURL = workingIPAURL
         Task {
             do {
@@ -2474,7 +2560,7 @@ private struct SigningFileManagerView: View {
                     try SigningEngine.readAppFile(in: inputURL, relativePath: file.relativePath)
                 }.value
                 guard let text = String(data: data, encoding: .utf8) else {
-                    issue = "该文件不是 UTF-8 文本，不能直接编辑。可通过长按或左滑导入同名文件替换。"
+                    issue = "该文件不是 UTF-8 文本，不能直接编辑。图片可直接点开预览；其他二进制文件可通过长按或左滑导入同名文件替换。"
                     return
                 }
                 editorPath = file.relativePath
