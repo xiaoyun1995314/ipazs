@@ -254,6 +254,8 @@ struct DownloadJob: Codable, Identifiable {
     // its dpInfo lives in MacPackageSecrets until processing succeeds.
     var protectedMacPackage: Bool?
     var localFilename: String?
+    /// 用户导入或服务器提供的原始文件名，与内部 UUID 存储名分离。
+    var originalFilename: String?
     var error: String?
     /// The download failed because its staging file could not be created:
     /// retrying in the foreground avoids the background session's sandbox.
