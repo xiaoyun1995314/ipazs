@@ -88,17 +88,21 @@ final class SourceManager: ObservableObject {
         defer { syncing.remove(sourceID) }
         let url = sources[index].url
         do {
-            let result = try await SourceCatalog.fetch(urlString: url)
-            sources[index].title = result.title
-            sources[index].iconURL = result.iconURL
-            sources[index].lastSynced = Date()
-            sources[index].syncError = nil
-            sources[index].appCount = result.apps.count
+            let result = try await SourceCatalog.fetch(urlString: url, sourceInstanceID: sourceID)
+            // 网络请求期间来源可能已被删除或列表顺序已变化，必须按稳定 ID 重新定位。
+            guard let currentIndex = sources.firstIndex(where: { $0.id == sourceID }) else { return }
+            sources[currentIndex].title = result.title
+            sources[currentIndex].iconURL = result.iconURL
+            sources[currentIndex].lastSynced = Date()
+            sources[currentIndex].syncError = nil
+            sources[currentIndex].appCount = result.apps.count
             appsBySource[sourceID] = result.apps
             sourceExtras[sourceID] = SourceExtra(message: result.message, banners: result.banners, categories: result.categories)
             lastSyncedAt = Date()
         } catch {
-            sources[index].syncError = error.localizedDescription
+            // 来源在请求期间被删除时，不再写入已失效来源的错误状态。
+            guard let currentIndex = sources.firstIndex(where: { $0.id == sourceID }) else { return }
+            sources[currentIndex].syncError = error.localizedDescription
         }
         persist()
     }
@@ -121,7 +125,7 @@ final class SourceManager: ObservableObject {
         syncing.insert(Self.builtinID)
         defer { syncing.remove(Self.builtinID) }
         do {
-            let result = try await SourceCatalog.fetch(urlString: url)
+            let result = try await SourceCatalog.fetch(urlString: url, sourceInstanceID: Self.builtinID)
             var b = AppStoreSource(id: Self.builtinID, title: result.title, url: url)
             b.iconURL = result.iconURL
             b.lastSynced = Date()
