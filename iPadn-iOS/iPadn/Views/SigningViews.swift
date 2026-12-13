@@ -2103,11 +2103,17 @@ private struct SigningFileManagerView: View {
         }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
-    private var visibleFolders: [String] {        let currentComponents = currentDirectory.split(separator: "/").map(String.init)
-        return Array(Set(files.compactMap { file -> String? in            let components = file.relativePath.split(separator: "/").map(String.init)
-            guard components.count > currentComponents.count,                  Array(components.prefix(currentComponents.count)) == currentComponents else { return nil }
+    private var visibleFolders: [String] {
+        let currentComponents = currentDirectory.split(separator: "/").map(String.init)
+        return Array(Set(files.compactMap { file -> String? in
+            let components = file.relativePath.split(separator: "/").map(String.init)
+            // 只有当前目录下还存在更深层路径时，下一层组件才是文件夹。
+            // 直接位于当前目录的 PNG、plist 等文件不能被误加入文件夹列表。
+            guard components.count > currentComponents.count + 1,
+                  Array(components.prefix(currentComponents.count)) == currentComponents else { return nil }
             return components[currentComponents.count]
-        })).sorted { $0.localizedStandardCompare($1) == .orderedAscending }    }
+        })).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
 
     private var filteredFiles: [SigningEngine.AppArchiveFile] {
         guard !searchText.isEmpty else { return visibleFiles }
