@@ -50,8 +50,6 @@ struct SigningRequest: Sendable {
     var injections: [SigningInjection] = []
     /// 经描述文件授权范围校验后的自定义 Entitlements；nil 使用默认描述文件权限。
     var entitlementsData: Data? = nil
-    /// 选中描述文件授权的 Bundle ID 模式，用于签名前检查主应用及扩展。
-    var profileBundleIDPattern: String = ""
     /// 实验性液态玻璃兼容补丁：修改 Info.plist 标记并将 Mach-O SDK 标记调整为 iOS 26。
     var forceLiquidGlass: Bool = false
     let outputDirectory: URL
@@ -126,9 +124,6 @@ enum SigningEngine {
             onUpdate(SigningProgress(phase: "液态玻璃补丁", progress: 0.34, detail: "修改 Info.plist 与 Mach-O SDK 标记"))
             try applyLiquidGlassPatch(appURL: appURL)
         }
-
-        // 签名前检查主应用和扩展的 Bundle ID 授权，避免只签好主程序却留下不可安装的 appex。
-        try validateProvisionCoverage(appURL: appURL, request: request)
 
         // Deb 使用 SWCompression 处理 TAR/XZ/GZip/BZip2；只提取白名单目录中的插件文件。
         let preparedInjections = try prepareInjections(request.injections,
@@ -1284,63 +1279,7 @@ enum SigningEngine {
     // MARK: - 描述文件授权预检
 
     /// 验证主应用（含自定义 Bundle ID）及嵌套 App Extension 是否落在当前描述文件授权范围内。
-    /// Zsign 的递归签名使用同一份描述文件，因此不允许扩展 ID 超出该描述文件的 App ID 模式。
-    private static func validateProvisionCoverage(appURL: URL, request: SigningRequest) throws {
-        let pattern = request.profileBundleIDPattern.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !pattern.isEmpty else { return }
-
-        func isCovered(_ bundleID: String) -> Bool {
-            if pattern == "*" { return true }
-            if pattern.hasSuffix("*") {
-                return bundleID.hasPrefix(String(pattern.dropLast()))
-            }
-            return bundleID == pattern
-        }
-
-        func bundleID(at bundleURL: URL) throws -> String {
-            let infoURL = bundleURL.appendingPathComponent("Info.plist")
-            guard let data = try? Data(contentsOf: infoURL),
-                  let info = (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String: Any],
-                  let identifier = info["CFBundleIdentifier"] as? String,
-                  !identifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                throw SigningEngineError.signFailed("无法读取组件 Bundle ID：\(bundleURL.lastPathComponent)")
-            }
-            return identifier
-        }
-
-        let originalMainID = try bundleID(at: appURL)
-        let mainID = request.bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            ? originalMainID
-            : request.bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard isCovered(mainID) else {
-            throw SigningEngineError.signFailed("描述文件不授权主应用 Bundle ID：\(mainID)（授权模式：\(pattern)）")
-        }
-
-        guard let enumerator = FileManager.default.enumerator(
-            at: appURL,
-            includingPropertiesForKeys: [.isDirectoryKey],
-            options: [.skipsHiddenFiles]
-        ) else { return }
-        for case let componentURL as URL in enumerator
-        where ["app", "appex"].contains(componentURL.pathExtension.lowercased()) {
-            guard bundleExecutableURL(at: componentURL) != nil else {
-                if componentURL.pathExtension.lowercased() == "appex" {
-                    throw SigningEngineError.signFailed("扩展缺少有效的可执行文件：\(componentURL.lastPathComponent)")
-                }
-                continue
-            }
-            let originalID = try bundleID(at: componentURL)
-            // 自定义主 Bundle ID 时，嵌套组件的 ID 也会随主 ID 前缀一起更新。
-            let targetID = originalMainID.isEmpty
-                ? originalID
-                : originalID.replacingOccurrences(of: originalMainID, with: mainID)
-            guard isCovered(targetID) else {
-                throw SigningEngineError.signFailed("描述文件不授权组件「\(componentURL.lastPathComponent)」：\(targetID)。请使用包含该组件 App ID 的描述文件。")
-            }
-        }
-    }
-
-    // MARK: - 主签名与结果验证
+    /// Zsign 的递归签名使用同一份描述文件，因此不允许扩展 ID 超出该描述文件的 App ID 模式。    // MARK: - 主签名与结果验证
 
     /// 签名后重新读取主程序，并确认 Mach-O 已带签名；需要安装时同时确认描述文件已嵌入。
     private static func verifySignedApp(appURL: URL, requireProvision: Bool) throws {
