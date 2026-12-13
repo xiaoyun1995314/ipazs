@@ -1184,8 +1184,9 @@ struct PackagesView: View {
             let sizeText = job.app.size > 0 ? job.app.size.byteLabel : ""
             let metadata = [kind.label, job.conciseVersionLabel, sizeText]
                 .filter { !$0.isEmpty }.joined(separator: " · ")
-            let rowName = PackageStage.displayName(job.app.name)
             let ext = url.pathExtension.lowercased()
+            let archiveFilename = job.originalFilename ?? (PackageStage.displayName(job.app.name) + ".\(ext)")
+            let rowName = PackageStage.displayName((archiveFilename as NSString).deletingPathExtension)
             let row = PackageLibraryRow(
                 name: rowName,
                 icon: manager.packageIconURL(job) ?? job.app.iconURL,
@@ -1202,14 +1203,14 @@ struct PackagesView: View {
                     [
                         .delete(fills: true) { swipeDeleteOriginalJob(job) },
                         RevealAction(title: "分享", systemImage: "square.and.arrow.up", tint: .blue, role: nil) {
-                            exportFile(url, suggestedName: rowName + ".\(ext)", kind: .share)
+                            exportFile(url, suggestedName: archiveFilename, kind: .share)
                         }
                     ]
                 )
                 .contextMenu {
                     Button("选择保存文件夹", systemImage: "folder.badge.gearshape") { pendingPluginFolderAssignment = job }
                     Button("保存插件", systemImage: "folder") {
-                        exportFile(url, suggestedName: rowName + ".\(ext)", kind: .save)
+                        exportFile(url, suggestedName: archiveFilename, kind: .save)
                     }
                     Button("分享插件", systemImage: "square.and.arrow.up") {
                         exportFile(url, suggestedName: rowName + ".\(ext)", kind: .share)
@@ -1228,12 +1229,14 @@ struct PackagesView: View {
             let sizeText = job.app.size > 0 ? job.app.size.byteLabel : ""
             let metadata = [kind.label, sizeText]
                 .filter { !$0.isEmpty }.joined(separator: " · ")
-            let rowName = PackageStage.displayName(job.app.name)
+            let archiveFilename = job.originalFilename ?? (PackageStage.displayName(job.app.name) + ".zip")
+            let rowName = PackageStage.displayName((archiveFilename as NSString).deletingPathExtension)
             let row = PackageLibraryRow(
                 name: rowName,
                 icon: manager.packageIconURL(job) ?? job.app.iconURL,
                 metadata: metadata,
                 status: kind.label,
+                filename: archiveFilename,
                 symbol: "doc.zipper",
                 color: .teal
             )
@@ -1246,7 +1249,7 @@ struct PackagesView: View {
                     [
                         .delete(fills: true) { swipeDeleteOriginalJob(job) },
                         RevealAction(title: "分享", systemImage: "square.and.arrow.up", tint: .blue, role: nil) {
-                            exportFile(url, suggestedName: rowName + ".zip", kind: .share)
+                            exportFile(url, suggestedName: archiveFilename, kind: .share)
                         }
                     ]
                 )
@@ -1254,7 +1257,7 @@ struct PackagesView: View {
                     Button("查看插件清单并解压", systemImage: "list.bullet.rectangle") { selectedZIPForPlugins = job }
                         .disabled(ui.protects(job.id))
                     Button("保存压缩包", systemImage: "folder") {
-                        exportFile(url, suggestedName: rowName + ".zip", kind: .save)
+                        exportFile(url, suggestedName: archiveFilename, kind: .save)
                     }
                     Button("分享压缩包", systemImage: "square.and.arrow.up") {
                         exportFile(url, suggestedName: rowName + ".zip", kind: .share)
