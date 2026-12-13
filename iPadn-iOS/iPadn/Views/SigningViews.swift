@@ -2545,7 +2545,7 @@ private struct SigningFileManagerView: View {
                     previewZoom = 1
                     issue = nil
                 } catch {
-                    issue = "图片读取失败：\(error.localizedDescription)。当前单文件读取上限为 4 MB。"
+                    issue = "图片读取失败：\(error.localizedDescription)"
                 }
             }
             return
