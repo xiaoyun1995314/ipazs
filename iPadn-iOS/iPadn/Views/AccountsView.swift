@@ -222,7 +222,7 @@ private struct AccountAnnouncementCard: View {
             GeometryReader { geometry in
                 let phase = timeline.date.timeIntervalSinceReferenceDate
                     .truncatingRemainder(dividingBy: 4) / 4
-                let measuredWidth = textWidth(text)
+                let measuredWidth = textWidth
                 let travel = max(0, geometry.size.width + measuredWidth)
                 let progress = timeline.date.timeIntervalSinceReferenceDate
                     .truncatingRemainder(dividingBy: duration) / duration
@@ -287,10 +287,6 @@ private struct AccountAnnouncementCard: View {
         )
     }
 
-    /// Measure using the same font as the rendered announcement.
-    private func textWidth(_ value: String) -> CGFloat {
-        (value as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: 15, weight: .medium)]).width
-    }
 }
 private struct AccountAnnouncementTextWidthKey: PreferenceKey {
     static var defaultValue: CGFloat = 0
