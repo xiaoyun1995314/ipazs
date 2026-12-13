@@ -2241,7 +2241,7 @@ private struct SigningFileManagerView: View {
                                 HStack(spacing: 13) {
                                     Image(systemName: fileSymbol(for: file.name))
                                         .font(.system(size: 23))
-                                        .foregroundStyle(file.name.lowercased() == "info.plist" ? .orange : UX.tint)
+                                        .foregroundStyle(fileColor(for: file.name))
                                         .frame(width: 34)
                                     VStack(alignment: .leading, spacing: 4) {
                                         Text(file.name)
@@ -2494,6 +2494,38 @@ private struct SigningFileManagerView: View {
         case "png", "jpg", "jpeg", "gif", "heic", "webp": return "photo"
         case "strings", "txt", "md", "html", "css", "js": return "doc.plaintext"
         default: return "doc"
+        }
+    }
+
+    /// 按文件格式给图标着色，便于在目录中快速区分资源类型。
+    private func fileColor(for name: String) -> Color {
+        let ext = URL(fileURLWithPath: name).pathExtension.lowercased()
+        if name.lowercased() == "info.plist" { return .orange }
+        switch ext {
+        case "png", "jpg", "jpeg", "gif", "heic", "webp", "svg", "icns":
+            return .purple
+        case "mp4", "mov", "m4v", "avi":
+            return .pink
+        case "mp3", "m4a", "wav", "aac", "caf":
+            return .orange
+        case "plist", "json", "xml", "yaml", "yml", "toml", "ini", "conf":
+            return .orange
+        case "strings", "txt", "md", "rtf", "html", "css":
+            return .blue
+        case "js", "ts", "swift", "m", "mm", "h", "c", "cpp", "py", "sh":
+            return .green
+        case "dylib", "so", "framework", "bundle", "deb":
+            return .indigo
+        case "zip", "ipa", "tar", "gz", "xz", "7z":
+            return .brown
+        case "ttf", "otf", "woff", "woff2":
+            return .teal
+        case "db", "sqlite", "sqlite3":
+            return .cyan
+        case "car":
+            return .indigo
+        default:
+            return .secondary
         }
     }
 
