@@ -291,7 +291,7 @@ struct PackagesView: View {
                 Button("不覆盖，保留副本") { resolveDuplicateImport(.keepBoth) }
                 Button("跳过导入", role: .cancel) { resolveDuplicateImport(.skip) }
             } message: {
-                Text("已存在同名 IPA：\\(duplicateImportName ?? "")。选择覆盖、保留副本或跳过。")
+                Text("已存在同名 IPA：\(duplicateImportName ?? "")。选择覆盖、保留副本或跳过。")
             }
             #if canImport(TestFlightKit)
             .sheet(item: $installingTFItem) { item in
@@ -1192,6 +1192,7 @@ struct PackagesView: View {
                 icon: manager.packageIconURL(job) ?? job.app.iconURL,
                 metadata: metadata,
                 status: kind.label,
+                filename: archiveFilename,
                 symbol: kind == .dylib ? "puzzlepiece" : "doc.zipper",
                 color: .purple
             )
@@ -1213,7 +1214,7 @@ struct PackagesView: View {
                         exportFile(url, suggestedName: archiveFilename, kind: .save)
                     }
                     Button("分享插件", systemImage: "square.and.arrow.up") {
-                        exportFile(url, suggestedName: rowName + ".\(ext)", kind: .share)
+                        exportFile(url, suggestedName: archiveFilename, kind: .share)
                     }
                     Button("删除插件", systemImage: "trash", role: .destructive) { requestDeleteOriginalJob(job) }
                         .disabled(ui.protects(job.id))
@@ -1260,7 +1261,7 @@ struct PackagesView: View {
                         exportFile(url, suggestedName: archiveFilename, kind: .save)
                     }
                     Button("分享压缩包", systemImage: "square.and.arrow.up") {
-                        exportFile(url, suggestedName: rowName + ".zip", kind: .share)
+                        exportFile(url, suggestedName: archiveFilename, kind: .share)
                     }
                     Button("删除压缩包", systemImage: "trash", role: .destructive) { requestDeleteOriginalJob(job) }
                         .disabled(ui.protects(job.id))
