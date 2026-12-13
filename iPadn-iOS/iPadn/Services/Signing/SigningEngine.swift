@@ -324,7 +324,6 @@ enum SigningEngine {
                     }
                 }
             }
-            if directories.count + filePaths.count >= 50_000 { break }
         }
 
         // 同一路径若实际是普通文件，绝不能同时作为目录显示。
@@ -372,7 +371,6 @@ enum SigningEngine {
             let relative = String(entry.path.dropFirst(prefix.count))
             guard isSafeArchivePath(relative) else { continue }
             result.append(AppArchiveFile(relativePath: relative, byteCount: Int64(entry.uncompressedSize)))
-            if result.count >= 20_000 { break }
         }
         guard !result.isEmpty else {
             throw SigningEngineError.unpackFailed("已找到 Payload/主 App，但其中没有可读取的普通文件")
