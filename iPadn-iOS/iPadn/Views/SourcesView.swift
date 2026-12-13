@@ -35,7 +35,7 @@ struct SourcesView: View {
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
-            .navigationTitle("发现软件")
+            .navigationTitle("APP软件源")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showingAdd = true } label: {
@@ -66,7 +66,6 @@ struct SourcesView: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("发现软件").font(.title2.weight(.bold))
                     Text("搜索所有已同步的软件源，也可以进入单个源浏览。")
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
