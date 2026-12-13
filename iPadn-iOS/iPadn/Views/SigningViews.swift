@@ -2445,7 +2445,7 @@ private struct SigningFileManagerView: View {
                                     .frame(minWidth: geometry.size.width, minHeight: geometry.size.height)
                                     .gesture(MagnificationGesture().onChanged { previewZoom = min(max($0, 1), 5) })
                             }
-                            .background(Color.black.opacity(0.94))
+                            .background(Color(uiColor: .systemBackground))
                         }
                     } else {
                         VStack(spacing: 10) {
@@ -2474,7 +2474,7 @@ private struct SigningFileManagerView: View {
                             previewZoom = 1
                         } label: {
                             Label("关闭", systemImage: "xmark")
-                                .foregroundStyle(.white)
+                                .foregroundStyle(.primary)
                         }
                     }
                     ToolbarItem(placement: .confirmationAction) {
@@ -2494,16 +2494,12 @@ private struct SigningFileManagerView: View {
                         } label: {
                             Image(systemName: "ellipsis.circle")
                                 .font(.system(size: 20, weight: .semibold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(.primary)
                                 .padding(8)
-                                .background(Color.white.opacity(0.16), in: Circle())
+                                .background(Color(uiColor: .secondarySystemBackground), in: Circle())
                         }
                     }
                 }
-                .toolbarColorScheme(.dark, for: .navigationBar)
-                .toolbarBackground(Color.black, for: .navigationBar)
-                .toolbarBackground(.visible, for: .navigationBar)
-                .tint(.white)
             }
         }
         .sheet(isPresented: Binding(get: { editorPath != nil }, set: { if !$0 { editorPath = nil } })) {
