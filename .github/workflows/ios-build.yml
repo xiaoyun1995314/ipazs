@@ -58,7 +58,7 @@ jobs:
       - name: Prepare versioned IPA
         run: |
           test -s build/iPadn-unsigned.ipa
-          mv build/iPadn-unsigned.ipa build/ipazs-2.4.8.ipa
+          mv build/iPadn-unsigned.ipa build/ipazs-2.5.0.ipa
 
       - name: Upload IPA Artifact
         id: ipa
@@ -69,19 +69,19 @@ jobs:
           retention-days: 14
 
       - name: Publish GitHub Release
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[publish-v2.4.8]')
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.4.8
+          tag_name: v2.5.0
           target_commitish: ${{ github.sha }}
-          name: ipazs 2.4.8
+          name: ipazs 2.5.0
           draft: false
           prerelease: false
           make_latest: true
           fail_on_unmatched_files: true
-          files: iPadn-iOS/build/ipazs-2.4.8.ipa
+          files: iPadn-iOS/build/ipazs-2.5.0.ipa
           body: |
-            ## ipazs 2.4.8（Build 48）
+            ## ipazs 2.5.0（Build 49）
 
             本次更新优化第三方软件源图标加载与缓存体验。
 
@@ -91,17 +91,17 @@ jobs:
             - 保留原有主页公告配置与显示方式，不改变其他现有功能。
 
             ### 版本信息
-            - 版本：2.4.8（Build 48）
+            - 版本：2.5.0（Build 49）
             - 系统要求：iOS / iPadOS 16.0 或更高版本
             - IPA 为未签名安装包，请使用自己的签名工具签名后安装。
 
       - name: Sync AltStore source package metadata
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[publish-v2.4.8]')
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[publish-v2.5.0]')
         uses: actions/github-script@v7
         with:
           script: |
             const fs = require('fs');
-            const packagePath = 'iPadn-iOS/build/ipazs-2.4.8.ipa';
+            const packagePath = 'iPadn-iOS/build/ipazs-2.5.0.ipa';
             const packageSize = fs.statSync(packagePath).size;
             const owner = context.repo.owner;
             const repo = context.repo.repo;
@@ -109,14 +109,14 @@ jobs:
             const current = await github.rest.repos.getContent({ owner, repo, path, ref: 'main' });
             const source = JSON.parse(Buffer.from(current.data.content, 'base64').toString('utf8'));
             const app = source.apps.find(item => item.bundleIdentifier === 'app.local.ipazs');
-            const version = app?.versions?.find(item => item.version === '2.4.8');
-            if (!version) throw new Error('2.4.8 entry is missing from altstore-source.json');
+            const version = app?.versions?.find(item => item.version === '2.5.0');
+            if (!version) throw new Error('2.5.0 entry is missing from altstore-source.json');
             version.size = packageSize;
             version.date = new Date().toISOString();
             app.size = packageSize;
             app.versionDate = version.date;
             await github.rest.repos.createOrUpdateFileContents({
               owner, repo, path, branch: 'main', sha: current.data.sha,
-              message: 'chore: sync v2.4.8 IPA size in source catalog',
+              message: 'chore: sync v2.5.0 IPA size in source catalog',
               content: Buffer.from(JSON.stringify(source, null, 2)).toString('base64')
             });
