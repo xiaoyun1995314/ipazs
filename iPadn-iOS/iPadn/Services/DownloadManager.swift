@@ -1258,20 +1258,20 @@ final class DownloadManager: NSObject, ObservableObject {
         job.localFilename.flatMap(LocalResources.packageURL)
     }
 
-    /// The file to hand to the share sheet: named after the app and version
-    /// ("OneDrive 26.1.4.ipa") rather than the internal UUID. A hard link, so
-    /// it costs no space; the stored file itself is never renamed.
+    /// The share-sheet copy keeps the source filename; internal storage remains UUID-based.
     func exportURL(_ job: DownloadJob) -> URL? {
         guard let file = fileURL(job) else { return nil }
         let illegal = CharacterSet(charactersIn: "/\\:?%*|\"<>").union(.newlines).union(.controlCharacters)
         let clean = { (s: String) in s.components(separatedBy: illegal).joined(separator: " ").trimmingCharacters(in: .whitespaces) }
-        let name = clean(job.app.name), version = clean(job.storeVersion)
-        let base = [name, version].filter { !$0.isEmpty }.joined(separator: " ")
-        guard !base.isEmpty else { return file }
+        let original = clean(job.originalFilename ?? file.lastPathComponent)
+        guard !original.isEmpty else { return file }
         let ext = file.pathExtension
+        let exportName = (original as NSString).pathExtension.isEmpty
+            ? original + (ext.isEmpty ? "" : ".\(ext)")
+            : original
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Share", isDirectory: true)
             .appendingPathComponent(job.id.uuidString, isDirectory: true)
-        let target = folder.appendingPathComponent(String(base.prefix(120))).appendingPathExtension(ext)
+        let target = folder.appendingPathComponent(String(exportName.prefix(180)))
         do {
             try? FileManager.default.removeItem(at: folder)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -1427,7 +1427,7 @@ final class DownloadManager: NSObject, ObservableObject {
         var next = jobs
         // 保留原始文件后缀，供 process 阶段按类型分流（ipa / zip / deb / dylib）。
         // origin=import：本地导入，归入应用包页，下载页不显示。
-        next.insert(DownloadJob(id: id, app: inspected, sourceURL: source, status: .processing, origin: "import"), at: 0)
+        next.insert(DownloadJob(id: id, app: inspected, sourceURL: source, originalFilename: source.lastPathComponent, status: .processing, origin: "import"), at: 0)
         do { try saveNewJobs(next) }
         catch { try? FileManager.default.removeItem(at: LocalResources.stagingURL(id)); throw error }
         process(id)
@@ -2076,6 +2076,10 @@ extension DownloadManager: URLSessionDownloadDelegate {
         deliveries.begin()
         LocalResources.ensureDirectoriesExist()
         let received = LocalResources.support.appendingPathComponent("\(id.uuidString)-\(UUID().uuidString).received")
+        let responseFilename = downloadTask.response?.suggestedFilename?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let fallbackFilename = downloadTask.originalRequest?.url?.lastPathComponent
+        let downloadedOriginalFilename = [responseFilename, fallbackFilename]
+            .compactMap { $0 }.first { !$0.isEmpty && $0 != "/" }
         do {
             guard let response = downloadTask.response as? HTTPURLResponse, (200..<300).contains(response.statusCode) else {
                 throw ToolError.message(AppText.text("下载失败（\((downloadTask.response as? HTTPURLResponse)?.statusCode ?? 0)），请重试"))
@@ -2119,6 +2123,9 @@ extension DownloadManager: URLSessionDownloadDelegate {
                 } catch { self.fail(id, error: error); return }
                 guard let updatedIndex = self.jobs.firstIndex(where: { $0.id == id }),
                       [.running, .pausing, .paused, .queued].contains(self.jobs[updatedIndex].status) else { return }
+                if let downloadedOriginalFilename {
+                    self.jobs[updatedIndex].originalFilename = downloadedOriginalFilename
+                }
                 self.tasks.removeValue(forKey: id)
                 self.progressPublishedAt.removeValue(forKey: id)
                 self.jobs[updatedIndex].status = .processing; self.persist(); self.schedule(); self.process(id)
