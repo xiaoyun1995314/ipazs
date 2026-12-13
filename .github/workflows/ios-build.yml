@@ -121,7 +121,7 @@ jobs:
               '',
               '**系统要求：** iOS / iPadOS 16.0 或更高版本。',
               '**安装说明：** IPA 为未签名安装包，请使用自己的签名工具签名后安装。'
-            ].join('\\n');
+            ].join('\n');
             version.size = packageSize;
             version.date = versionDate;
             version.localizedDescription = versionDescription;
