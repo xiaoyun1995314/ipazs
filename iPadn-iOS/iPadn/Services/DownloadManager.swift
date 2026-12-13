@@ -1263,7 +1263,7 @@ final class DownloadManager: NSObject, ObservableObject {
         guard let file = fileURL(job) else { return nil }
         let illegal = CharacterSet(charactersIn: "/\\:?%*|\"<>").union(.newlines).union(.controlCharacters)
         let clean = { (s: String) in s.components(separatedBy: illegal).joined(separator: " ").trimmingCharacters(in: .whitespaces) }
-        let original = clean(job.originalFilename ?? file.lastPathComponent)
+        let original = clean(job.originalFilename ?? job.sourceURL?.lastPathComponent ?? file.lastPathComponent)
         guard !original.isEmpty else { return file }
         let ext = file.pathExtension
         let exportName = (original as NSString).pathExtension.isEmpty
