@@ -2096,23 +2096,24 @@ private struct SigningFileManagerView: View {
         _workingIPAURL = State(initialValue: sourceIPAURL)
     }
 
+    // 只显示当前目录的直接子项。必须按完整路径组件比较父目录，
+    // 不能只做 hasPrefix / dropFirst，否则相似目录名或多层路径容易串目录。
     private var visibleFiles: [SigningEngine.AppArchiveFile] {
         files.filter { file in
-            let remainder = currentDirectory.isEmpty
-                ? file.relativePath
-                : String(file.relativePath.dropFirst(currentDirectory.count + 1))
-            return !remainder.isEmpty && !remainder.contains("/")
+            let components = file.relativePath.split(separator: "/").map(String.init)
+            guard !components.isEmpty else { return false }
+            let parent = components.dropLast().joined(separator: "/")
+            return parent == currentDirectory
         }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
     private var visibleFolders: [String] {
-        let prefix = currentDirectory.isEmpty ? "" : currentDirectory + "/"
+        let currentComponents = currentDirectory.split(separator: "/").map(String.init)
         return Array(Set(files.compactMap { file -> String? in
-            guard file.relativePath.hasPrefix(prefix) else { return nil }
-            let remainder = String(file.relativePath.dropFirst(prefix.count))
-            guard let component = remainder.split(separator: "/", omittingEmptySubsequences: false).first,
-                  remainder.contains("/") else { return nil }
-            return String(component)
+            let components = file.relativePath.split(separator: "/").map(String.init)
+            guard components.count > currentComponents.count,
+                  Array(components.prefix(currentComponents.count)) == currentComponents else { return nil }
+            return components[currentComponents.count]
         })).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     }
 
