@@ -1036,7 +1036,7 @@ struct PackagesView: View {
             )
             let metadata = [job.conciseVersionLabel, job.app.size > 0 ? job.app.size.byteLabel : "", job.app.bundleID]
                 .filter { !$0.isEmpty }.joined(separator: " · ")
-            let originalFilename = job.originalFilename ?? url.lastPathComponent
+            let originalFilename = job.originalFilename ?? job.sourceURL?.lastPathComponent ?? url.lastPathComponent
             let rowName = PackageStage.displayName(job.app.name)
             let jobPlatform: String? = (job.platformLabel == "tvOS" || job.platformLabel == "iPad") ? job.platformLabel : nil
             let row = PackageLibraryRow(
