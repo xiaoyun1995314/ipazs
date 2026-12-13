@@ -32,7 +32,8 @@ struct SigningCertificatesView: View {
     @State private var deletingSigned: URL?
     @State private var importKind: ImportKind = .p12
     @State private var importing = false
-    /// 待输入密码的 p12 原始数据（fileImporter 读到）。
+    @State private var pendingImportResult: Result<[URL], Error>?
+    /// 待输入密码的 p12 原始数据（文件选择器读到）。
     @State private var pendingP12Data: Data?
     @State private var p12Password = ""
     @State private var p12Importing = false
@@ -96,9 +97,18 @@ struct SigningCertificatesView: View {
                     }
                 }
             }
-            .sheet(isPresented: $importing) {
-                PackageDocumentPicker { result in
+            .sheet(isPresented: $importing, onDismiss: {
+                // 先让系统文件选择器完全退出，再读取文件/弹出 p12 密码页，
+                // 避免两个 sheet 在同一轮状态更新中抢占展示。
+                let result = pendingImportResult
+                pendingImportResult = nil
+                if let result {
                     handleImportResult(result)
+                }
+            }) {
+                PackageDocumentPicker { result in
+                    pendingImportResult = result
+                    importing = false
                 }
                 .ignoresSafeArea()
             }
