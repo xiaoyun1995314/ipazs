@@ -286,7 +286,7 @@ enum SigningEngine {
     }
 
     /// 仅读取 ZIP 中央目录定位主 App，不解压整个 IPA。
-    private static func appArchivePrefix(in archive: Archive) throws -> String {
+    private static func appArchivePrefix(in archive: ZIPFoundation.Archive) throws -> String {
         for entry in archive {
             let parts = entry.path.split(separator: "/")
             guard parts.count >= 3,
@@ -300,7 +300,7 @@ enum SigningEngine {
     /// 从 IPA 主 App 的 Info.plist 读取桌面显示名称，只提取这一个小文件。
     static func appDisplayName(in ipaURL: URL) throws -> String {
         guard ipaURL.isFileURL, FileManager.default.fileExists(atPath: ipaURL.path),
-              let archive = Archive(url: ipaURL, accessMode: .read) else {
+              let archive = ZIPFoundation.Archive(url: ipaURL, accessMode: .read) else {
             throw SigningEngineError.missingInput(ipaURL.lastPathComponent)
         }
         let prefix = try appArchivePrefix(in: archive)
@@ -326,7 +326,7 @@ enum SigningEngine {
     /// 直接读取 ZIP 中央目录，返回主 .app 内的文件清单；不解压文件内容。
     static func listAppFiles(in ipaURL: URL) throws -> [AppArchiveFile] {
         guard ipaURL.isFileURL, FileManager.default.fileExists(atPath: ipaURL.path),
-              let archive = Archive(url: ipaURL, accessMode: .read) else {
+              let archive = ZIPFoundation.Archive(url: ipaURL, accessMode: .read) else {
             throw SigningEngineError.missingInput(ipaURL.lastPathComponent)
         }
         let prefix = try appArchivePrefix(in: archive)
@@ -349,7 +349,7 @@ enum SigningEngine {
     static func readAppFile(in ipaURL: URL, relativePath: String) throws -> Data {
         guard isSafeArchivePath(relativePath) else { throw SigningEngineError.unpackFailed("文件路径无效") }
         guard ipaURL.isFileURL, FileManager.default.fileExists(atPath: ipaURL.path),
-              let archive = Archive(url: ipaURL, accessMode: .read) else {
+              let archive = ZIPFoundation.Archive(url: ipaURL, accessMode: .read) else {
             throw SigningEngineError.missingInput(ipaURL.lastPathComponent)
         }
         let prefix = try appArchivePrefix(in: archive)
