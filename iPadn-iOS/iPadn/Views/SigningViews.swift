@@ -2468,7 +2468,14 @@ private struct SigningFileManagerView: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("关闭") { previewPath = nil; previewImage = nil; previewZoom = 1 }
+                        Button {
+                            previewPath = nil
+                            previewImage = nil
+                            previewZoom = 1
+                        } label: {
+                            Label("关闭", systemImage: "xmark")
+                                .foregroundStyle(.white)
+                        }
                     }
                     ToolbarItem(placement: .confirmationAction) {
                         Menu {
@@ -2486,9 +2493,17 @@ private struct SigningFileManagerView: View {
                             }
                         } label: {
                             Image(systemName: "ellipsis.circle")
+                                .font(.system(size: 20, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .padding(8)
+                                .background(Color.white.opacity(0.16), in: Circle())
                         }
                     }
                 }
+                .toolbarColorScheme(.dark, for: .navigationBar)
+                .toolbarBackground(Color.black, for: .navigationBar)
+                .toolbarBackground(.visible, for: .navigationBar)
+                .tint(.white)
             }
         }
         .sheet(isPresented: Binding(get: { editorPath != nil }, set: { if !$0 { editorPath = nil } })) {
