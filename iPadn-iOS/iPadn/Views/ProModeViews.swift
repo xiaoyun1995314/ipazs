@@ -256,7 +256,8 @@ enum PackageContents {
         let archive = try Archive(url: file, accessMode: .update)
         let isFolder = archive[path + "/"] != nil || archive.contains(where: { $0.path.hasPrefix(path + "/") })
         let sourcePrefix = isFolder ? path + "/" : path
-        let targets = archive.filter { $0.path == path || $0.path == sourcePrefix || (isFolder && $0.path.hasPrefix(sourcePrefix)) }        guard !targets.isEmpty else { throw ToolError.message(AppText.text("找不到要复制的项目")) }
+        let targets = archive.filter { $0.path == path || $0.path == sourcePrefix || (isFolder && $0.path.hasPrefix(sourcePrefix)) }
+        guard !targets.isEmpty else { throw ToolError.message(AppText.text("找不到要复制的项目")) }
         let destinationPrefix = isFolder ? destination + "/" : destination
         guard !archive.contains(where: { $0.path == destination || $0.path == destinationPrefix || $0.path.hasPrefix(destinationPrefix) }) else {
             throw ToolError.message(AppText.text("目标位置已存在同名项目"))
@@ -505,7 +506,8 @@ struct PackageContentsView: View {
     @State private var selectionMode = false
     @State private var showingBatchDestination = false
     @State private var batchDestination = ""
-    @State private var batchOperation: BatchOperation = .copy    private enum BatchOperation { case copy, move }
+    @State private var batchOperation: BatchOperation = .copy
+    private enum BatchOperation { case copy, move }
 
     private func toggleSelection(_ item: PackageItem) {
         if selectedPaths.contains(item.path) { selectedPaths.remove(item.path) }
