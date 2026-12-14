@@ -112,8 +112,15 @@ jobs:
             const current = await github.rest.repos.getContent({ owner, repo, path, ref: 'main' });
             const source = JSON.parse(Buffer.from(current.data.content, 'base64').toString('utf8'));
             const app = source.apps.find(item => item.bundleIdentifier === 'app.local.ipazs');
-            const version = app?.versions?.find(item => item.version === '2.5.1');
-            if (!app || !version) throw new Error('2.5.1 app/version entry is missing from altstore-source.json');
+            if (!app) throw new Error('ipazs app entry is missing from altstore-source.json');
+            app.versions ||= [];
+            let version = app.versions.find(item => item.version === '2.5.1');
+            const previousVersion = app.versions.find(item => item.version === app.version) || app.versions[0];
+            if (!version) {
+              if (!previousVersion) throw new Error('No existing version entry available to create 2.5.1');
+              version = { ...previousVersion, version: '2.5.1' };
+              app.versions.unshift(version);
+            }
             const versionDate = new Date().toISOString();
             const versionDescription = [
               '## ipazs 2.5.1（Build 50）',
