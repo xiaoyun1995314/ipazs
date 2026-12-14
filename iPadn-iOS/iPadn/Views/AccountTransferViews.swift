@@ -255,8 +255,8 @@ struct UnifiedBackupImportSheet: View {
                                         .foregroundStyle(.secondary)
                                         .lineLimit(1)
                                     HStack(spacing: 6) {
-                                        if let country = StoreService.country(forStorefront: entry.storeFront) {
-                                            Text("商店地区：\(country)")
+                                        if let country = StoreService.storefrontDisplayName(entry.storeFront) {
+                                            Text("\(StoreService.storefrontFlag(entry.storeFront)) 商店地区：\(country)")
                                         }
                                         Text(entry.hasValidSession
                                              ? (entry.hasCookie ? "含 Cookie · 令牌已就绪" : "含令牌 · 会话已就绪")
