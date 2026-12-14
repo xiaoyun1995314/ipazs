@@ -538,7 +538,6 @@ struct SigningSignView: View {
     @State private var selectedBatchJobIDs = Set<UUID>()
     @AppStorage("signing_auto_install_after_sign") private var autoInstallAfterSign = false
     @AppStorage("signing_auto_share_after_sign") private var autoShareAfterSign = false
-    @AppStorage("signing_force_liquid_glass") private var forceLiquidGlass = false
     private enum ProcessingMode: String, CaseIterable { case sign = "修改并签名"; case modify = "仅修改不签名" }
     @State private var processingMode: ProcessingMode = .sign
     @State private var showingAdvancedSettings = false
@@ -786,7 +785,7 @@ struct SigningSignView: View {
                     Image(systemName: "slider.horizontal.3").font(.title3).foregroundStyle(UX.tint)
                     VStack(alignment: .leading, spacing: 3) {
                         Text("高级设置").font(.body.weight(.medium)).foregroundStyle(.primary)
-                        Text("应用信息、图标、权限、插件、液态玻璃和输出选项")
+                        Text("应用信息、图标、权限、插件和输出选项")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
@@ -1213,7 +1212,6 @@ struct SigningSignView: View {
                 embedProvision: true,
                 injections: injections,
                 entitlementsData: customEntitlementsData,
-                forceLiquidGlass: forceLiquidGlass,
                 outputDirectory: signing.signedOutputDirectory
             )
         }
@@ -1336,7 +1334,6 @@ struct SigningSignView: View {
                 let output = try SigningEngine.modifyOnly(
                     ipaURL: ipaURL, bundleIdentifier: bundleID, displayName: displayName,
                     version: version, appIconURL: customAppIconURL, outputDirectory: outputDirectory,
-                    forceLiquidGlass: forceLiquidGlass
                 ) { update in
                     Task { @MainActor in
                         progress = update.progress
@@ -1458,7 +1455,6 @@ private struct SigningAdvancedSettingsView: View {
     @Binding var signingLog: [String]
     @Binding var autoInstallAfterSign: Bool
     @Binding var autoShareAfterSign: Bool
-    @AppStorage("signing_force_liquid_glass") private var forceLiquidGlass = false
     @AppStorage("signing_preset_exists") private var savedPresetExists = false
     @AppStorage("signing_preset_bundle_id") private var savedPresetBundleID = ""
     @AppStorage("signing_preset_display_name") private var savedPresetDisplayName = ""
@@ -1477,7 +1473,6 @@ private struct SigningAdvancedSettingsView: View {
                 NavigationLink { permissionsPage } label: { category("签名权限配置", "描述文件权限、Entitlements、App Groups 等", "lock.shield") }
                     .disabled(!signingEnabled)
                 NavigationLink { pluginPage } label: { category("插件注入", "选择要注入的插件并设置加载顺序", "puzzlepiece.extension") }
-                NavigationLink { glassPage } label: { category("液态玻璃", "系统版本与 IPA 基础兼容性检查", "sparkles") }
                 NavigationLink { signingPage } label: { category("签名处理", "自动匹配、嵌套签名、完整性检查和批量签名", "ipazs.signature") }
                     .disabled(!signingEnabled)
                 NavigationLink { installPage } label: { category("安装配置", "安装名称、应用共存和签名后安装", "iphone") }
@@ -1487,7 +1482,7 @@ private struct SigningAdvancedSettingsView: View {
                     .disabled(!signingEnabled)
                 if !signingEnabled {
                     Section {
-                        Text("当前为「仅修改不签名」模式。证书、权限、插件注入、签名和安装设置暂不可用；应用信息与液态玻璃修改仍可使用。")
+                        Text("当前为「仅修改不签名」模式。证书、权限、插件注入、签名和安装设置暂不可用；应用信息修改仍可使用。")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                 }
@@ -1797,33 +1792,6 @@ private struct SigningAdvancedSettingsView: View {
         let destination = index + offset
         guard pluginLoadOrder.indices.contains(destination) else { return }
         pluginLoadOrder.swapAt(index, destination)
-    }
-
-    private var glassPage: some View {
-        Form {
-            Section("当前 IPA 兼容性信息") {
-                if let sourceIPAURL, let app = try? PackageService.inspect(sourceIPAURL) {
-                    LabeledContent("应用", value: app.name)
-                    LabeledContent("Bundle ID", value: app.bundleID)
-                    LabeledContent("最低系统版本", value: app.minimumOS.isEmpty ? "未声明" : app.minimumOS)
-                    LabeledContent("本机系统版本", value: UIDevice.current.systemVersion)
-                    let compatible = app.minimumOS.isEmpty ||
-                        UIDevice.current.systemVersion.compare(app.minimumOS, options: .numeric) != .orderedAscending
-                    Label(compatible ? "系统版本满足最低要求" : "本机系统低于应用最低要求",
-                          systemImage: compatible ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                        .foregroundStyle(compatible ? .green : .orange)
-                } else {
-                    Text("无法读取当前 IPA 的应用信息。").foregroundStyle(.secondary)
-                }
-            }
-            Section("强开液态玻璃（实验性）") {
-                Toggle("强开液态玻璃", isOn: $forceLiquidGlass)
-                Text("开启后会设置 UIDesignRequiresCompatibility=false，并将主程序及支持的嵌套 Mach-O 的 LC_BUILD_VERSION SDK 标记调整为 iOS 26。签名模式会在重新签名前修改；仅修改模式不会签名，安装前仍需自行签名。")
-                    .font(.footnote).foregroundStyle(.secondary)
-                Text("原始 IPA 保持不变，可重新使用原包恢复。部分应用可能仍不显示液态玻璃，补丁也可能影响兼容性；遇到不支持的主程序格式会停止处理，不会静默跳过。")
-                    .font(.footnote).foregroundStyle(.secondary)
-            }
-        }.navigationTitle("液态玻璃")
     }
 
     private var signingPage: some View {
