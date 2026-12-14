@@ -217,7 +217,7 @@ private struct SourceDetailAppRow: View {
                                 .lineLimit(2)
                         }
                         if !app.developer.isEmpty {
-                            Text("开发者：\(app.developer)")
+                            Text("APP来源：\(app.developer)")
                                 .font(.caption2).foregroundStyle(.secondary)
                         }
                         if !app.sourceTitle.isEmpty {
