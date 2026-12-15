@@ -2053,7 +2053,7 @@ private struct PluginInjectionExtractionView: View {
                 }
                 Section("扫描结果") {
                     if scanning {
-                        ProgressView("正在扫描 APP 内嵌插件…")
+                        ProgressView(sourceIPAURL?.pathExtension.lowercased() == "deb" ? "正在扫描 DEB 中的插件…" : "正在扫描 APP 内嵌插件…")
                     } else if embeddedPlugins.isEmpty {
                         Text(message).foregroundStyle(.secondary)
                     } else {
@@ -2119,7 +2119,7 @@ private struct PluginInjectionExtractionView: View {
         guard let sourceIPAURL else { return }
         scanning = true
         issue = nil
-        message = sourceIPAURL?.pathExtension.lowercased() == "deb" ? "正在扫描 DEB 中的插件…" : "正在扫描 APP 内嵌插件…"
+        message = sourceIPAURL.pathExtension.lowercased() == "deb" ? "正在扫描 DEB 中的插件…" : "正在扫描 APP 内嵌插件…"
         do {
             let isDeb = sourceIPAURL.pathExtension.lowercased() == "deb"
             let found = try await Task.detached(priority: .utility) {
