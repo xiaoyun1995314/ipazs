@@ -727,7 +727,7 @@ enum SigningEngine {
     /// 复用签名注入使用的同一解析器，且不执行 DEB 安装脚本。
     static func inspectDebPlugins(at debURL: URL) throws -> [EmbeddedPlugin] {
         let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("DEBPluginScan-\\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("DEBPluginScan-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let artifacts = try extractDebArtifacts(at: debURL,
@@ -749,7 +749,7 @@ enum SigningEngine {
         guard !relativePaths.isEmpty else { return [] }
         let fm = FileManager.default
         let root = fm.temporaryDirectory
-            .appendingPathComponent("DEBPluginExtract-\\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("DEBPluginExtract-\(UUID().uuidString)", isDirectory: true)
         try fm.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: root) }
         let artifacts = try extractDebArtifacts(at: debURL,
@@ -765,13 +765,13 @@ enum SigningEngine {
             let destination = outputDirectory.appendingPathComponent(artifact.fileURL.lastPathComponent,
                                                                        isDirectory: artifact.isFramework)
             guard !fm.fileExists(atPath: destination.path) else {
-                throw SigningEngineError.injectionFailed("DEB 中存在同名插件：\\(artifact.fileURL.lastPathComponent)")
+                throw SigningEngineError.injectionFailed("DEB 中存在同名插件：\(artifact.fileURL.lastPathComponent)")
             }
             try fm.copyItem(at: artifact.fileURL, to: destination)
         }
         let baseName = PackageService.safeName(debURL.deletingPathExtension().lastPathComponent)
         let zipURL = outputDirectory.deletingLastPathComponent()
-            .appendingPathComponent("\\(baseName)-plugins-\\(UUID().uuidString.prefix(6)).zip")
+            .appendingPathComponent("\(baseName)-plugins-\(UUID().uuidString.prefix(6)).zip")
         try pack(outputDirectory, to: zipURL)
         return [zipURL]
     }
