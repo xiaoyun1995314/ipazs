@@ -48,6 +48,8 @@ struct SigningRequest: Sendable {
     /// 是否移除描述文件（false = zsign 内嵌描述文件，设备可直接装）。
     var embedProvision: Bool = true
     var injections: [SigningInjection] = []
+    /// 用户在本次操作中明确选择移除的原包插件相对路径。
+    var embeddedPluginsToRemove: Set<String> = []
     /// 经描述文件授权范围校验后的自定义 Entitlements；nil 使用默认描述文件权限。
     var entitlementsData: Data? = nil
     let outputDirectory: URL
@@ -121,6 +123,7 @@ enum SigningEngine {
                                                        workRoot: tempRoot,
                                                        appURL: appURL,
                                                        targetBundleID: request.bundleIdentifier)
+        try removeEmbeddedPlugins(request.embeddedPluginsToRemove, from: appURL)
         if !preparedInjections.isEmpty {
             try applyInjections(preparedInjections, to: appURL, onUpdate: onUpdate)
         }
@@ -210,6 +213,7 @@ enum SigningEngine {
                            version: String,
                            appIconURL: URL?,
                            injections: [SigningInjection] = [],
+                           embeddedPluginsToRemove: Set<String> = [],
                            outputDirectory: URL,
                            onUpdate: @escaping @Sendable (SigningProgress) -> Void = { _ in }) throws -> URL {
         let fm = FileManager.default
@@ -226,6 +230,8 @@ enum SigningEngine {
         let payload = workRoot.appendingPathComponent("Payload", isDirectory: true)
         let apps = (try? fm.contentsOfDirectory(at: payload, includingPropertiesForKeys: nil)) ?? []
         guard let appURL = apps.first(where: { $0.pathExtension == "app" }) else { throw SigningEngineError.noPayload }
+        // 仅修改模式同样应用用户明确选择的原包插件移除，不调用签名器。
+        try removeEmbeddedPlugins(embeddedPluginsToRemove, from: appURL)
         // 仅修改模式复用同一套插件准备与注入逻辑，但不会调用签名器。
         let preparedInjections = try prepareInjections(injections,
                                                        workRoot: tempRoot,
@@ -492,6 +498,38 @@ enum SigningEngine {
     }
 
     // MARK: - IPA 内嵌插件扫描与提取
+
+    /// 只删除本次任务中由用户明确选择、且路径安全的内嵌插件。
+    /// 操作对象是临时解包目录，不会修改用户导入的原始 IPA。
+    private static func removeEmbeddedPlugins(_ relativePaths: Set<String>, from appURL: URL) throws {
+        guard !relativePaths.isEmpty else { return }
+        let fm = FileManager.default
+        let appRoot = appURL.standardizedFileURL
+        let appPrefix = appRoot.path + "/"
+        for relativePath in relativePaths.sorted() {
+            guard isSafeArchivePath(relativePath) else {
+                throw SigningEngineError.injectionFailed("内嵌插件路径无效：\\(relativePath)")
+            }
+            let target = appRoot.appendingPathComponent(relativePath).standardizedFileURL
+            guard target.path.hasPrefix(appPrefix) else {
+                throw SigningEngineError.injectionFailed("内嵌插件路径超出应用目录")
+            }
+            let ext = target.pathExtension.lowercased()
+            guard ["dylib", "framework", "deb"].contains(ext) else {
+                throw SigningEngineError.injectionFailed("不支持移除此类型：\\(target.lastPathComponent)")
+            }
+            var cursor = appRoot
+            for component in relativePath.split(separator: "/").map(String.init) {
+                cursor.appendPathComponent(component)
+                let values = try cursor.resourceValues(forKeys: [.isSymbolicLinkKey])
+                guard values.isSymbolicLink != true else {
+                    throw SigningEngineError.injectionFailed("拒绝移除包含符号链接的路径：\\(relativePath)")
+                }
+            }
+            guard fm.fileExists(atPath: target.path) else { continue }
+            try fm.removeItem(at: target)
+        }
+    }
 
     /// IPA 内已存在的动态库/Framework。路径相对于 Payload/*.app。
     struct EmbeddedPlugin: Identifiable, Hashable, Sendable {
