@@ -172,7 +172,20 @@ struct PackagesView: View {
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
-    private var pluginExtractionSources: [EmbeddedPluginSource] { embeddedPluginSources }
+    /// 提取入口同时列出 IPA 项目和插件库中已导入的独立 DEB。
+    private var pluginExtractionSources: [EmbeddedPluginSource] {
+        var sources = embeddedPluginSources
+        sources.append(contentsOf: pluginJobs.compactMap { job -> EmbeddedPluginSource? in
+            guard kind(of: job) == .deb, let url = manager.fileURL(job),
+                  url.pathExtension.lowercased() == "deb" else { return nil }
+            return EmbeddedPluginSource(url: url,
+                                        name: PackageStage.displayName(job.app.name),
+                                        detail: "独立 DEB 插件包")
+        })
+        var seen = Set<String>()
+        return sources.filter { seen.insert($0.id).inserted }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
 
     private var originals: [DownloadJob] {
         appJobs.filter {
@@ -1954,7 +1967,7 @@ struct PackagesView: View {
 }
 
 
-/// 从 IPA 项目中的 APP 扫描、提取内嵌插件，并直接导入插件库。
+/// 从 IPA 或独立 DEB 扫描、提取用户勾选的插件，并统一保存为 ZIP。
 private struct PluginInjectionExtractionView: View {
     init(sources: [EmbeddedPluginSource], sourceIPAURL: URL? = nil) {
         self.sources = sources
@@ -1969,7 +1982,7 @@ private struct PluginInjectionExtractionView: View {
     @State private var selectedPaths = Set<String>()
     @State private var scanning = false
     @State private var extracting = false
-    @State private var message = "请从 IPA 项目选择一个 APP。"
+    @State private var message = "请选择一个 IPA 项目或独立 DEB 文件。"
     @State private var issue: String?
 
     private var selectedSource: EmbeddedPluginSource? {
@@ -1980,7 +1993,7 @@ private struct PluginInjectionExtractionView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("IPA 项目中的 APP") {
+                Section("选择 IPA 项目或 DEB 文件") {
                     if let selectedSource {
                         Label {
                             VStack(alignment: .leading, spacing: 3) {
@@ -1992,18 +2005,18 @@ private struct PluginInjectionExtractionView: View {
                                     .font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
                             }
                         } icon: {
-                            Image(systemName: "app").foregroundStyle(UX.tint)
+                            Image(systemName: selectedSource.url.pathExtension.lowercased() == "deb" ? "shippingbox" : "app").foregroundStyle(UX.tint)
                         }
-                        Button("更换 APP", systemImage: "arrow.left.arrow.right") {
+                        Button("更换文件", systemImage: "arrow.left.arrow.right") {
                             sourceIPAURL = nil
                             embeddedPlugins = []
                             selectedPaths = []
                             issue = nil
-                            message = "请选择 IPA 项目中的 APP。"
+                            message = "请选择 IPA 项目或 DEB 文件。"
                         }
                         .disabled(scanning || extracting)
                     } else if sources.isEmpty {
-                        Text("IPA 项目中还没有可提取的 APP，请先导入 IPA 或从下载页获取应用。")
+                        Text("目前没有可提取的 IPA 或 DEB。请先导入 IPA，或在插件库中添加 DEB 文件。")
                             .foregroundStyle(.secondary)
                     } else {
                         ForEach(sources) { source in
@@ -2014,7 +2027,7 @@ private struct PluginInjectionExtractionView: View {
                                 issue = nil
                             } label: {
                                 HStack(spacing: 10) {
-                                    Image(systemName: "app")
+                                    Image(systemName: source.url.pathExtension.lowercased() == "deb" ? "shippingbox" : "app")
                                         .foregroundStyle(UX.tint)
                                     VStack(alignment: .leading, spacing: 3) {
                                         Text(source.name).foregroundStyle(.primary)
@@ -2085,7 +2098,7 @@ private struct PluginInjectionExtractionView: View {
                     Section { ProgressView("正在提取并生成 ZIP…") }
                 }
                 Section {
-                    Text("仅扫描和提取 Framework、Mach-O dylib 与 Deb，不包含 SO 或资源 Bundle。扫描后默认全部不勾选，必须由你手动选择；Deb 只提取其中的 dylib 和 Framework，不执行安装脚本。原 IPA 不会修改；本次勾选的项目统一打包成一个 ZIP，保存到 ZIP 库。")
+                    Text("支持扫描 IPA 内嵌插件，也支持直接选择插件库中的独立 DEB。仅提取有效的 Framework 和 Mach-O dylib；扫描后默认不勾选，必须由你手动选择。DEB 只读取 data.tar 中的白名单目录，不执行安装脚本，也跳过符号链接和特殊文件。原文件不会修改；勾选项目统一打包成一个 ZIP，保存到 ZIP 库。")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
@@ -2106,15 +2119,19 @@ private struct PluginInjectionExtractionView: View {
         guard let sourceIPAURL else { return }
         scanning = true
         issue = nil
-        message = "正在扫描 APP 内嵌插件…"
+        message = sourceIPAURL?.pathExtension.lowercased() == "deb" ? "正在扫描 DEB 中的插件…" : "正在扫描 APP 内嵌插件…"
         do {
+            let isDeb = sourceIPAURL.pathExtension.lowercased() == "deb"
             let found = try await Task.detached(priority: .utility) {
-                try SigningEngine.inspectEmbeddedPlugins(in: sourceIPAURL)
+                if isDeb {
+                    return try SigningEngine.inspectDebPlugins(at: sourceIPAURL)
+                }
+                return try SigningEngine.inspectEmbeddedPlugins(in: sourceIPAURL)
             }.value
             embeddedPlugins = found
             // 扫描后默认不勾选任何项目，必须由用户明确选择要提取的插件。
             selectedPaths = []
-            message = found.isEmpty ? "未发现 Framework、dylib 或 Deb。" : "扫描完成，请手动勾选需要提取的 Framework、dylib 或 Deb。"
+            message = found.isEmpty ? "未发现可提取的 Framework 或 dylib。" : "扫描完成，请手动勾选需要提取的 Framework 或 dylib。"
         } catch {
             embeddedPlugins = []
             selectedPaths = []
@@ -2133,10 +2150,16 @@ private struct PluginInjectionExtractionView: View {
         defer { try? FileManager.default.removeItem(at: outputDirectory) }
         do {
             let paths = selectedPaths
+            let isDeb = sourceIPAURL.pathExtension.lowercased() == "deb"
             let urls = try await Task.detached(priority: .userInitiated) {
-                try SigningEngine.extractEmbeddedPlugins(from: sourceIPAURL,
-                                                         relativePaths: paths,
-                                                         outputDirectory: outputDirectory)
+                if isDeb {
+                    return try SigningEngine.extractDebPlugins(from: sourceIPAURL,
+                                                               relativePaths: paths,
+                                                               outputDirectory: outputDirectory)
+                }
+                return try SigningEngine.extractEmbeddedPlugins(from: sourceIPAURL,
+                                                                relativePaths: paths,
+                                                                outputDirectory: outputDirectory)
             }.value
             guard let archiveURL = urls.first else {
                 message = "没有生成插件 ZIP。"
@@ -2148,7 +2171,7 @@ private struct PluginInjectionExtractionView: View {
             do {
                 // 提取结果统一作为一个 ZIP 保存到 ZIP 库，不自动解压或导入插件库。
                 try await manager.importFile(archiveURL)
-                message = "已将本次提取的 \(paths.count) 个插件打包为一个 ZIP，并保存到 ZIP 库。"
+                message = "已将本次勾选的 \(paths.count) 个插件打包为一个 ZIP，并保存到 ZIP 库。"
             } catch {
                 issue = "ZIP 保存失败：\(error.localizedDescription)"
             }
