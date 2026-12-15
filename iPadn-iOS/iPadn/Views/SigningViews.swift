@@ -616,7 +616,7 @@ struct SigningSignView: View {
     private var managedPluginIDs: Set<UUID> {
         guard let data = managedPluginIDsJSON.data(using: .utf8),
               let values = try? JSONDecoder().decode([String].self, from: data) else { return [] }
-        return Set(values.compactMap(UUID.init(uuidString:)))
+        return Set(values.compactMap { UUID(uuidString: $0) })
     }
 
     /// 只把用户在「插件」页手动添加的插件交给签名注入流程。
