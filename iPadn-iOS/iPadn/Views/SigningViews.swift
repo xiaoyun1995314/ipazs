@@ -893,7 +893,7 @@ struct SigningSignView: View {
                             }
                         }
                         if !embeddedPluginRemovalPaths.isEmpty {
-                            Text("本次将移除 \\(embeddedPluginRemovalPaths.count) 项；未标记的原包插件会保留。")
+                            Text("本次将移除 \(embeddedPluginRemovalPaths.count) 项；未标记的原包插件会保留。")
                                 .font(.caption)
                                 .foregroundStyle(.orange)
                         }
@@ -917,7 +917,7 @@ struct SigningSignView: View {
                             .font(.headline)
                         Spacer()
                     }
-                    Text("可选：选择要注入的插件。\\(embeddedPlugins.isEmpty ? embeddedPluginScanMessage : "原包已有 \\(embeddedPlugins.count) 个内嵌插件；可逐项标记移除。") 修改模式只注入并重新打包，不会签名。未标记的原包插件保持不变。")
+                    Text("可选：选择要注入的插件。\(embeddedPlugins.isEmpty ? embeddedPluginScanMessage : "原包已有 \(embeddedPlugins.count) 个内嵌插件；可逐项标记移除。") 修改模式只注入并重新打包，不会签名。未标记的原包插件保持不变。")
                         .font(.footnote)
                         .fontWeight(.semibold)
                         .foregroundStyle(.orange)
