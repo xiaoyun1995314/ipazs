@@ -1506,7 +1506,7 @@ private struct SigningAdvancedSettingsView: View {
                     .disabled(!signingEnabled)
                 if !signingEnabled {
                     Section {
-                        Text("当前为「仅修改不签名」模式。证书、权限、插件注入、签名和安装设置暂不可用；应用信息修改仍可使用。")
+                        Text("当前为「仅修改不签名」模式。证书、权限、签名和安装设置不可用；插件注入与应用信息修改仍可使用。")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                 }
