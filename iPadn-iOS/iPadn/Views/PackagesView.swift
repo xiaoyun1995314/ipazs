@@ -698,11 +698,7 @@ struct PackagesView: View {
                         selection.removeAll()
                     }
                 }
-            } else if isPluginLibrary {
-                Button("添加插件", systemImage: "plus") { picking = true }
-                    .disabled(importing)
-                    .accessibilityIdentifier("plugins.add")
-            } else {
+            } else if !isPluginLibrary {
                 Button("导入", systemImage: "plus") { picking = true }
                     .disabled(importing)
                     .accessibilityIdentifier("packages.choose")
