@@ -597,6 +597,8 @@ struct SigningSignView: View {
             embeddedPluginScanMessage = "无法读取当前 IPA"
             return
         }
+        // 每次扫描都对应当前 IPA；不沿用上一个 IPA 的移除选择，避免相同相对路径误删。
+        embeddedPluginRemovalPaths.removeAll()
         embeddedPluginScanMessage = "正在扫描原包插件…"
         Task.detached(priority: .utility) {
             do {
