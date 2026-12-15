@@ -1327,13 +1327,29 @@ struct SigningSignView: View {
         let bundleID = customBundleID.trimmingCharacters(in: .whitespacesAndNewlines)
         let displayName = customDisplayName.trimmingCharacters(in: .whitespacesAndNewlines)
         let version = customVersion.trimmingCharacters(in: .whitespacesAndNewlines)
+        // 仅修改模式也收集当前勾选的插件；该路径只注入并重新打包，不执行签名。
+        var injections: [SigningInjection] = []
+        let orderedPluginIDs = pluginLoadOrder + injectablePlugins.map(\.id).filter {
+            selectedPluginIDs.contains($0) && !pluginLoadOrder.contains($0)
+        }
+        for pluginID in orderedPluginIDs where selectedPluginIDs.contains(pluginID) {
+            guard let plugin = injectablePlugins.first(where: { $0.id == pluginID }),
+                  let url = manager.fileURL(plugin) else { continue }
+            injections.append(SigningInjection(
+                fileURL: url,
+                isFramework: url.pathExtension.lowercased() == "framework",
+                weak: false,
+                isResourceBundle: url.pathExtension.lowercased() == "bundle"
+            ))
+        }
         busy = true; progress = 0; phase = "准备修改"; detail = ""; signingLog = ["开始仅修改模式：\(job.app.name)"]; errorText = nil; resultURL = nil; batchOutputCount = 0
         let outputDirectory = signing.signedOutputDirectory
         Task.detached(priority: .userInitiated) {
             do {
                 let output = try SigningEngine.modifyOnly(
                     ipaURL: ipaURL, bundleIdentifier: bundleID, displayName: displayName,
-                    version: version, appIconURL: customAppIconURL, outputDirectory: outputDirectory,
+                    version: version, appIconURL: customAppIconURL,
+                    injections: injections, outputDirectory: outputDirectory,
                 ) { update in
                     Task { @MainActor in
                         progress = update.progress
