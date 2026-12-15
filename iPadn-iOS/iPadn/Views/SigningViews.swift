@@ -566,6 +566,7 @@ struct SigningSignView: View {
     @State private var installing = false
     @State private var presentation: PackageFilePresentation?
     @State private var embeddedPlugins: [SigningEngine.EmbeddedPlugin] = []
+    @State private var embeddedPluginRemovalPaths = Set<String>()
     @State private var embeddedPluginScanMessage = "正在扫描原包插件…"
 
     /// 已下载并可读取的 IPA，供批量签名选择。
@@ -602,6 +603,7 @@ struct SigningSignView: View {
                 let found = try SigningEngine.inspectEmbeddedPlugins(in: ipaURL)
                 await MainActor.run {
                     embeddedPlugins = found
+                    embeddedPluginRemovalPaths.formIntersection(Set(found.map(\.relativePath)))
                     embeddedPluginScanMessage = found.isEmpty ? "原包中未发现可识别的内嵌插件" : "已检测到原包内嵌插件"
                 }
             } catch {
@@ -870,12 +872,30 @@ struct SigningSignView: View {
                         Text("原 IPA 已有插件（\(embeddedPlugins.count)）")
                             .font(.subheadline.weight(.semibold))
                         ForEach(embeddedPlugins) { item in
+                            let markedForRemoval = embeddedPluginRemovalPaths.contains(item.relativePath)
                             HStack(spacing: 8) {
                                 Image(systemName: "puzzlepiece.extension").foregroundStyle(.secondary)
-                                Text(item.displayName).lineLimit(1)
-                                Spacer()
-                                Text("原包已有").font(.caption2).foregroundStyle(.secondary)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(item.displayName).lineLimit(1).strikethrough(markedForRemoval)
+                                    Text(item.kind).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                                }
+                                Spacer(minLength: 4)
+                                Button(markedForRemoval ? "保留" : "移除",
+                                       systemImage: markedForRemoval ? "arrow.uturn.backward" : "trash",
+                                       role: markedForRemoval ? nil : .destructive) {
+                                    if markedForRemoval { embeddedPluginRemovalPaths.remove(item.relativePath) }
+                                    else { embeddedPluginRemovalPaths.insert(item.relativePath) }
+                                    UX.feedback()
+                                }
+                                .font(.caption.weight(.semibold))
+                                .buttonStyle(.bordered)
+                                .tint(markedForRemoval ? UX.tint : .red)
                             }
+                        }
+                        if !embeddedPluginRemovalPaths.isEmpty {
+                            Text("本次将移除 \\(embeddedPluginRemovalPaths.count) 项；未标记的原包插件会保留。")
+                                .font(.caption)
+                                .foregroundStyle(.orange)
                         }
                     }
                     Divider()
@@ -897,7 +917,7 @@ struct SigningSignView: View {
                             .font(.headline)
                         Spacer()
                     }
-                    Text("可选：选择要注入的插件。\(embeddedPlugins.isEmpty ? embeddedPluginScanMessage : "原包已有 \(embeddedPlugins.count) 个内嵌插件；这些内容会保留。") 修改模式只注入并重新打包，不会签名。Deb 会提取可识别的插件文件；依赖 ElleKit/Substrate 的插件需要目标应用内有兼容运行时。")
+                    Text("可选：选择要注入的插件。\\(embeddedPlugins.isEmpty ? embeddedPluginScanMessage : "原包已有 \\(embeddedPlugins.count) 个内嵌插件；可逐项标记移除。") 修改模式只注入并重新打包，不会签名。未标记的原包插件保持不变。")
                         .font(.footnote)
                         .fontWeight(.semibold)
                         .foregroundStyle(.orange)
@@ -1220,6 +1240,7 @@ struct SigningSignView: View {
                 appIconURL: batchSigningEnabled ? nil : customAppIconURL,
                 embedProvision: true,
                 injections: injections,
+                embeddedPluginsToRemove: batchSigningEnabled ? [] : embeddedPluginRemovalPaths,
                 entitlementsData: customEntitlementsData,
                 outputDirectory: signing.signedOutputDirectory
             )
@@ -1358,7 +1379,9 @@ struct SigningSignView: View {
                 let output = try SigningEngine.modifyOnly(
                     ipaURL: ipaURL, bundleIdentifier: bundleID, displayName: displayName,
                     version: version, appIconURL: customAppIconURL,
-                    injections: injections, outputDirectory: outputDirectory,
+                    injections: injections,
+                    embeddedPluginsToRemove: embeddedPluginRemovalPaths,
+                    outputDirectory: outputDirectory,
                 ) { update in
                     Task { @MainActor in
                         progress = update.progress
