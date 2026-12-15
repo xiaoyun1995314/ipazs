@@ -641,8 +641,9 @@ struct SigningSignView: View {
                 processingModeSection
                 if processingMode == .sign {
                     certProfileSection
-                    pluginSection
                 }
+                // 插件注入独立于签名开关；仅修改模式也可以选择并注入插件。
+                pluginSection
                 advancedSettingsEntry
                 actionSection
                 if resultURL != nil {
@@ -896,7 +897,7 @@ struct SigningSignView: View {
                             .font(.headline)
                         Spacer()
                     }
-                    Text("可选：选择要注入的插件。\(embeddedPlugins.isEmpty ? embeddedPluginScanMessage : "原包已有 \(embeddedPlugins.count) 个内嵌插件；可在高级设置中查看和提取。") Deb 会提取可识别的插件文件；依赖 ElleKit/Substrate 的插件需要目标应用内有兼容运行时。")
+                    Text("可选：选择要注入的插件。\(embeddedPlugins.isEmpty ? embeddedPluginScanMessage : "原包已有 \(embeddedPlugins.count) 个内嵌插件；这些内容会保留。") 修改模式只注入并重新打包，不会签名。Deb 会提取可识别的插件文件；依赖 ElleKit/Substrate 的插件需要目标应用内有兼容运行时。")
                         .font(.footnote)
                         .fontWeight(.semibold)
                         .foregroundStyle(.orange)
