@@ -595,7 +595,7 @@ struct SigningSignView: View {
                     guard embeddedPluginScanToken == token else { return }
                     embeddedPlugins = []
                     embeddedPluginPathsToRemove = []
-                    embeddedPluginScanMessage = "扫描失败：\\(error.localizedDescription)"
+                    embeddedPluginScanMessage = "扫描失败：\(error.localizedDescription)"
                 }
             }
         }
@@ -1060,10 +1060,10 @@ struct SigningSignView: View {
                 }
             } label: {
                 HStack {
-                    Text("包内插件（可选移除，\\(embeddedPlugins.count)）")
+                    Text("包内插件（可选移除，\(embeddedPlugins.count)）")
                     Spacer()
                     if !embeddedPluginPathsToRemove.isEmpty {
-                        Text("已标记 \\(embeddedPluginPathsToRemove.count) 项")
+                        Text("已标记 \(embeddedPluginPathsToRemove.count) 项")
                             .font(.caption)
                             .foregroundStyle(.red)
                     }
