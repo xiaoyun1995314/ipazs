@@ -2046,6 +2046,12 @@ private struct PluginInjectionExtractionView: View {
                             message = "请选择一个 IPA 项目或 DEB 原始包。"
                         }
                         .disabled(scanning || extracting)
+                        if selectedSource.url.pathExtension.lowercased() == "deb" {
+                            Button("删除原始 DEB", systemImage: "trash", role: .destructive) {
+                                pendingDeleteDEB = selectedSource
+                            }
+                            .disabled(scanning || extracting)
+                        }
                     } else if availableSources.isEmpty {
                         Text("目前没有可提取的来源。可导入 DEB 原始包，或先在 IPA 项目中添加 IPA。")
                             .foregroundStyle(.secondary)
