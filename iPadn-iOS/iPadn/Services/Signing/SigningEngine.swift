@@ -118,12 +118,12 @@ enum SigningEngine {
         }
         onUpdate(SigningProgress(phase: "定位", progress: 0.30, detail: appURL.lastPathComponent))
 
-        // Deb 使用 SWCompression 处理 TAR/XZ/GZip/BZip2；只提取白名单目录中的插件文件。
+        // 两种处理模式统一顺序：先移除用户勾选的原包插件，再准备并注入新插件。
+        try removeEmbeddedPlugins(request.embeddedPluginsToRemove, from: appURL)
         let preparedInjections = try prepareInjections(request.injections,
                                                        workRoot: tempRoot,
                                                        appURL: appURL,
                                                        targetBundleID: request.bundleIdentifier)
-        try removeEmbeddedPlugins(request.embeddedPluginsToRemove, from: appURL)
         if !preparedInjections.isEmpty {
             try applyInjections(preparedInjections, to: appURL, onUpdate: onUpdate)
         }
