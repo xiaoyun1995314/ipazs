@@ -819,9 +819,13 @@ enum SigningEngine {
         var totalExtracted = 0
 
         for entry in entries {
-            let components = entry.info.name
+            // Debian TAR entries commonly prefix paths with "./" (for example,
+            // "./Library/MobileSubstrate/DynamicLibraries/plugin.dylib").
+            // Strip only leading "./" components; reject traversal and interior dot components.
+            let rawComponents = entry.info.name
                 .split(separator: "/", omittingEmptySubsequences: true)
                 .map(String.init)
+            let components = Array(rawComponents.drop(while: { $0 == "." }))
             guard !components.isEmpty,
                   !components.contains(".."),
                   !components.contains(".") else { continue }
