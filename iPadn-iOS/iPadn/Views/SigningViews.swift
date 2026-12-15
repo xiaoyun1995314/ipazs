@@ -538,6 +538,7 @@ struct SigningSignView: View {
     @State private var selectedBatchJobIDs = Set<UUID>()
     @AppStorage("signing_auto_install_after_sign") private var autoInstallAfterSign = false
     @AppStorage("signing_auto_share_after_sign") private var autoShareAfterSign = false
+    @AppStorage("signing_managed_plugin_ids") private var managedPluginIDsJSON = "[]"
     private enum ProcessingMode: String, CaseIterable { case sign = "修改并签名"; case modify = "仅修改不签名" }
     @State private var processingMode: ProcessingMode = .sign
     @State private var showingAdvancedSettings = false
@@ -612,10 +613,17 @@ struct SigningSignView: View {
         }
     }
 
-    /// 可注入的独立 dylib、Framework、SO 与 Deb 文件；尚未支持 ZIP 容器内嵌套插件的直接注入。
+    private var managedPluginIDs: Set<UUID> {
+        guard let data = managedPluginIDsJSON.data(using: .utf8),
+              let values = try? JSONDecoder().decode([String].self, from: data) else { return [] }
+        return Set(values.compactMap(UUID.init(uuidString:)))
+    }
+
+    /// 只把用户在「插件」页手动添加的插件交给签名注入流程。
     private var injectablePlugins: [DownloadJob] {
         manager.jobs.filter { candidate in
-            guard candidate.rawFormat == nil, candidate.status == .completed,
+            guard managedPluginIDs.contains(candidate.id),
+                  candidate.rawFormat == nil, candidate.status == .completed,
                   let url = manager.fileURL(candidate) else { return false }
             let kind = PackageKind(rawValue: candidate.packageKind ?? "") ?? .app
             let ext = url.pathExtension.lowercased()
