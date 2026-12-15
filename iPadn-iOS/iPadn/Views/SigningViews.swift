@@ -417,7 +417,7 @@ struct SigningCertificatesView: View {
             case .profile:
                 do {
                     try signing.importProfile(data: imported.data, originalFileName: imported.fileName)
-                    store.infoMessage = AppText.text("描述文件已导入")
+                    store.infoMessage = AppText.text("添加成功")
                     issue = nil
                 } catch {
                     issue = error.localizedDescription
@@ -445,7 +445,7 @@ struct SigningCertificatesView: View {
                 p12OriginalFileName = "证书.p12"
                 p12Password = ""
                 issue = nil
-                store.infoMessage = AppText.text("证书已导入")
+                store.infoMessage = AppText.text("添加成功")
             } catch {
                 issue = error.localizedDescription
                 store.errorMessage = error.localizedDescription
