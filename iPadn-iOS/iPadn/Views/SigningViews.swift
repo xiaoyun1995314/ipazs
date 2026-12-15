@@ -861,7 +861,8 @@ struct SigningSignView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("注入加载顺序")
                             .font(.subheadline.weight(.semibold))
-                        ForEach(Array(orderedInjectablePlugins.enumerated()), id: \.element.id) { index, plugin in
+                        ForEach(orderedInjectablePlugins) { plugin in
+                            let index = orderedInjectablePlugins.firstIndex(where: { $0.id == plugin.id }) ?? 0
                             HStack(spacing: 8) {
                                 Text("\(index + 1).")
                                     .foregroundStyle(.secondary)
