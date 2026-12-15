@@ -723,6 +723,59 @@ enum SigningEngine {
         return [zipURL]
     }
 
+    /// 扫描独立 DEB 文件，返回其中可提取的 dylib / Framework 清单。
+    /// 复用签名注入使用的同一解析器，且不执行 DEB 安装脚本。
+    static func inspectDebPlugins(at debURL: URL) throws -> [EmbeddedPlugin] {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("DEBPluginScan-\\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let artifacts = try extractDebArtifacts(at: debURL,
+                                                workRoot: root,
+                                                targetBundleID: "",
+                                                includeResourceBundles: false)
+        return artifacts.map { artifact in
+            let name = artifact.fileURL.lastPathComponent
+            return EmbeddedPlugin(relativePath: name,
+                                  displayName: name,
+                                  kind: artifact.isFramework ? "Framework" : "Dylib 插件")
+        }.sorted { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }
+    }
+
+    /// 提取独立 DEB 中用户勾选的动态库，并统一打包为一个 ZIP。
+    static func extractDebPlugins(from debURL: URL,
+                                  relativePaths: Set<String>,
+                                  outputDirectory: URL) throws -> [URL] {
+        guard !relativePaths.isEmpty else { return [] }
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory
+            .appendingPathComponent("DEBPluginExtract-\\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        let artifacts = try extractDebArtifacts(at: debURL,
+                                                workRoot: root,
+                                                targetBundleID: "",
+                                                includeResourceBundles: false)
+        let selected = artifacts.filter { relativePaths.contains($0.fileURL.lastPathComponent) }
+        guard selected.count == relativePaths.count else {
+            throw SigningEngineError.injectionFailed("部分勾选的 DEB 插件在重新解析时未找到，请重新扫描。")
+        }
+        try fm.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
+        for artifact in selected {
+            let destination = outputDirectory.appendingPathComponent(artifact.fileURL.lastPathComponent,
+                                                                       isDirectory: artifact.isFramework)
+            guard !fm.fileExists(atPath: destination.path) else {
+                throw SigningEngineError.injectionFailed("DEB 中存在同名插件：\\(artifact.fileURL.lastPathComponent)")
+            }
+            try fm.copyItem(at: artifact.fileURL, to: destination)
+        }
+        let baseName = PackageService.safeName(debURL.deletingPathExtension().lastPathComponent)
+        let zipURL = outputDirectory.deletingLastPathComponent()
+            .appendingPathComponent("\\(baseName)-plugins-\\(UUID().uuidString.prefix(6)).zip")
+        try pack(outputDirectory, to: zipURL)
+        return [zipURL]
+    }
+
     // MARK: - Deb 插件解析
 
     /// 将用户选中的 dylib / Framework / Deb 统一展开为可注入文件。
