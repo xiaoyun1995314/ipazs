@@ -544,28 +544,6 @@ struct PackagesView: View {
 
     @ViewBuilder private var zipLibrarySections: some View {
         Section {
-            Button {
-                pluginExtractionSourceURL = nil
-                showingPluginInjection = true
-            } label: {
-                Label {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("从 IPA / DEB 提取插件").font(.body.weight(.medium))
-                        Text("扫描安装包，勾选需要的 Framework 或 dylib，并保存为 ZIP")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                } icon: {
-                    Image(systemName: "puzzlepiece.extension").foregroundStyle(UX.tint)
-                }
-                .frame(minHeight: 56, alignment: .leading)
-                .padding(.vertical, 6)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-        }
-        .listRowBackground(Color.clear)
-
-        Section {
             SearchInput(text: $term, placeholder: "搜索 ZIP 名称", capsule: true)
         }
         .listRowBackground(Color.clear)
@@ -596,6 +574,25 @@ struct PackagesView: View {
     }
 
     @ViewBuilder private var pluginLibrarySections: some View {
+        Section {
+            Button {
+                pluginExtractionSourceURL = nil
+                showingPluginInjection = true
+            } label: {
+                Label {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("插件提取").font(.body.weight(.medium))
+                        Text("从 IPA / DEB 选择安装包，扫描并提取需要的插件")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                } icon: {
+                    Image(systemName: "puzzlepiece.extension").foregroundStyle(UX.tint)
+                }
+            }
+            .buttonStyle(.plain)
+        }
+        .listRowBackground(Color.clear)
+
         Section {
             SearchInput(text: $term, placeholder: "搜索插件名称", capsule: true)
         }
@@ -698,7 +695,7 @@ struct PackagesView: View {
             Section {
                 EmptyState(
                     title: term.isEmpty ? "插件库还是空的" : "没有匹配的插件",
-                    message: term.isEmpty ? "导入 dylib、framework 或 so 插件；DEB 请先到 ZIP 库的插件提取功能中扫描并提取。" : "试试换个关键词，或清除搜索条件。",
+                    message: term.isEmpty ? "导入 dylib、framework 或 so 插件；DEB 请在上方插件提取中扫描并提取。" : "试试换个关键词，或清除搜索条件。",
                     symbol: "puzzlepiece.extension",
                     actionTitle: term.isEmpty ? "导入插件" : "清除搜索"
                 ) {
