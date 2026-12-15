@@ -653,11 +653,18 @@ struct SigningSignView: View {
                     }
                 }
                 if injectablePlugins.isEmpty {
-                    ContentUnavailableView(
-                        "本地插件库为空",
-                        systemImage: "puzzlepiece.extension",
-                        description: Text("请先到签名中心的插件分类添加插件。")
-                    )
+                    VStack(spacing: 10) {
+                        Image(systemName: "puzzlepiece.extension")
+                            .font(.system(size: 32))
+                            .foregroundStyle(.secondary)
+                        Text("本地插件库为空")
+                            .font(.headline)
+                        Text("请先到签名中心的插件分类添加插件。")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 28)
                     .listRowBackground(Color.clear)
                 }
             }
@@ -676,11 +683,19 @@ struct SigningSignView: View {
         let folderPlugins = injectablePlugins.filter { $0.pluginFolder == folder }
         return List {
             if folderPlugins.isEmpty {
-                ContentUnavailableView(
-                    "这个文件夹还没有插件",
-                    systemImage: "folder",
-                    description: Text("到插件分类页把插件添加到这个文件夹后，就会显示在这里。")
-                )
+                VStack(spacing: 10) {
+                    Image(systemName: "folder")
+                        .font(.system(size: 30))
+                        .foregroundStyle(.secondary)
+                    Text("这个文件夹还没有插件")
+                        .font(.headline)
+                    Text("到插件分类页把插件添加到这个文件夹后，就会显示在这里。")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 28)
                 .listRowBackground(Color.clear)
             } else {
                 Section("\(folder ?? "默认插件库")（\(folderPlugins.count)）") {
