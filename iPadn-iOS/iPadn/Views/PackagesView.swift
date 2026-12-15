@@ -296,7 +296,7 @@ struct PackagesView: View {
     var body: some View {
         library
             .toolPage()
-            .navigationTitle(isZIPLibrary ? "ZIP库" : (isPluginLibrary ? "插件管理" : (isSigningCenterEmbedded ? "签名中心" : "应用包")))
+            .navigationTitle(isZIPLibrary ? "ZIP库" : (isPluginLibrary ? "插件库" : (isSigningCenterEmbedded ? "签名中心" : "应用包")))
             .navigationBarTitleDisplayMode(isZIPLibrary || isPluginLibrary || isSigningCenterEmbedded ? .inline : .large)
             .toolbar { libraryToolbar }
             .packageFilePresenter($presentation)
