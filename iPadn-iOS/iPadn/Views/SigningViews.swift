@@ -637,14 +637,16 @@ struct SigningSignView: View {
             }
             .navigationTitle("选择注入插件")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar(content: { pluginPickerToolbar })
-        }
-    }
-
-    @ToolbarContentBuilder
-    private var pluginPickerToolbar: some ToolbarContent {
-        ToolbarItem(placement: .confirmationAction) {
-            Button("完成") { showingPluginPicker = false }
+            .safeAreaInset(edge: .bottom) {
+                HStack {
+                    Spacer()
+                    Button("完成") { showingPluginPicker = false }
+                        .buttonStyle(.borderedProminent)
+                    Spacer()
+                }
+                .padding()
+                .background(.bar)
+            }
         }
     }
 
