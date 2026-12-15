@@ -175,7 +175,7 @@ struct PackagesView: View {
     /// 提取入口同时列出 IPA 项目和插件库中已导入的独立 DEB。
     private var pluginExtractionSources: [EmbeddedPluginSource] {
         var sources = embeddedPluginSources
-        sources.append(contentsOf: pluginJobs.compactMap { job -> EmbeddedPluginSource? in
+        sources.append(contentsOf: managedPlugins.compactMap { job -> EmbeddedPluginSource? in
             guard kind(of: job) == .deb, let url = manager.fileURL(job),
                   url.pathExtension.lowercased() == "deb" else { return nil }
             return EmbeddedPluginSource(url: url,
