@@ -26,7 +26,9 @@ enum StoreService {
         let specialNames = [
             "CN": "中国大陆", "HK": "中国香港", "MO": "中国澳门", "TW": "中国台湾"
         ]
-        let name = specialNames[code] ?? Locale.current.localizedString(forRegionCode: code) ?? code
+        // 不跟随设备系统语言，账号页始终显示简体中文地区名。
+        let chineseName = Locale(identifier: "zh_CN").localizedString(forRegionCode: code)
+        let name = specialNames[code] ?? chineseName ?? code
         return name == code ? code : "\(name)（\(code)）"
     }
 
