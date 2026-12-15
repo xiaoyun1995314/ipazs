@@ -613,36 +613,66 @@ struct PackagesView: View {
             } label: {
                 Label(selectedPluginFolder ?? "默认插件库", systemImage: "folder")
                     .font(.subheadline.weight(.medium))
+                    .padding(.vertical, 8)
+                    .contentShape(Rectangle())
             }
             Spacer()
             Text("\(filteredPlugins.filter { $0.pluginFolder == selectedPluginFolder }.count) 个插件")
                 .font(.caption).foregroundStyle(.secondary)
         }
-        .padding(.vertical, 4)
+        .frame(minHeight: 52)
+        .padding(.vertical, 8)
+        .contentShape(Rectangle())
 
         Text("默认插件库用于存放未分配到自建文件夹的插件。点击上方文件夹名称，可切换默认插件库或其他文件夹。")
             .font(.caption).foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.bottom, 4)
-        .alert(pendingFolderRename == nil ? "新建插件文件夹" : "重命名插件文件夹", isPresented: $showingFolderPrompt) {
-            TextField("文件夹名称", text: $folderNameInput)
-            Button("取消", role: .cancel) { pendingFolderRename = nil }
-            Button("保存") {
-                let value = folderNameInput.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !value.isEmpty {
-                    if let old = pendingFolderRename {
-                        pluginFolderStore.rename(old, to: value)
-                        for job in pluginJobs where job.pluginFolder == old {
-                            try? manager.setPluginFolder(value, for: job.id)
-                        }
-                        selectedPluginFolder = value
-                    } else {
-                        pluginFolderStore.add(value)
+        .sheet(isPresented: $showingFolderPrompt) {
+            NavigationStack {
+                Form {
+                    Section("文件夹名称") {
+                        TextField("请输入文件夹名称", text: $folderNameInput)
+                            .padding(.vertical, 8)
+                    }
+                    Section {
+                        Text("名称不能为空；重命名后，原文件夹中的插件会一起移动到新名称下。")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
                     }
                 }
-                pendingFolderRename = nil
+                .navigationTitle(pendingFolderRename == nil ? "新建插件文件夹" : "重命名插件文件夹")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("取消") {
+                            showingFolderPrompt = false
+                            pendingFolderRename = nil
+                        }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("保存") {
+                            let value = folderNameInput.trimmingCharacters(in: .whitespacesAndNewlines)
+                            guard !value.isEmpty else { return }
+                            if let old = pendingFolderRename {
+                                pluginFolderStore.rename(old, to: value)
+                                for job in pluginJobs where job.pluginFolder == old {
+                                    try? manager.setPluginFolder(value, for: job.id)
+                                }
+                                selectedPluginFolder = value
+                            } else {
+                                pluginFolderStore.add(value)
+                            }
+                            showingFolderPrompt = false
+                            pendingFolderRename = nil
+                        }
+                        .disabled(folderNameInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                }
             }
-        } message: { Text("文件夹名称不能留空") }
+            .presentationDetents([.height(260)])
+            .presentationDragIndicator(.visible)
+        }
 
         if filteredPlugins.filter({ $0.pluginFolder == selectedPluginFolder }).isEmpty {
             Section {
