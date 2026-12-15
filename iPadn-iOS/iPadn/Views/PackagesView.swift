@@ -621,9 +621,10 @@ struct PackagesView: View {
     }
 
     private func managedPluginRow(_ job: DownloadJob) -> some View {
-        let kind = kind(of: job)
         let fileURL = manager.fileURL(job)
         let filename = job.originalFilename ?? fileURL?.lastPathComponent ?? job.app.name
+        let ext = fileURL?.pathExtension.lowercased() ?? (filename as NSString).pathExtension.lowercased()
+        let typeLabel = ext == "framework" ? "Framework" : (ext == "deb" ? "Deb" : "Dylib")
         return HStack(spacing: 12) {
             Image(systemName: "puzzlepiece.extension")
                 .foregroundStyle(UX.tint)
@@ -632,7 +633,7 @@ struct PackagesView: View {
                 Text(PackageStage.displayName((filename as NSString).deletingPathExtension))
                     .font(.body.weight(.medium))
                     .lineLimit(1)
-                Text(kind.label)
+                Text(typeLabel)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
