@@ -136,9 +136,14 @@ struct PackagesView: View {
         PackageKind(rawValue: job.packageKind ?? "") ?? .app
     }
 
-    /// 插件（dylib / deb），归入插件库分组。
+    /// 可直接注入的独立动态库与资源包；DEB 原始包单独留在插件提取页。
     private var pluginJobs: [DownloadJob] {
-        allOriginals.filter { kind(of: $0).isPlugin }
+        allOriginals.filter { kind(of: $0).isPlugin && kind(of: $0) != .deb }
+    }
+
+    /// 原始 DEB 仅作为提取来源管理，不进入插件分类或签名注入列表。
+    private var debJobs: [DownloadJob] {
+        allOriginals.filter { kind(of: $0) == .deb }
     }
 
     /// 普通 zip 压缩包，归入压缩包库分组。
@@ -146,9 +151,9 @@ struct PackagesView: View {
         allOriginals.filter { kind(of: $0) == .zip }
     }
 
-    /// 应用（IPA）与未明确归类的包，走原有原始 IPA 流程；zip 归压缩包库，排除在外。
+    /// IPA 应用列表；DEB 和 ZIP 分别由插件提取、ZIP 库管理。
     private var appJobs: [DownloadJob] {
-        allOriginals.filter { !kind(of: $0).isPlugin && kind(of: $0) != .zip }
+        allOriginals.filter { !kind(of: $0).isPlugin && kind(of: $0) != .zip && kind(of: $0) != .deb }
     }
 
     /// 包内插件只在用户点选 IPA 后按需扫描，不自动解包。
@@ -172,15 +177,14 @@ struct PackagesView: View {
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
-    /// 提取入口同时列出 IPA 项目和插件库中已导入的独立 DEB。
+    /// 提取入口列出 IPA 项目和独立 DEB 原始包；DEB 不再依赖插件库的管理勾选状态。
     private var pluginExtractionSources: [EmbeddedPluginSource] {
         var sources = embeddedPluginSources
-        sources.append(contentsOf: managedPlugins.compactMap { job -> EmbeddedPluginSource? in
-            guard kind(of: job) == .deb, let url = manager.fileURL(job),
-                  url.pathExtension.lowercased() == "deb" else { return nil }
+        sources.append(contentsOf: debJobs.compactMap { job -> EmbeddedPluginSource? in
+            guard let url = manager.fileURL(job), url.pathExtension.lowercased() == "deb" else { return nil }
             return EmbeddedPluginSource(url: url,
                                         name: PackageStage.displayName(job.app.name),
-                                        detail: "独立 DEB 插件包")
+                                        detail: "原始 DEB · \(job.app.size.byteLabel)")
         })
         var seen = Set<String>()
         return sources.filter { seen.insert($0.id).inserted }
@@ -1904,16 +1908,16 @@ struct PackagesView: View {
         let supportedURLs = isZIPLibrary
             ? urls.filter { $0.pathExtension.lowercased() == "zip" }
             : (isPluginLibrary
-                ? urls.filter { ["dylib", "framework", "deb"].contains($0.pathExtension.lowercased()) }
+                ? urls.filter { ["dylib", "framework"].contains($0.pathExtension.lowercased()) }
                 : urls)
         for rejected in urls where !supportedURLs.contains(rejected) {
             if rejected.resolvingSymlinksInPath().path.hasPrefix(temporary) { try? FileManager.default.removeItem(at: rejected) }
         }
         guard !supportedURLs.isEmpty else {
-            importIssue = isZIPLibrary ? "ZIP库只接受 .zip 文件。" : (isPluginLibrary ? "请选择 .dylib、.framework 或 .deb 插件文件。" : "没有可导入的文件。")
+            importIssue = isZIPLibrary ? "ZIP库只接受 .zip 文件。" : (isPluginLibrary ? "插件库只接受 .dylib 或 .framework；DEB 请到插件提取中导入。" : "没有可导入的文件。")
             return
         }
-        importIssue = supportedURLs.count != urls.count ? (isZIPLibrary ? "已跳过非 ZIP 文件。" : (isPluginLibrary ? "已跳过非插件文件，仅接受 dylib、framework 和 deb。" : "已跳过不支持的文件。")) : nil
+        importIssue = supportedURLs.count != urls.count ? (isZIPLibrary ? "已跳过非 ZIP 文件。" : (isPluginLibrary ? "已跳过非插件文件；插件库只接受 dylib 和 framework。" : "已跳过不支持的文件。")) : nil
         importing = true
         importTotal = supportedURLs.count
         importProcessed = 0
@@ -1982,18 +1986,44 @@ private struct PluginInjectionExtractionView: View {
     @State private var selectedPaths = Set<String>()
     @State private var scanning = false
     @State private var extracting = false
-    @State private var message = "请选择一个 IPA 项目或独立 DEB 文件。"
+    @State private var pickingDEB = false
+    @State private var pendingDeleteDEB: EmbeddedPluginSource?
+    @State private var message = "请选择一个 IPA 项目或导入 DEB 原始包。"
     @State private var issue: String?
+
+    /// IPA 来源由应用包页传入；DEB 来源始终从独立原始包任务动态读取。
+    private var availableSources: [EmbeddedPluginSource] {
+        var result = sources.filter { $0.url.pathExtension.lowercased() != "deb" }
+        result.append(contentsOf: manager.jobs.compactMap { job -> EmbeddedPluginSource? in
+            guard job.status == .completed,
+                  PackageKind(rawValue: job.packageKind ?? "") == .deb,
+                  let url = manager.fileURL(job),
+                  url.pathExtension.lowercased() == "deb" else { return nil }
+            return EmbeddedPluginSource(url: url,
+                                        name: PackageStage.displayName(job.app.name),
+                                        detail: "原始 DEB · \(job.app.size.byteLabel)")
+        })
+        var seen = Set<String>()
+        return result.filter { seen.insert($0.id).inserted }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
 
     private var selectedSource: EmbeddedPluginSource? {
         guard let sourceIPAURL else { return nil }
-        return sources.first { $0.url.standardizedFileURL == sourceIPAURL.standardizedFileURL }
+        return availableSources.first { $0.url.standardizedFileURL == sourceIPAURL.standardizedFileURL }
     }
 
     var body: some View {
         NavigationStack {
             List {
-                Section("选择 IPA 项目或 DEB 文件") {
+                Section("提取来源") {
+                    Button {
+                        pickingDEB = true
+                    } label: {
+                        Label("导入 DEB 原始包", systemImage: "square.and.arrow.down")
+                    }
+                    .disabled(scanning || extracting)
+
                     if let selectedSource {
                         Label {
                             VStack(alignment: .leading, spacing: 3) {
@@ -2005,52 +2035,63 @@ private struct PluginInjectionExtractionView: View {
                                     .font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
                             }
                         } icon: {
-                            Image(systemName: selectedSource.url.pathExtension.lowercased() == "deb" ? "shippingbox" : "app").foregroundStyle(UX.tint)
+                            Image(systemName: selectedSource.url.pathExtension.lowercased() == "deb" ? "shippingbox" : "app")
+                                .foregroundStyle(UX.tint)
                         }
-                        Button("更换文件", systemImage: "arrow.left.arrow.right") {
+                        Button("更换来源", systemImage: "arrow.left.arrow.right") {
                             sourceIPAURL = nil
                             embeddedPlugins = []
                             selectedPaths = []
                             issue = nil
-                            message = "请选择 IPA 项目或 DEB 文件。"
+                            message = "请选择一个 IPA 项目或 DEB 原始包。"
                         }
                         .disabled(scanning || extracting)
-                    } else if sources.isEmpty {
-                        Text("目前没有可提取的 IPA 或 DEB。请先导入 IPA，或在插件库中添加 DEB 文件。")
+                    } else if availableSources.isEmpty {
+                        Text("目前没有可提取的来源。可导入 DEB 原始包，或先在 IPA 项目中添加 IPA。")
                             .foregroundStyle(.secondary)
                     } else {
-                        ForEach(sources) { source in
-                            Button {
-                                sourceIPAURL = source.url
-                                embeddedPlugins = []
-                                selectedPaths = []
-                                issue = nil
-                            } label: {
-                                HStack(spacing: 10) {
-                                    Image(systemName: source.url.pathExtension.lowercased() == "deb" ? "shippingbox" : "app")
-                                        .foregroundStyle(UX.tint)
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        Text(source.name).foregroundStyle(.primary)
-                                        if !source.detail.isEmpty {
+                        ForEach(availableSources) { source in
+                            HStack(spacing: 10) {
+                                Button {
+                                    sourceIPAURL = source.url
+                                    embeddedPlugins = []
+                                    selectedPaths = []
+                                    issue = nil
+                                    message = "已选择来源，点击重新扫描。"
+                                } label: {
+                                    HStack(spacing: 10) {
+                                        Image(systemName: source.url.pathExtension.lowercased() == "deb" ? "shippingbox" : "app")
+                                            .foregroundStyle(UX.tint)
+                                        VStack(alignment: .leading, spacing: 3) {
+                                            Text(source.name).foregroundStyle(.primary)
                                             Text(source.detail).font(.caption).foregroundStyle(.secondary)
+                                            Text(source.url.lastPathComponent).font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
                                         }
+                                        Spacer(minLength: 6)
+                                        Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
                                     }
-                                    Spacer()
-                                    Image(systemName: "chevron.right")
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundStyle(.tertiary)
+                                    .contentShape(Rectangle())
                                 }
-                                .contentShape(Rectangle())
+                                .buttonStyle(.plain)
+                                if source.url.pathExtension.lowercased() == "deb" {
+                                    Button(role: .destructive) {
+                                        pendingDeleteDEB = source
+                                    } label: {
+                                        Image(systemName: "trash").foregroundStyle(.red)
+                                    }
+                                    .buttonStyle(.borderless)
+                                    .disabled(scanning || extracting)
+                                }
                             }
-                            .buttonStyle(.plain)
-                            .disabled(scanning || extracting)
                         }
                     }
+
                     Button("重新扫描", systemImage: "arrow.clockwise") {
                         Task { await scanPlugins() }
                     }
                     .disabled(sourceIPAURL == nil || scanning || extracting)
                 }
+
                 Section("扫描结果") {
                     if scanning {
                         ProgressView(sourceIPAURL?.pathExtension.lowercased() == "deb" ? "正在扫描 DEB 中的插件…" : "正在扫描 APP 内嵌插件…")
@@ -2066,8 +2107,7 @@ private struct PluginInjectionExtractionView: View {
                                 }
                             } label: {
                                 HStack(spacing: 10) {
-                                    Image(systemName: selectedPaths.contains(plugin.relativePath)
-                                          ? "checkmark.circle.fill" : "circle")
+                                    Image(systemName: selectedPaths.contains(plugin.relativePath) ? "checkmark.circle.fill" : "circle")
                                         .foregroundStyle(selectedPaths.contains(plugin.relativePath) ? UX.tint : .secondary)
                                     VStack(alignment: .leading, spacing: 3) {
                                         Text(plugin.displayName).foregroundStyle(.primary).lineLimit(1)
@@ -2087,30 +2127,82 @@ private struct PluginInjectionExtractionView: View {
                             Button("提取并导入", systemImage: "square.and.arrow.down") {
                                 Task { await extractSelectedPlugins() }
                             }
-                            .disabled(selectedPaths.isEmpty || extracting || scanning)
+                            .disabled(selectedPaths.isEmpty || extracting)
                         }
                     }
                 }
+
+                if extracting { ProgressView("正在提取并保存 ZIP…") }
                 if let issue {
-                    Section { Text(issue).font(.footnote).foregroundStyle(.red) }
-                }
-                if extracting {
-                    Section { ProgressView("正在提取并生成 ZIP…") }
-                }
-                Section {
-                    Text("支持扫描 IPA 内嵌插件，也支持直接选择插件库中的独立 DEB。仅提取有效的 Framework 和 Mach-O dylib；扫描后默认不勾选，必须由你手动选择。DEB 只读取 data.tar 中的白名单目录，不执行安装脚本，也跳过符号链接和特殊文件。原文件不会修改；勾选项目统一打包成一个 ZIP，保存到 ZIP 库。")
-                        .font(.footnote).foregroundStyle(.secondary)
+                    Section("提示") {
+                        Text(issue).font(.footnote).foregroundStyle(.red)
+                    }
                 }
             }
             .navigationTitle("插件提取")
             .navigationBarTitleDisplayMode(.inline)
-            .task(id: sourceIPAURL) {
-                if sourceIPAURL != nil { await scanPlugins() }
-            }
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { dismiss() }
+                ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } }
+            }
+            .sheet(isPresented: $pickingDEB) {
+                PackageDocumentPicker(contentTypes: [.data]) { result in
+                    switch result {
+                    case .success(let urls):
+                        let debURLs = urls.filter { $0.pathExtension.lowercased() == "deb" }
+                        guard !debURLs.isEmpty else {
+                            issue = "请选择 .deb 文件。"
+                            return
+                        }
+                        Task { @MainActor in
+                            for url in debURLs {
+                                do {
+                                    _ = try await manager.importFile(url)
+                                } catch {
+                                    issue = "导入 \(url.lastPathComponent) 失败：\(error.localizedDescription)"
+                                }
+                            }
+                            message = "DEB 已加入原始包列表；处理完成后可选择并扫描。"
+                        }
+                    case .failure(let error):
+                        issue = "导入失败：\(error.localizedDescription)"
+                    }
                 }
+                .ignoresSafeArea()
+            }
+            .confirmationDialog("删除原始 DEB？", isPresented: Binding(
+                get: { pendingDeleteDEB != nil },
+                set: { if !$0 { pendingDeleteDEB = nil } }
+            ), titleVisibility: .visible) {
+                Button("删除 DEB", role: .destructive) {
+                    deletePendingDEB()
+                }
+                Button("取消", role: .cancel) { pendingDeleteDEB = nil }
+            } message: {
+                Text("只删除这个原始 DEB 文件，不会删除已经提取并保存到 ZIP 库的插件。")
+            }
+        }
+    }
+
+    private func deletePendingDEB() {
+        guard let source = pendingDeleteDEB else { return }
+        pendingDeleteDEB = nil
+        guard let job = manager.jobs.first(where: {
+            manager.fileURL($0)?.standardizedFileURL == source.url.standardizedFileURL
+        }) else {
+            issue = "找不到对应的原始 DEB 记录。"
+            return
+        }
+        Task { @MainActor in
+            do {
+                _ = try await manager.removeBatch([job.id])
+                if sourceIPAURL?.standardizedFileURL == source.url.standardizedFileURL {
+                    sourceIPAURL = nil
+                    embeddedPlugins = []
+                    selectedPaths = []
+                }
+                message = "已删除原始 DEB；已提取的 ZIP 保留。"
+            } catch {
+                issue = "删除失败：\(error.localizedDescription)"
             }
         }
     }
@@ -2129,7 +2221,6 @@ private struct PluginInjectionExtractionView: View {
                 return try SigningEngine.inspectEmbeddedPlugins(in: sourceIPAURL)
             }.value
             embeddedPlugins = found
-            // 扫描后默认不勾选任何项目，必须由用户明确选择要提取的插件。
             selectedPaths = []
             message = found.isEmpty ? "未发现可提取的 Framework 或 dylib。" : "扫描完成，请手动勾选需要提取的 Framework 或 dylib。"
         } catch {
@@ -2166,10 +2257,8 @@ private struct PluginInjectionExtractionView: View {
                 extracting = false
                 return
             }
-            // ZIP 已复制进应用库后，清理临时文件；失败时也避免遗留临时 ZIP。
             defer { try? FileManager.default.removeItem(at: archiveURL) }
             do {
-                // 提取结果统一作为一个 ZIP 保存到 ZIP 库，不自动解压或导入插件库。
                 try await manager.importFile(archiveURL)
                 message = "已将本次勾选的 \(paths.count) 个插件打包为一个 ZIP，并保存到 ZIP 库。"
             } catch {
