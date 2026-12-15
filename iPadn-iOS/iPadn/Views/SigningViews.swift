@@ -622,11 +622,20 @@ struct SigningSignView: View {
         NavigationStack {
             List {
                 if injectablePlugins.isEmpty {
-                    ContentUnavailableView(
-                        "本地插件库为空",
-                        systemImage: "puzzlepiece.extension",
-                        description: Text("请先到签名中心的插件分类添加插件。")
-                    )
+                    VStack(spacing: 12) {
+                        Image(systemName: "puzzlepiece.extension")
+                            .font(.system(size: 34))
+                            .foregroundStyle(.secondary)
+                        Text("本地插件库为空")
+                            .font(.headline)
+                        Text("请先到签名中心的插件分类添加插件。")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 36)
+                    .listRowBackground(Color.clear)
                 } else {
                     Section("本地插件库") {
                         ForEach(injectablePlugins) { plugin in
