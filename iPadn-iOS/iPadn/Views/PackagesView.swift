@@ -855,7 +855,15 @@ struct PackagesView: View {
             importProcessed = 0
             importSucceeded = 0
             if succeeded > 0 {
-                store.infoMessage = AppText.text("已添加 \(succeeded) 个安装包")
+                let message: String
+                if isPluginLibrary {
+                    message = "已添加 \(succeeded) 个插件"
+                } else if isZIPLibrary {
+                    message = "已添加 \(succeeded) 个 ZIP 文件"
+                } else {
+                    message = "已添加 \(succeeded) 个安装包"
+                }
+                store.infoMessage = AppText.text(message)
             }
         }
     }
