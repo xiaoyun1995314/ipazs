@@ -869,6 +869,10 @@ enum SigningEngine {
             "var/jb/Library/Frameworks",
             "Library/MobileSubstrate/DynamicLibraries",
             "var/jb/Library/MobileSubstrate/DynamicLibraries",
+            "usr/lib/TweakInject",
+            "var/jb/usr/lib/TweakInject",
+            "Library/TweakInject",
+            "var/jb/Library/TweakInject",
             "Library/Application Support",
             "var/jb/Library/Application Support"
         ]
@@ -937,7 +941,9 @@ enum SigningEngine {
             }
         }
 
-        let dylibRoots = allowedRoots.filter { $0.hasSuffix("MobileSubstrate/DynamicLibraries") }
+        let dylibRoots = allowedRoots.filter {
+            $0.hasSuffix("MobileSubstrate/DynamicLibraries") || $0.hasSuffix("TweakInject")
+        }
         for relativeRoot in dylibRoots {
             let directory = extractionRoot.appendingPathComponent(relativeRoot, isDirectory: true)
             guard let children = try? fileManager.contentsOfDirectory(at: directory,
