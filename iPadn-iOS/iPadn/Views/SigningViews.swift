@@ -626,12 +626,12 @@ struct SigningSignView: View {
         return result
     }
 
-    private func scanEmbeddedPlugins() {
-        guard let ipaURL = signingInputURL else {
-            embeddedPluginScanMessage = "无法读取当前 IPA"
-            return
-        }
-        // 每次扫描都对应当前 IPA；不沿用上一个 IerSheet: some View {
+    /// 插件分类名称与插件库页共用同一份本机持久化数据。
+    private var pluginPickerFolderNames: [String] {
+        UserDefaults.standard.stringArray(forKey: "pluginLibrary.folderNames.v1") ?? []
+    }
+
+    private var pluginPickerSheet: some View {
         NavigationStack {
             List {
                 Section("插件分类") {
@@ -983,28 +983,38 @@ struct SigningSignView: View {
                 }
             }
 
-            if !embeddedPlugins.isEmpty {
-                DisclosureGroup("包内插件（可选移除，\(embeddedPlugins.count)）") {
-                    ForEach(embeddedPlugins) { item in
-                        let markedForRemoval = embeddedPluginRemovalPaths.contains(item.relativePath)
-                        HStack(spacing: 8) {
-                            Image(systemName: "puzzlepiece.extension")
-                                .foregroundStyle(.secondary)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(item.displayName)
-                                    .lineLimit(1)
-                                    .strikethrough(markedForRemoval)
-                                Text(item.kind)
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                            }
-                            Spacer(minLength: 4)
-                            Button {
-                                if markedForRemoval {
-                                    embeddedPluginRemovalPaths.remove(item.relativePath)
-                                } else {
-                           {
+
+        } header: {
+            HStack {
+                Text("插件注入")
+                Spacer()
+                Button {
+                    showingPluginPicker = true
+                } label: {
+                    Label("添加插件", systemImage: "plus")
+                        .font(.subheadline.weight(.semibold))
+                }
+                .buttonStyle(.borderedProminent)
+            }
+        }
+    }
+
+    private func pluginRow(_ plugin: DownloadJob) -> some View {
+        let kind = PackageKind(rawValue: plugin.packageKind ?? "") ?? .app
+        let fileExtension = manager.fileURL(plugin)?.pathExtension.lowercased() ?? ""
+        let selectable = kind == .dylib || kind == .bundle || ["framework", "so"].contains(fileExtension)
+        let selected = selectedPluginIDs.contains(plugin.id)
+        return Button {
+            guard selectable else { return }
+            if selected {
+                selectedPluginIDs.remove(plugin.id)
+                pluginLoadOrder.removeAll { $0 == plugin.id }
+            } else {
+                selectedPluginIDs.insert(plugin.id)
+                if !pluginLoadOrder.contains(plugin.id) { pluginLoadOrder.append(plugin.id) }
+            }
+            UX.feedback()
+        } label: {
             HStack(spacing: 12) {
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                     .foregroundStyle(selectable ? UX.tint : .secondary)
