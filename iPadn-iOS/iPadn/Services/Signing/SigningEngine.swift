@@ -508,7 +508,7 @@ enum SigningEngine {
         let appPrefix = appRoot.path + "/"
         for relativePath in relativePaths.sorted() {
             guard isSafeArchivePath(relativePath) else {
-                throw SigningEngineError.injectionFailed("内嵌插件路径无效：\\(relativePath)")
+                throw SigningEngineError.injectionFailed("内嵌插件路径无效：\(relativePath)")
             }
             let target = appRoot.appendingPathComponent(relativePath).standardizedFileURL
             guard target.path.hasPrefix(appPrefix) else {
@@ -516,14 +516,14 @@ enum SigningEngine {
             }
             let ext = target.pathExtension.lowercased()
             guard ["dylib", "framework", "deb"].contains(ext) else {
-                throw SigningEngineError.injectionFailed("不支持移除此类型：\\(target.lastPathComponent)")
+                throw SigningEngineError.injectionFailed("不支持移除此类型：\(target.lastPathComponent)")
             }
             var cursor = appRoot
             for component in relativePath.split(separator: "/").map(String.init) {
                 cursor.appendPathComponent(component)
                 let values = try cursor.resourceValues(forKeys: [.isSymbolicLinkKey])
                 guard values.isSymbolicLink != true else {
-                    throw SigningEngineError.injectionFailed("拒绝移除包含符号链接的路径：\\(relativePath)")
+                    throw SigningEngineError.injectionFailed("拒绝移除包含符号链接的路径：\(relativePath)")
                 }
             }
             guard fm.fileExists(atPath: target.path) else { continue }
