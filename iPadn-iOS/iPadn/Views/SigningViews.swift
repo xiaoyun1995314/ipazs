@@ -887,77 +887,78 @@ struct SigningSignView: View {
         }
     }
 
-    // MARK: 插件注入（折叠，默认收起）
+    // MARK: 插件注入
 
     private var pluginSection: some View {
         Section {
-            DisclosureGroup(isExpanded: $pluginExpanded) {
-                if !embeddedPlugins.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("原 IPA 已有插件（\(embeddedPlugins.count)）")
-                            .font(.subheadline.weight(.semibold))
-                        ForEach(embeddedPlugins) { item in
-                            let markedForRemoval = embeddedPluginRemovalPaths.contains(item.relativePath)
-                            HStack(spacing: 8) {
-                                Image(systemName: "puzzlepiece.extension").foregroundStyle(.secondary)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(item.displayName).lineLimit(1).strikethrough(markedForRemoval)
-                                    Text(item.kind).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                                }
-                                Spacer(minLength: 4)
-                                Button {
-                                    if markedForRemoval { embeddedPluginRemovalPaths.remove(item.relativePath) }
-                                    else { embeddedPluginRemovalPaths.insert(item.relativePath) }
-                                    UX.feedback()
-                                } label: {
-                                    Label(markedForRemoval ? "保留" : "移除",
-                                          systemImage: markedForRemoval ? "arrow.uturn.backward" : "trash")
-                                        .font(.caption.weight(.semibold))
-                                }
-                                .buttonStyle(.bordered)
-                                .tint(markedForRemoval ? UX.tint : .red)
+            Text("可选：从本地插件库选择要注入的项目。修改模式只注入并重新打包，不会签名；未标记移除的原包插件保持不变。")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+
+            if !embeddedPlugins.isEmpty {
+                DisclosureGroup("原 IPA 已有插件（\(embeddedPlugins.count)）") {
+                    ForEach(embeddedPlugins) { item in
+                        let markedForRemoval = embeddedPluginRemovalPaths.contains(item.relativePath)
+                        HStack(spacing: 8) {
+                            Image(systemName: "puzzlepiece.extension")
+                                .foregroundStyle(.secondary)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(item.displayName)
+                                    .lineLimit(1)
+                                    .strikethrough(markedForRemoval)
+                                Text(item.kind)
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
                             }
+                            Spacer(minLength: 4)
+                            Button {
+                                if markedForRemoval {
+                                    embeddedPluginRemovalPaths.remove(item.relativePath)
+                                } else {
+                                    embeddedPluginRemovalPaths.insert(item.relativePath)
+                                }
+                                UX.feedback()
+                            } label: {
+                                Label(markedForRemoval ? "保留" : "移除",
+                                      systemImage: markedForRemoval ? "arrow.uturn.backward" : "trash")
+                                    .font(.caption.weight(.semibold))
+                            }
+                            .buttonStyle(.bordered)
+                            .tint(markedForRemoval ? UX.tint : .red)
                         }
-                        if !embeddedPluginRemovalPaths.isEmpty {
-                            Text("本次将移除 \(embeddedPluginRemovalPaths.count) 项；未标记的原包插件会保留。")
-                                .font(.caption)
-                                .foregroundStyle(.orange)
-                        }
                     }
-                    Divider()
+                    if !embeddedPluginRemovalPaths.isEmpty {
+                        Text("本次将移除 \(embeddedPluginRemovalPaths.count) 项；未标记的原包插件会保留。")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                    }
                 }
+            } else {
+                Text(embeddedPluginScanMessage)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
 
-                if selectedPluginIDs.isEmpty {
-                    Text("尚未选择注入插件。点击下方「添加插件」从本地插件库选择。")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(injectablePlugins.filter { selectedPluginIDs.contains($0.id) }) { plugin in
-                        pluginRow(plugin)
-                    }
-                }
-
-                Button {
-                    showingPluginPicker = true
-                } label: {
-                    Label("添加插件", systemImage: "plus.circle")
-                }
-                .disabled(injectablePlugins.isEmpty)
-            } label: {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "puzzlepiece.extension.fill")
-                            .foregroundStyle(UX.tint)
-                        Text("插件注入")
-                            .font(.headline)
-                        Spacer()
-                    }
-                    Text("可选：点击添加插件后，从本地插件库选择要注入的项目。\(embeddedPlugins.isEmpty ? embeddedPluginScanMessage : "原包已有 \(embeddedPlugins.count) 个内嵌插件；可逐项标记移除。") 修改模式只注入并重新打包，不会签名。未标记的原包插件保持不变。")
-                        .font(.footnote)
-                        .fontWeight(.semibold)
-                        .foregroundStyle(.orange)
+            if selectedPluginIDs.isEmpty {
+                Text("尚未选择注入插件。")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(injectablePlugins.filter { selectedPluginIDs.contains($0.id) }) { plugin in
+                    pluginRow(plugin)
                 }
             }
+
+            Button {
+                showingPluginPicker = true
+            } label: {
+                Label("添加插件", systemImage: "plus.circle")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .disabled(injectablePlugins.isEmpty)
+        } header: {
+            Text("插件注入")
         }
     }
 
