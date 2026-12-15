@@ -58,9 +58,7 @@ struct PackagesView: View {
     @State private var selection = Set<SelectionItem>()
     @State private var confirmingBatchDelete = false
     @State private var showingSigningCertificates = false
-    @State private var showingPluginInjection = false
     @State private var selectedEmbeddedPluginSource: PluginExtractionSource?
-    @State private var pluginExtractionSourceURL: URL?
     @State private var signingJob: DownloadJob?
     @State private var signingSourceURL: URL?
     #if canImport(TestFlightKit)
@@ -355,11 +353,6 @@ struct PackagesView: View {
             }
             .sheet(item: $selectedEmbeddedPluginSource) { source in
                 EmbeddedPackagePluginsView(source: source)
-                    .sheetNotice()
-            }
-            .sheet(isPresented: $showingPluginInjection) {
-                PluginInjectionExtractionView(sources: pluginExtractionSources, sourceIPAURL: pluginExtractionSourceURL)
-                    .environmentObject(manager)
                     .sheetNotice()
             }
             .sheet(isPresented: $showingSigningCertificates) {
@@ -1076,11 +1069,6 @@ struct PackagesView: View {
                         installStandaloneIPA(url)
                     })
                 }
-                actions.append(RevealAction(title: "插件提取", systemImage: "puzzlepiece.extension", tint: .purple, role: nil) {
-                    pluginExtractionSourceURL = url
-                    showingPluginInjection = true
-                    UX.feedback()
-                })
                 if (ui.detections[url]?.state == .plain || ui.detections[url]?.state == .unknown) {
                     actions.append(RevealAction(title: "签名", systemImage: "ipazs.signature", tint: .purple, role: nil) {
                         signingSourceURL = url
@@ -1107,11 +1095,6 @@ struct PackagesView: View {
                         jobActions
                     )
                     .contextMenu {
-                        Button("插件提取", systemImage: "puzzlepiece.extension") {
-                            pluginExtractionSourceURL = url
-                            showingPluginInjection = true
-                            UX.feedback()
-                        }
                         if ui.detections[url]?.state != .encrypted {
                             if installingStandalone == url {
                                 ProgressView()
@@ -1330,11 +1313,6 @@ struct PackagesView: View {
                 }
             ]
             if url.pathExtension.lowercased() == "ipa" {
-                actions.append(RevealAction(title: "插件提取", systemImage: "puzzlepiece.extension", tint: .purple, role: nil) {
-                    pluginExtractionSourceURL = url
-                    showingPluginInjection = true
-                    UX.feedback()
-                })
                 actions.append(RevealAction(title: "安装", systemImage: "square.and.arrow.down", tint: .green, role: nil) {
                     installStandaloneIPA(url)
                 })
@@ -1352,11 +1330,6 @@ struct PackagesView: View {
                 )
                 .contextMenu {
                     if url.pathExtension.lowercased() == "ipa" {
-                        Button("插件提取", systemImage: "puzzlepiece.extension") {
-                            pluginExtractionSourceURL = url
-                            showingPluginInjection = true
-                            UX.feedback()
-                        }
                         if installingStandalone == url {
                             ProgressView()
                         } else {
