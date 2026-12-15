@@ -857,6 +857,35 @@ struct SigningSignView: View {
     private var pluginSection: some View {
         Section {
             DisclosureGroup(isExpanded: $pluginExpanded) {
+                if !orderedInjectablePlugins.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("注入加载顺序")
+                            .font(.subheadline.weight(.semibold))
+                        ForEach(Array(orderedInjectablePlugins.enumerated()), id: \.element.id) { index, plugin in
+                            HStack(spacing: 8) {
+                                Text("\(index + 1).")
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 22, alignment: .leading)
+                                Text(PackageStage.displayName(plugin.app.name))
+                                    .lineLimit(1)
+                                Spacer()
+                                Button {
+                                    movePlugin(plugin.id, by: -1)
+                                } label: {
+                                    Image(systemName: "chevron.up")
+                                }
+                                .disabled(index == 0)
+                                Button {
+                                    movePlugin(plugin.id, by: 1)
+                                } label: {
+                                    Image(systemName: "chevron.down")
+                                }
+                                .disabled(index == orderedInjectablePlugins.count - 1)
+                            }
+                        }
+                    }
+                    Divider()
+                }
                 if !embeddedPlugins.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("原 IPA 已有插件（\(embeddedPlugins.count)）")
@@ -889,13 +918,29 @@ struct SigningSignView: View {
                             .font(.headline)
                         Spacer()
                     }
-                    Text("可选：选择要注入的插件。\(embeddedPlugins.isEmpty ? embeddedPluginScanMessage : "原包已有 \(embeddedPlugins.count) 个内嵌插件；可在高级设置中查看和提取。") Deb 会提取可识别的插件文件；依赖 ElleKit/Substrate 的插件需要目标应用内有兼容运行时。")
+                    Text("可选：选择要注入的插件，并可调整加载顺序。\(embeddedPlugins.isEmpty ? embeddedPluginScanMessage : "原包已有 \(embeddedPlugins.count) 个内嵌插件。") Deb 会提取可识别的插件文件；依赖 ElleKit/Substrate 的插件需要目标应用内有兼容运行时。")
                         .font(.footnote)
                         .fontWeight(.semibold)
                         .foregroundStyle(.orange)
                 }
             }
         }
+    }
+
+    private var orderedInjectablePlugins: [DownloadJob] {
+        let ordered = pluginLoadOrder.compactMap { id in
+            injectablePlugins.first(where: { $0.id == id && selectedPluginIDs.contains($0.id) })
+        }
+        let missing = injectablePlugins.filter { selectedPluginIDs.contains($0.id) && !pluginLoadOrder.contains($0.id) }
+        return ordered + missing
+    }
+
+    private func movePlugin(_ id: UUID, by offset: Int) {
+        guard let index = pluginLoadOrder.firstIndex(of: id) else { return }
+        let destination = index + offset
+        guard pluginLoadOrder.indices.contains(destination) else { return }
+        pluginLoadOrder.swapAt(index, destination)
+        UX.feedback()
     }
 
     private func pluginRow(_ plugin: DownloadJob) -> some View {
@@ -1476,7 +1521,6 @@ private struct SigningAdvancedSettingsView: View {
                 NavigationLink { appInfoPage } label: { category("应用信息修改", "名称、Bundle ID、版本、图标替换与缺失尺寸补齐", "app.badge") }
                 NavigationLink { permissionsPage } label: { category("签名权限配置", "描述文件权限、Entitlements、App Groups 等", "lock.shield") }
                     .disabled(!signingEnabled)
-                NavigationLink { pluginPage } label: { category("插件注入", "选择要注入的插件并设置加载顺序", "puzzlepiece.extension") }
                 NavigationLink { glassPage } label: { category("液态玻璃", "系统版本与 IPA 基础兼容性检查", "sparkles") }
                 NavigationLink { signingPage } label: { category("签名处理", "自动匹配、嵌套签名、完整性检查和批量签名", "ipazs.signature") }
                     .disabled(!signingEnabled)
@@ -1712,91 +1756,6 @@ private struct SigningAdvancedSettingsView: View {
             permissionSelectionLoaded = false
             loadPermissionSelection(useDefaults: false)
         }
-    }
-
-    private var pluginPage: some View {
-        Form {
-            Section("注入加载顺序") {
-                if orderedSelectedPlugins.isEmpty {
-                    Text("尚未选择插件。").foregroundStyle(.secondary)
-                } else {
-                    ForEach(orderedSelectedPlugins) { plugin in
-                        let index = pluginLoadOrder.firstIndex(of: plugin.id) ?? 0
-                        HStack {
-                            Text("\(index + 1).")
-                                .foregroundStyle(.secondary)
-                                .frame(width: 24, alignment: .leading)
-                            Text(PackageStage.displayName(plugin.app.name))
-                                .lineLimit(1)
-                            Spacer()
-                            Button {
-                                movePlugin(plugin.id, by: -1)
-                            } label: {
-                                Image(systemName: "chevron.up")
-                            }
-                            .disabled(index == 0)
-                            Button {
-                                movePlugin(plugin.id, by: 1)
-                            } label: {
-                                Image(systemName: "chevron.down")
-                            }
-                            .disabled(index >= orderedSelectedPlugins.count - 1)
-                        }
-                    }
-                }
-            }
-            Section("选择要注入的插件") {
-                if plugins.isEmpty {
-                    Text("下载页或插件库中暂无可注入的 dylib、Framework、SO 或 Deb 文件。")
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(plugins) { plugin in
-                        let selected = selectedPluginIDs.contains(plugin.id)
-                        Button {
-                            if selected {
-                                selectedPluginIDs.remove(plugin.id)
-                                pluginLoadOrder.removeAll { $0 == plugin.id }
-                            } else {
-                                selectedPluginIDs.insert(plugin.id)
-                                if !pluginLoadOrder.contains(plugin.id) { pluginLoadOrder.append(plugin.id) }
-                            }
-                        } label: {
-                            HStack(spacing: 10) {
-                                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                                    .foregroundStyle(selected ? UX.tint : .secondary)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(PackageStage.displayName(plugin.app.name))
-                                        .foregroundStyle(.primary)
-                                    Text(PackageKind(rawValue: plugin.packageKind ?? "")?.label ?? "插件")
-                                        .font(.caption).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                            }
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-            Section {
-                Text("此处选择与签名页插件列表同步。独立 Dylib 和 Mach-O SO 作为动态库注入；Framework 会复制到 Frameworks 并加入加载路径；Deb 支持 data.tar、data.tar.gz、data.tar.xz、data.tar.bz2 和 data.tar.lzma，会提取 MobileSubstrate、Frameworks 与 Application Support 白名单目录中的插件。不会执行 Deb 安装脚本，也会跳过符号链接和特殊文件。ZIP 容器内的嵌套插件需先解压后再选择；依赖 Substrate/ElleKit 的插件仍需要目标应用内有兼容运行时。")
-                    .font(.footnote).foregroundStyle(.secondary)
-            }
-        }.navigationTitle("插件注入")
-    }
-
-    private var orderedSelectedPlugins: [DownloadJob] {
-        let ordered = pluginLoadOrder.compactMap { id in
-            plugins.first(where: { $0.id == id && selectedPluginIDs.contains($0.id) })
-        }
-        let missing = plugins.filter { selectedPluginIDs.contains($0.id) && !pluginLoadOrder.contains($0.id) }
-        return ordered + missing
-    }
-
-    private func movePlugin(_ id: UUID, by offset: Int) {
-        guard let index = pluginLoadOrder.firstIndex(of: id) else { return }
-        let destination = index + offset
-        guard pluginLoadOrder.indices.contains(destination) else { return }
-        pluginLoadOrder.swapAt(index, destination)
     }
 
     private var glassPage: some View {
