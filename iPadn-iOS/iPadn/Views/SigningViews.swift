@@ -891,12 +891,22 @@ struct SigningSignView: View {
 
     private var pluginSection: some View {
         Section {
-            Text("可选：从本地插件库选择要注入的项目。修改模式只注入并重新打包，不会签名；未标记移除的原包插件保持不变。")
+            Text("两种处理模式共用此插件列表；未标记移除的原包插件会保留。")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
 
+            if selectedPluginIDs.isEmpty {
+                Text("尚未选择注入插件。")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(injectablePlugins.filter { selectedPluginIDs.contains($0.id) }) { plugin in
+                    pluginRow(plugin)
+                }
+            }
+
             if !embeddedPlugins.isEmpty {
-                DisclosureGroup("原 IPA 已有插件（\(embeddedPlugins.count)）") {
+                DisclosureGroup("包内插件（可选移除，\(embeddedPlugins.count)）") {
                     ForEach(embeddedPlugins) { item in
                         let markedForRemoval = embeddedPluginRemovalPaths.contains(item.relativePath)
                         HStack(spacing: 8) {
@@ -939,26 +949,19 @@ struct SigningSignView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-
-            if selectedPluginIDs.isEmpty {
-                Text("尚未选择注入插件。")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            } else {
-                ForEach(injectablePlugins.filter { selectedPluginIDs.contains($0.id) }) { plugin in
-                    pluginRow(plugin)
-                }
-            }
-
-            Button {
-                showingPluginPicker = true
-            } label: {
-                Label("添加插件", systemImage: "plus.circle")
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .disabled(injectablePlugins.isEmpty)
         } header: {
-            Text("插件注入")
+            HStack {
+                Text("插件注入")
+                Spacer()
+                Button {
+                    showingPluginPicker = true
+                } label: {
+                    Label("添加插件", systemImage: "plus")
+                        .font(.subheadline.weight(.semibold))
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(injectablePlugins.isEmpty)
+            }
         }
     }
 
