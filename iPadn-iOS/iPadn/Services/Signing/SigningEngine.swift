@@ -209,6 +209,7 @@ enum SigningEngine {
                            displayName: String,
                            version: String,
                            appIconURL: URL?,
+                           injections: [SigningInjection] = [],
                            outputDirectory: URL,
                            onUpdate: @escaping @Sendable (SigningProgress) -> Void = { _ in }) throws -> URL {
         let fm = FileManager.default
@@ -225,6 +226,14 @@ enum SigningEngine {
         let payload = workRoot.appendingPathComponent("Payload", isDirectory: true)
         let apps = (try? fm.contentsOfDirectory(at: payload, includingPropertiesForKeys: nil)) ?? []
         guard let appURL = apps.first(where: { $0.pathExtension == "app" }) else { throw SigningEngineError.noPayload }
+        // 仅修改模式复用同一套插件准备与注入逻辑，但不会调用签名器。
+        let preparedInjections = try prepareInjections(injections,
+                                                       workRoot: tempRoot,
+                                                       appURL: appURL,
+                                                       targetBundleID: bundleIdentifier)
+        if !preparedInjections.isEmpty {
+            try applyInjections(preparedInjections, to: appURL, onUpdate: onUpdate)
+        }
         let infoURL = appURL.appendingPathComponent("Info.plist")
         var format = PropertyListSerialization.PropertyListFormat.xml
         guard let data = try? Data(contentsOf: infoURL),
