@@ -140,28 +140,6 @@ struct SigningCertificatesView: View {
                 deletingProfile = nil
                 store.infoMessage = AppText.text("描述文件已删除")
             }
-            .sheet(isPresented: $showingPluginPicker) {
-                NavigationStack {
-                    List {
-                        if injectablePlugins.isEmpty {
-                            ContentUnavailableView("本地插件库为空", systemImage: "puzzlepiece.extension", description: Text("请先到签名中心的插件分类添加插件。"))
-                        } else {
-                            Section("本地插件库") {
-                                ForEach(injectablePlugins) { plugin in
-                                    pluginRow(plugin)
-                                }
-                            }
-                        }
-                    }
-                    .navigationTitle("选择注入插件")
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("完成") { showingPluginPicker = false }
-                        }
-                    }
-                }
-            }
             .packageFilePresenter($presentation)
             .sheetNotice()
             .onAppear { refreshSigned() }
@@ -683,6 +661,28 @@ struct SigningSignView: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("完成") { dismiss() }.disabled(busy)
+                }
+            }
+            .sheet(isPresented: $showingPluginPicker) {
+                NavigationStack {
+                    List {
+                        if injectablePlugins.isEmpty {
+                            ContentUnavailableView("本地插件库为空", systemImage: "puzzlepiece.extension", description: Text("请先到签名中心的插件分类添加插件。"))
+                        } else {
+                            Section("本地插件库") {
+                                ForEach(injectablePlugins) { plugin in
+                                    pluginRow(plugin)
+                                }
+                            }
+                        }
+                    }
+                    .navigationTitle("选择注入插件")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("完成") { showingPluginPicker = false }
+                        }
+                    }
                 }
             }
             .packageFilePresenter($presentation)
