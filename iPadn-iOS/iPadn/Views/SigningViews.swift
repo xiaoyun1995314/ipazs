@@ -960,7 +960,6 @@ struct SigningSignView: View {
                         .font(.subheadline.weight(.semibold))
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(injectablePlugins.isEmpty)
             }
         }
     }
