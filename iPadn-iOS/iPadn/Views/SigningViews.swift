@@ -723,7 +723,6 @@ struct SigningSignView: View {
                   let url = manager.fileURL(candidate) else { return false }
             let kind = PackageKind(rawValue: candidate.packageKind ?? "") ?? .app
             let ext = url.pathExtension.lowercased()
-            if kind == .deb { return ext == "deb" }
             if kind == .dylib { return ["dylib", "framework", "so"].contains(ext) }
             if kind == .bundle { return ext == "bundle" }
             return false
