@@ -733,7 +733,8 @@ enum SigningEngine {
         let artifacts = try extractDebArtifacts(at: debURL,
                                                 workRoot: root,
                                                 targetBundleID: "",
-                                                includeResourceBundles: false)
+                                                includeResourceBundles: false,
+                                                filterForTargetBundleID: false)
         return artifacts.map { artifact in
             let name = artifact.fileURL.lastPathComponent
             return EmbeddedPlugin(relativePath: name,
@@ -755,7 +756,8 @@ enum SigningEngine {
         let artifacts = try extractDebArtifacts(at: debURL,
                                                 workRoot: root,
                                                 targetBundleID: "",
-                                                includeResourceBundles: false)
+                                                includeResourceBundles: false,
+                                                filterForTargetBundleID: false)
         let selected = artifacts.filter { relativePaths.contains($0.fileURL.lastPathComponent) }
         guard selected.count == relativePaths.count else {
             throw SigningEngineError.injectionFailed("部分勾选的 DEB 插件在重新解析时未找到，请重新扫描。")
@@ -811,7 +813,8 @@ enum SigningEngine {
     private static func extractDebArtifacts(at debURL: URL,
                                              workRoot: URL,
                                              targetBundleID: String,
-                                             includeResourceBundles: Bool = true) throws -> [SigningInjection] {
+                                             includeResourceBundles: Bool = true,
+                                             filterForTargetBundleID: Bool = true) throws -> [SigningInjection] {
         let debData: Data
         do {
             debData = try Data(contentsOf: debURL, options: [.mappedIfSafe])
@@ -945,7 +948,7 @@ enum SigningEngine {
                 guard attributes?[.type] as? FileAttributeType != .typeSymbolicLink,
                       hasMachOMagic(at: dylib),
                       seenNames.insert(dylib.lastPathComponent.lowercased()).inserted,
-                      shouldInjectDebDylib(dylib, targetBundleID: targetBundleID) else { continue }
+                      (!filterForTargetBundleID || shouldInjectDebDylib(dylib, targetBundleID: targetBundleID)) else { continue }
                 try? fileManager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dylib.path)
                 artifacts.append(SigningInjection(fileURL: dylib, isFramework: false, weak: false))
             }
