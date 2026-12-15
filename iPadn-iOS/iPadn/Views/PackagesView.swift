@@ -109,7 +109,7 @@ struct PackagesView: View {
     private var managedPluginIDs: Set<UUID> {
         guard let data = managedPluginIDsJSON.data(using: .utf8),
               let values = try? JSONDecoder().decode([String].self, from: data) else { return [] }
-        return Set(values.compactMap(UUID.init(uuidString:)))
+        return Set(values.compactMap { UUID(uuidString: $0) })
     }
 
     private func saveManagedPluginIDs(_ ids: Set<UUID>) {
