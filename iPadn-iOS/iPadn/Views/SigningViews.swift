@@ -140,6 +140,28 @@ struct SigningCertificatesView: View {
                 deletingProfile = nil
                 store.infoMessage = AppText.text("描述文件已删除")
             }
+            .sheet(isPresented: $showingPluginPicker) {
+                NavigationStack {
+                    List {
+                        if injectablePlugins.isEmpty {
+                            ContentUnavailableView("本地插件库为空", systemImage: "puzzlepiece.extension", description: Text("请先到签名中心的插件分类添加插件。"))
+                        } else {
+                            Section("本地插件库") {
+                                ForEach(injectablePlugins) { plugin in
+                                    pluginRow(plugin)
+                                }
+                            }
+                        }
+                    }
+                    .navigationTitle("选择注入插件")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("完成") { showingPluginPicker = false }
+                        }
+                    }
+                }
+            }
             .packageFilePresenter($presentation)
             .sheetNotice()
             .onAppear { refreshSigned() }
@@ -533,6 +555,7 @@ struct SigningSignView: View {
     private var signingInputURL: URL? { preparedIPAURL ?? sourceIPAURL ?? manager.fileURL(job) }
 
     @State private var selectedPluginIDs = Set<UUID>()
+    @State private var showingPluginPicker = false
     @State private var pluginLoadOrder: [UUID] = []
     @State private var batchSigningEnabled = false
     @State private var selectedBatchJobIDs = Set<UUID>()
@@ -871,7 +894,7 @@ struct SigningSignView: View {
             DisclosureGroup(isExpanded: $pluginExpanded) {
                 if !embeddedPlugins.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("原 IPA 已有插件（\(embeddedPlugins.count)）")
+                        Text("原 IPA 已有插件（\\(embeddedPlugins.count)）")
                             .font(.subheadline.weight(.semibold))
                         ForEach(embeddedPlugins) { item in
                             let markedForRemoval = embeddedPluginRemovalPaths.contains(item.relativePath)
@@ -896,21 +919,30 @@ struct SigningSignView: View {
                             }
                         }
                         if !embeddedPluginRemovalPaths.isEmpty {
-                            Text("本次将移除 \(embeddedPluginRemovalPaths.count) 项；未标记的原包插件会保留。")
+                            Text("本次将移除 \\(embeddedPluginRemovalPaths.count) 项；未标记的原包插件会保留。")
                                 .font(.caption)
                                 .foregroundStyle(.orange)
                         }
                     }
                     Divider()
                 }
-                if injectablePlugins.isEmpty {
-                    Text("插件库暂无动态库，可跳过注入。")
+
+                if selectedPluginIDs.isEmpty {
+                    Text("尚未选择注入插件。点击下方「添加插件」从本地插件库选择。")
+                        .font(.footnote)
                         .foregroundStyle(.secondary)
                 } else {
-                    ForEach(injectablePlugins) { plugin in
+                    ForEach(injectablePlugins.filter { selectedPluginIDs.contains($0.id) }) { plugin in
                         pluginRow(plugin)
                     }
                 }
+
+                Button {
+                    showingPluginPicker = true
+                } label: {
+                    Label("添加插件", systemImage: "plus.circle")
+                }
+                .disabled(injectablePlugins.isEmpty)
             } label: {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 8) {
@@ -920,7 +952,7 @@ struct SigningSignView: View {
                             .font(.headline)
                         Spacer()
                     }
-                    Text("可选：选择要注入的插件。\(embeddedPlugins.isEmpty ? embeddedPluginScanMessage : "原包已有 \(embeddedPlugins.count) 个内嵌插件；可逐项标记移除。") 修改模式只注入并重新打包，不会签名。未标记的原包插件保持不变。")
+                    Text("可选：点击添加插件后，从本地插件库选择要注入的项目。\\(embeddedPlugins.isEmpty ? embeddedPluginScanMessage : "原包已有 \\(embeddedPlugins.count) 个内嵌插件；可逐项标记移除。") 修改模式只注入并重新打包，不会签名。未标记的原包插件保持不变。")
                         .font(.footnote)
                         .fontWeight(.semibold)
                         .foregroundStyle(.orange)
