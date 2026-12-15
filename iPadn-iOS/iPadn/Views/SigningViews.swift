@@ -1398,7 +1398,8 @@ struct SigningSignView: View {
                 appIconURL: batchSigningEnabled ? nil : customAppIconURL,
                 embedProvision: true,
                 injections: injections,
-                embeddedPluginsToRemove: embeddedPluginPathsToRemove,
+                // 当前页面只扫描单个 IPA；批量任务不能套用这份 IPA 的相对路径，避免误删其他包内容。
+                embeddedPluginsToRemove: batchSigningEnabled ? [] : embeddedPluginPathsToRemove,
                 entitlementsData: customEntitlementsData,
                 outputDirectory: signing.signedOutputDirectory
             )
