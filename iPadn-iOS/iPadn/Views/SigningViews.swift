@@ -569,6 +569,38 @@ struct SigningSignView: View {
     @State private var preparedIPAURL: URL?
     private var signingInputURL: URL? { preparedIPAURL ?? sourceIPAURL ?? manager.fileURL(job) }
 
+    /// 每次输入 IPA 变化时重新扫描，避免把上一份 IPA 的移除选择带到新包。
+    private func scanEmbeddedPlugins() {
+        guard let ipaURL = signingInputURL else {
+            embeddedPlugins = []
+            embeddedPluginPathsToRemove = []
+            embeddedPluginScanMessage = "暂无可扫描的 IPA"
+            return
+        }
+        let token = UUID()
+        embeddedPluginScanToken = token
+        embeddedPlugins = []
+        embeddedPluginPathsToRemove = []
+        embeddedPluginScanMessage = "正在扫描原包插件…"
+        Task.detached(priority: .utility) {
+            do {
+                let found = try SigningEngine.inspectEmbeddedPlugins(in: ipaURL)
+                await MainActor.run {
+                    guard embeddedPluginScanToken == token, signingInputURL == ipaURL else { return }
+                    embeddedPlugins = found
+                    embeddedPluginScanMessage = found.isEmpty ? "未发现可处理的包内插件" : "扫描完成"
+                }
+            } catch {
+                await MainActor.run {
+                    guard embeddedPluginScanToken == token else { return }
+                    embeddedPlugins = []
+                    embeddedPluginPathsToRemove = []
+                    embeddedPluginScanMessage = "扫描失败：\\(error.localizedDescription)"
+                }
+            }
+        }
+    }
+
     @State private var selectedPluginIDs = Set<UUID>()
     @State private var showingPluginPicker = false
     @State private var pluginLoadOrder: [UUID] = []
@@ -585,6 +617,11 @@ struct SigningSignView: View {
     @State private var certProfileExpanded = false
     /// 插件注入分组默认收起。
     @State private var pluginExpanded = false
+    /// 当前 IPA 扫描出的原包插件，以及用户明确标记移除的相对路径。
+    @State private var embeddedPlugins: [SigningEngine.EmbeddedPlugin] = []
+    @State private var embeddedPluginPathsToRemove = Set<String>()
+    @State private var embeddedPluginScanMessage = "正在扫描原包插件…"
+    @State private var embeddedPluginScanToken = UUID()
     @State private var customBundleID = ""
     @State private var customDisplayName = ""
     /// 自定义图标选中的 PNG 文件 URL（临时拷贝）；nil = 不改图标。
@@ -766,6 +803,9 @@ struct SigningSignView: View {
             }
             .packageFilePresenter($presentation)
             .sheetNotice()
+            .task(id: signingInputURL?.absoluteString) {
+                scanEmbeddedPlugins()
+            }
             .onAppear {
                 if signingLog.isEmpty,
                    let data = signingLogStorage.data(using: .utf8),
@@ -969,7 +1009,7 @@ struct SigningSignView: View {
 
     private var pluginSection: some View {
         Section {
-            Text("两种处理模式共用此插件列表；选择需要注入的插件即可。")
+            Text("两种处理模式共用此插件列表；未标记移除的原包插件会保留。")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
 
@@ -983,7 +1023,52 @@ struct SigningSignView: View {
                 }
             }
 
-
+            DisclosureGroup(isExpanded: $pluginExpanded) {
+                if embeddedPlugins.isEmpty {
+                    Text(embeddedPluginScanMessage)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(embeddedPlugins) { plugin in
+                        let marked = embeddedPluginPathsToRemove.contains(plugin.relativePath)
+                        HStack(spacing: 10) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(plugin.displayName)
+                                    .font(.subheadline.weight(.medium))
+                                    .lineLimit(1)
+                                    .strikethrough(marked)
+                                    .foregroundStyle(marked ? .secondary : .primary)
+                                Text(plugin.kind + " · " + plugin.relativePath)
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(2)
+                            }
+                            Spacer(minLength: 8)
+                            Button(marked ? "保留" : "移除") {
+                                if marked {
+                                    embeddedPluginPathsToRemove.remove(plugin.relativePath)
+                                } else {
+                                    embeddedPluginPathsToRemove.insert(plugin.relativePath)
+                                }
+                            }
+                            .font(.caption.weight(.semibold))
+                            .buttonStyle(.borderless)
+                            .tint(marked ? .accentColor : .red)
+                        }
+                        .padding(.vertical, 3)
+                    }
+                }
+            } label: {
+                HStack {
+                    Text("包内插件（可选移除，\\(embeddedPlugins.count)）")
+                    Spacer()
+                    if !embeddedPluginPathsToRemove.isEmpty {
+                        Text("已标记 \\(embeddedPluginPathsToRemove.count) 项")
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                    }
+                }
+            }
         } header: {
             HStack {
                 Text("插件注入")
@@ -1313,7 +1398,7 @@ struct SigningSignView: View {
                 appIconURL: batchSigningEnabled ? nil : customAppIconURL,
                 embedProvision: true,
                 injections: injections,
-                embeddedPluginsToRemove: [],
+                embeddedPluginsToRemove: embeddedPluginPathsToRemove,
                 entitlementsData: customEntitlementsData,
                 outputDirectory: signing.signedOutputDirectory
             )
@@ -1453,7 +1538,7 @@ struct SigningSignView: View {
                     ipaURL: ipaURL, bundleIdentifier: bundleID, displayName: displayName,
                     version: version, appIconURL: customAppIconURL,
                     injections: injections,
-                    embeddedPluginsToRemove: [],
+                    embeddedPluginsToRemove: embeddedPluginPathsToRemove,
                     outputDirectory: outputDirectory,
                 ) { update in
                     Task { @MainActor in
