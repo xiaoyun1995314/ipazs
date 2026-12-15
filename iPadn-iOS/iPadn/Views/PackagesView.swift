@@ -424,13 +424,6 @@ struct PackagesView: View {
             }
             .compatibleOnChange(of: sort) { _ in UX.feedback() }
             .task { await refreshFiles() }
-            .task(id: pluginAssignmentPromptKey) {
-                guard isPluginLibrary else { return }
-                await manager.loaded()
-                if let job = manager.jobs.first(where: { $0.status == .completed && ["download", "source"].contains($0.origin) && PackageKind(rawValue: $0.packageKind ?? "")?.isPlugin == true && $0.pluginFolderConfirmed == false }) {
-                    pendingPluginFolderAssignment = job
-                }
-            }
             .task(id: completionKey) { await refreshFiles(); finishImports() }
             .task(id: ui.fileRevision) { await refreshFiles() }
             .compatibleOnChange(of: service.phase) { _ in Task { await refreshFiles() } }
@@ -440,9 +433,6 @@ struct PackagesView: View {
     }
 
     private var completionKey: [String] { manager.jobs.map { "\($0.id):\($0.status.rawValue)" } }
-    private var pluginAssignmentPromptKey: [String] {
-        manager.jobs.filter { $0.status == .completed && ["download", "source"].contains($0.origin) && PackageKind(rawValue: $0.packageKind ?? "")?.isPlugin == true && $0.pluginFolderConfirmed == false }.map { $0.id.uuidString }
-    }
     private var outputRevision: [String] {
         records.records.map { "\($0.id):\($0.state.rawValue):\($0.outputName ?? ""):\($0.outputIdentity ?? "")" }
     }
