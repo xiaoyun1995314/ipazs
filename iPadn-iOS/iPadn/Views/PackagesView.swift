@@ -59,6 +59,7 @@ struct PackagesView: View {
     @State private var confirmingBatchDelete = false
     @State private var showingSigningCertificates = false
     @State private var showingPluginInjection = false
+    @State private var selectedEmbeddedPluginSource: PluginExtractionSource?
     @State private var pluginExtractionSourceURL: URL?
     @State private var signingJob: DownloadJob?
     @State private var signingSourceURL: URL?
@@ -352,6 +353,10 @@ struct PackagesView: View {
                 .environmentObject(manager)
                 .sheetNotice()
             }
+            .sheet(item: $selectedEmbeddedPluginSource) { source in
+                EmbeddedPackagePluginsView(source: source)
+                    .sheetNotice()
+            }
             .sheet(isPresented: $showingPluginInjection) {
                 PluginInjectionExtractionView(sources: pluginExtractionSources, sourceIPAURL: pluginExtractionSourceURL)
                     .environmentObject(manager)
@@ -557,10 +562,44 @@ struct PackagesView: View {
                 .foregroundStyle(.secondary)
         }
 
-        Section("包内插件") {
-            Text("当前 IPA 自带的插件会在签名页自动识别并保留，不需要重复添加或提取。")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+        Section {
+            if pluginExtractionSources.isEmpty {
+                Text("导入 IPA 后，这里可以查看 IPA 内已经包含的插件。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(pluginExtractionSources) { source in
+                    Button {
+                        selectedEmbeddedPluginSource = source
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "shippingbox")
+                                .foregroundStyle(UX.tint)
+                                .frame(width: 28)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(source.name)
+                                    .foregroundStyle(.primary)
+                                    .lineLimit(1)
+                                if !source.detail.isEmpty {
+                                    Text(source.detail)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                }
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.tertiary)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        } header: {
+            Text("包内插件")
+        } footer: {
+            Text("点选 IPA 后才会扫描。这里仅查看原包已有插件，不会自动提取或改动 IPA；签名时原包已有内容会保留。")
         }
 
         if managedPlugins.isEmpty {
@@ -1891,6 +1930,78 @@ struct PackagesView: View {
     }
 }
 
+
+/// 按需查看某个已导入 IPA 内的插件清单；只扫描和展示，不提取、不改动原 IPA。
+private struct EmbeddedPackagePluginsView: View {
+    let source: PluginExtractionSource
+    @Environment(\\.dismiss) private var dismiss
+    @State private var plugins: [SigningEngine.EmbeddedPlugin] = []
+    @State private var scanning = true
+    @State private var issue: String?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if scanning {
+                    Section {
+                        HStack(spacing: 10) {
+                            ProgressView()
+                            Text("正在扫描 IPA 内的插件…")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                } else if let issue {
+                    Section { Text(issue).foregroundStyle(.secondary) }
+                } else if plugins.isEmpty {
+                    Section {
+                        EmptyState(
+                            title: "没有发现可识别的插件",
+                            message: "这个 IPA 内没有检测到可识别的 dylib、Framework 或 Deb 插件。",
+                            symbol: "puzzlepiece.extension"
+                        )
+                    }
+                    .listRowBackground(Color.clear)
+                } else {
+                    Section("检测到 \\(plugins.count) 个项目") {
+                        ForEach(plugins) { plugin in
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(plugin.displayName)
+                                    .font(.body.weight(.medium))
+                                Text(plugin.kind + " · " + plugin.relativePath)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(2)
+                                }
+                            .padding(.vertical, 2)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("包内插件")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { dismiss() }
+                }
+            }
+        }
+        .task { await scan() }
+    }
+
+    @MainActor
+    private func scan() async {
+        scanning = true
+        issue = nil
+        do {
+            plugins = try await Task.detached(priority: .utility) {
+                try SigningEngine.inspectEmbeddedPlugins(in: source.url)
+            }.value
+        } catch {
+            issue = "扫描失败：\\(error.localizedDescription)"
+        }
+        scanning = false
+    }
+}
 
 /// Persistent folder names for the plugin library. nil assignment is the built-in default library.
 @MainActor
