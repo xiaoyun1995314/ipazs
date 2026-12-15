@@ -857,11 +857,11 @@ struct PackagesView: View {
             if succeeded > 0 {
                 let message: String
                 if isPluginLibrary {
-                    message = "已添加 \(succeeded) 个插件"
+                    message = "添加成功"
                 } else if isZIPLibrary {
-                    message = "已添加 \(succeeded) 个 ZIP 文件"
+                    message = "添加成功"
                 } else {
-                    message = "已添加 \(succeeded) 个安装包"
+                    message = "添加成功"
                 }
                 store.infoMessage = AppText.text(message)
             }
