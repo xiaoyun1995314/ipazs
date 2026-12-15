@@ -1934,7 +1934,7 @@ struct PackagesView: View {
 /// 按需查看某个已导入 IPA 内的插件清单；只扫描和展示，不提取、不改动原 IPA。
 private struct EmbeddedPackagePluginsView: View {
     let source: PluginExtractionSource
-    @Environment(\\.dismiss) private var dismiss
+    @Environment(\.dismiss) private var dismiss
     @State private var plugins: [SigningEngine.EmbeddedPlugin] = []
     @State private var scanning = true
     @State private var issue: String?
@@ -1962,7 +1962,7 @@ private struct EmbeddedPackagePluginsView: View {
                     }
                     .listRowBackground(Color.clear)
                 } else {
-                    Section("检测到 \\(plugins.count) 个项目") {
+                    Section("检测到 \(plugins.count) 个项目") {
                         ForEach(plugins) { plugin in
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(plugin.displayName)
@@ -1997,7 +1997,7 @@ private struct EmbeddedPackagePluginsView: View {
                 try SigningEngine.inspectEmbeddedPlugins(in: source.url)
             }.value
         } catch {
-            issue = "扫描失败：\\(error.localizedDescription)"
+            issue = "扫描失败：\(error.localizedDescription)"
         }
         scanning = false
     }
