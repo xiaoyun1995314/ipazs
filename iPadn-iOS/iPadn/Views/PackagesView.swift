@@ -2,7 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 import ZIPFoundation
 
-private struct PluginExtractionSource: Identifiable, Hashable {
+private struct EmbeddedPluginSource: Identifiable, Hashable {
     let url: URL
     let name: String
     let detail: String
@@ -58,7 +58,7 @@ struct PackagesView: View {
     @State private var selection = Set<SelectionItem>()
     @State private var confirmingBatchDelete = false
     @State private var showingSigningCertificates = false
-    @State private var selectedEmbeddedPluginSource: PluginExtractionSource?
+    @State private var selectedEmbeddedPluginSource: EmbeddedPluginSource?
     @State private var signingJob: DownloadJob?
     @State private var signingSourceURL: URL?
     #if canImport(TestFlightKit)
@@ -151,20 +151,20 @@ struct PackagesView: View {
     }
 
     /// 包内插件只在用户点选 IPA 后按需扫描，不自动解包。
-    private var pluginExtractionSources: [PluginExtractionSource] {
-        var sources = appJobs.compactMap { job -> PluginExtractionSource? in
+    private var embeddedPluginSources: [EmbeddedPluginSource] {
+        var sources = appJobs.compactMap { job -> EmbeddedPluginSource? in
             guard let url = manager.fileURL(job), url.pathExtension.lowercased() == "ipa" else { return nil }
             let version = job.conciseVersionLabel
-            return PluginExtractionSource(url: url,
+            return EmbeddedPluginSource(url: url,
                                           name: PackageStage.displayName(job.app.name),
                                           detail: [version, job.app.bundleID].filter { !$0.isEmpty }.joined(separator: " · "))
         }
-        sources.append(contentsOf: standalone.compactMap { url -> PluginExtractionSource? in
+        sources.append(contentsOf: standalone.compactMap { url -> EmbeddedPluginSource? in
             guard url.pathExtension.lowercased() == "ipa" else { return nil }
             let meta = ui.localMetadata[url]
             let name = PackageStage.displayName(meta?.name ?? url.deletingPathExtension().lastPathComponent)
             let detail = [meta?.version, meta?.bundleID].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
-            return PluginExtractionSource(url: url, name: name, detail: detail)
+            return EmbeddedPluginSource(url: url, name: name, detail: detail)
         })
         var seen = Set<String>()
         return sources.filter { seen.insert($0.id).inserted }
@@ -542,7 +542,7 @@ struct PackagesView: View {
     }
 
     @ViewBuilder private var pluginLibrarySections: some View {
-        Section {
+        Section("本地插件") {
             Button {
                 picking = true
             } label: {
@@ -556,12 +556,12 @@ struct PackagesView: View {
         }
 
         Section {
-            if pluginExtractionSources.isEmpty {
+            if embeddedPluginSources.isEmpty {
                 Text("导入 IPA 后，这里可以查看 IPA 内已经包含的插件。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else {
-                ForEach(pluginExtractionSources) { source in
+                ForEach(embeddedPluginSources) { source in
                     Button {
                         selectedEmbeddedPluginSource = source
                     } label: {
@@ -1903,7 +1903,7 @@ struct PackagesView: View {
 
 /// 按需查看某个已导入 IPA 内的插件清单；只扫描和展示，不提取、不改动原 IPA。
 private struct EmbeddedPackagePluginsView: View {
-    let source: PluginExtractionSource
+    let source: EmbeddedPluginSource
     @Environment(\.dismiss) private var dismiss
     @State private var plugins: [SigningEngine.EmbeddedPlugin] = []
     @State private var scanning = true
