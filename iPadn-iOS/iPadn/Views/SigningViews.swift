@@ -618,45 +618,80 @@ struct SigningSignView: View {
         }
     }
 
+    /// 插件分类名称与插件库页共用同一份本机持久化数据。
+    private var pluginPickerFolderNames: [String] {
+        UserDefaults.standard.stringArray(forKey: "pluginLibrary.folderNames.v1") ?? []
+    }
+
     private var pluginPickerSheet: some View {
         NavigationStack {
             List {
-                if injectablePlugins.isEmpty {
-                    VStack(spacing: 12) {
-                        Image(systemName: "puzzlepiece.extension")
-                            .font(.system(size: 34))
-                            .foregroundStyle(.secondary)
-                        Text("本地插件库为空")
-                            .font(.headline)
-                        Text("请先到签名中心的插件分类添加插件。")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
+                Section("插件分类") {
+                    NavigationLink {
+                        pluginPickerFolderView(nil)
+                    } label: {
+                        HStack {
+                            Label("默认插件库", systemImage: "folder")
+                            Spacer()
+                            Text("\(injectablePlugins.filter { $0.pluginFolder == nil }.count)")
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
+                        }
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 36)
-                    .listRowBackground(Color.clear)
-                } else {
-                    Section("本地插件库") {
-                        ForEach(injectablePlugins) { plugin in
-                            pluginRow(plugin)
+                    ForEach(pluginPickerFolderNames, id: \.self) { folder in
+                        NavigationLink {
+                            pluginPickerFolderView(folder)
+                        } label: {
+                            HStack {
+                                Label(folder, systemImage: "folder")
+                                Spacer()
+                                Text("\(injectablePlugins.filter { $0.pluginFolder == folder }.count)")
+                                    .foregroundStyle(.secondary)
+                                    .monospacedDigit()
+                            }
                         }
                     }
                 }
-            }
-            .navigationTitle("选择注入插件")
-            .navigationBarTitleDisplayMode(.inline)
-            .safeAreaInset(edge: .bottom) {
-                HStack {
-                    Spacer()
-                    Button("完成") { showingPluginPicker = false }
-                        .buttonStyle(.borderedProminent)
-                    Spacer()
+                if injectablePlugins.isEmpty {
+                    ContentUnavailableView(
+                        "本地插件库为空",
+                        systemImage: "puzzlepiece.extension",
+                        description: Text("请先到签名中心的插件分类添加插件。")
+                    )
+                    .listRowBackground(Color.clear)
                 }
-                .padding()
-                .background(.bar)
+            }
+            .navigationTitle("选择插件分类")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { showingPluginPicker = false }
+                }
             }
         }
+    }
+
+    /// 进入具体分类后，只显示该文件夹中的插件；nil 对应默认插件库。
+    private func pluginPickerFolderView(_ folder: String?) -> some View {
+        let folderPlugins = injectablePlugins.filter { $0.pluginFolder == folder }
+        return List {
+            if folderPlugins.isEmpty {
+                ContentUnavailableView(
+                    "这个文件夹还没有插件",
+                    systemImage: "folder",
+                    description: Text("到插件分类页把插件添加到这个文件夹后，就会显示在这里。")
+                )
+                .listRowBackground(Color.clear)
+            } else {
+                Section("\(folder ?? "默认插件库")（\(folderPlugins.count)）") {
+                    ForEach(folderPlugins) { plugin in
+                        pluginRow(plugin)
+                    }
+                }
+            }
+        }
+        .navigationTitle(folder ?? "默认插件库")
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     private var managedPluginIDs: Set<UUID> {
