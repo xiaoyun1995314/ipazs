@@ -1989,9 +1989,10 @@ private struct EmbeddedPackagePluginsView: View {
     private func scan() async {
         scanning = true
         issue = nil
+        let ipaURL = source.url
         do {
             plugins = try await Task.detached(priority: .utility) {
-                try SigningEngine.inspectEmbeddedPlugins(in: source.url)
+                try SigningEngine.inspectEmbeddedPlugins(in: ipaURL)
             }.value
         } catch {
             issue = "扫描失败：\(error.localizedDescription)"
