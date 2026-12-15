@@ -117,8 +117,23 @@ struct SigningCertificatesView: View {
                             let scoped = url.startAccessingSecurityScopedResource()
                             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
                             do {
-                                let data = try Data(contentsOf: url)
-                                pendingImportResult = .success((data: data, fileName: url.lastPathComponent))
+                                // 与 IPA 导入的 PackageImportService.prepare 保持一致：
+                                // 通过 NSFileCoordinator 读取文件提供器的可读副本，
+                                // 等协调读取结束后再关闭选择器并解析证书/描述文件。
+                                var coordinationError: NSError?
+                                var readError: Error?
+                                var importedData: Data?
+                                NSFileCoordinator().coordinate(readingItemAt: url, options: .withoutChanges, error: &coordinationError) { readableURL in
+                                    do { importedData = try Data(contentsOf: readableURL) }
+                                    catch { readError = error }
+                                }
+                                if let coordinationError { throw coordinationError }
+                                if let readError { throw readError }
+                                guard let importedData, !importedData.isEmpty else {
+                                    throw NSError(domain: "SigningCenter", code: 2,
+                                                  userInfo: [NSLocalizedDescriptionKey: "文件为空或无法读取"])
+                                }
+                                pendingImportResult = .success((data: importedData, fileName: url.lastPathComponent))
                             } catch {
                                 pendingImportResult = .failure(error)
                             }
