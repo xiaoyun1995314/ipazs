@@ -880,14 +880,15 @@ struct SigningSignView: View {
                                     Text(item.kind).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                                 }
                                 Spacer(minLength: 4)
-                                Button(markedForRemoval ? "保留" : "移除",
-                                       systemImage: markedForRemoval ? "arrow.uturn.backward" : "trash",
-                                       role: markedForRemoval ? nil : .destructive) {
+                                Button {
                                     if markedForRemoval { embeddedPluginRemovalPaths.remove(item.relativePath) }
                                     else { embeddedPluginRemovalPaths.insert(item.relativePath) }
                                     UX.feedback()
+                                } label: {
+                                    Label(markedForRemoval ? "保留" : "移除",
+                                          systemImage: markedForRemoval ? "arrow.uturn.backward" : "trash")
+                                        .font(.caption.weight(.semibold))
                                 }
-                                .font(.caption.weight(.semibold))
                                 .buttonStyle(.bordered)
                                 .tint(markedForRemoval ? UX.tint : .red)
                             }
