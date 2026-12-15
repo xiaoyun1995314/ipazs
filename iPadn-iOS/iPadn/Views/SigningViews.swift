@@ -618,6 +618,33 @@ struct SigningSignView: View {
         }
     }
 
+    private var pluginPickerSheet: some View {
+        NavigationStack {
+            List {
+                if injectablePlugins.isEmpty {
+                    ContentUnavailableView(
+                        "本地插件库为空",
+                        systemImage: "puzzlepiece.extension",
+                        description: Text("请先到签名中心的插件分类添加插件。")
+                    )
+                } else {
+                    Section("本地插件库") {
+                        ForEach(injectablePlugins) { plugin in
+                            pluginRow(plugin)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("选择注入插件")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { showingPluginPicker = false }
+                }
+            }
+        }
+    }
+
     private var managedPluginIDs: Set<UUID> {
         guard let data = managedPluginIDsJSON.data(using: .utf8),
               let values = try? JSONDecoder().decode([String].self, from: data) else { return [] }
@@ -664,26 +691,7 @@ struct SigningSignView: View {
                 }
             }
             .sheet(isPresented: $showingPluginPicker) {
-                NavigationStack {
-                    List {
-                        if injectablePlugins.isEmpty {
-                            ContentUnavailableView("本地插件库为空", systemImage: "puzzlepiece.extension", description: Text("请先到签名中心的插件分类添加插件。"))
-                        } else {
-                            Section("本地插件库") {
-                                ForEach(injectablePlugins) { plugin in
-                                    pluginRow(plugin)
-                                }
-                            }
-                        }
-                    }
-                    .navigationTitle("选择注入插件")
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("完成") { showingPluginPicker = false }
-                        }
-                    }
-                }
+                pluginPickerSheet
             }
             .packageFilePresenter($presentation)
             .sheetNotice()
