@@ -44,6 +44,7 @@ struct PackagesView: View {
     @State private var standalone: [URL] = []
     @State private var orphanedOutputs: [URL] = []
     @State private var importedIDs: Set<UUID> = []
+    @AppStorage("signing_managed_plugin_ids") private var managedPluginIDsJSON = "[]"
     @State private var importTotal = 0
     @State private var importProcessed = 0
     @State private var importSucceeded = 0
@@ -102,6 +103,24 @@ struct PackagesView: View {
             #endif
             }
         }
+    }
+
+    private var managedPluginIDs: Set<UUID> {
+        guard let data = managedPluginIDsJSON.data(using: .utf8),
+              let values = try? JSONDecoder().decode([String].self, from: data) else { return [] }
+        return Set(values.compactMap(UUID.init(uuidString:)))
+    }
+
+    private func saveManagedPluginIDs(_ ids: Set<UUID>) {
+        let values = ids.map(\.uuidString).sorted()
+        guard let data = try? JSONEncoder().encode(values),
+              let value = String(data: data, encoding: .utf8) else { return }
+        managedPluginIDsJSON = value
+    }
+
+    private var managedPlugins: [DownloadJob] {
+        pluginJobs.filter { managedPluginIDs.contains($0.id) }
+            .sorted { $0.createdAt > $1.createdAt }
     }
 
     private var importFailures: [DownloadJob] {
@@ -537,103 +556,63 @@ struct PackagesView: View {
     @ViewBuilder private var pluginLibrarySections: some View {
         Section {
             Button {
-                pluginExtractionSourceURL = nil
-                showingPluginInjection = true
+                picking = true
             } label: {
-                Label {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("插件提取").font(.body.weight(.medium))
-                        Text("从 IPA 项目选择 APP，扫描并提取已内嵌插件")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                } icon: {
-                    Image(systemName: "puzzlepiece.extension").foregroundStyle(UX.tint)
-                }
+                Label("添加插件", systemImage: "plus")
+                    .font(.body.weight(.medium))
             }
-            .buttonStyle(.plain)
+            .disabled(importing)
+            Text("手动添加本地 dylib、Framework 或 Deb 文件。只有添加到这里的插件才会显示在列表中。")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
-        .listRowBackground(Color.clear)
 
-        Section {
-            SearchInput(text: $term, placeholder: "搜索插件名称", capsule: true)
-        }
-        .listRowBackground(Color.clear)
-        .listRowSeparator(.hidden)
-        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
-
-        HStack(spacing: 10) {
-            Menu {
-                Button("默认插件库") { selectedPluginFolder = nil }
-                if !pluginFolderStore.folders.isEmpty { Divider() }
-                ForEach(pluginFolderStore.folders, id: \.self) { folder in
-                    Button(folder) { selectedPluginFolder = folder }
-                }
-                Divider()
-                Button("新建文件夹", systemImage: "folder.badge.plus") {
-                    pendingFolderRename = nil; folderNameInput = ""; showingFolderPrompt = true
-                }
-                if let selectedPluginFolder {
-                    Button("重命名当前文件夹", systemImage: "pencil") {
-                        pendingFolderRename = selectedPluginFolder; folderNameInput = selectedPluginFolder; showingFolderPrompt = true
-                    }
-                    Button("删除当前文件夹", systemImage: "trash", role: .destructive) {
-                        pluginFolderStore.remove(selectedPluginFolder)
-                        for job in pluginJobs where job.pluginFolder == selectedPluginFolder { try? manager.setPluginFolder(nil, for: job.id) }
-                        self.selectedPluginFolder = nil
-                    }
-                }
-            } label: {
-                Label(selectedPluginFolder ?? "默认插件库", systemImage: "folder")
-                    .font(.subheadline.weight(.medium))
-            }
-            Spacer()
-            Text("\(filteredPlugins.filter { $0.pluginFolder == selectedPluginFolder }.count) 个插件")
-                .font(.caption).foregroundStyle(.secondary)
-        }
-        .padding(.vertical, 4)
-
-        Text("默认插件库用于存放未分配到自建文件夹的插件。点击上方文件夹名称，可切换默认插件库或其他文件夹。")
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.bottom, 4)
-        .alert(pendingFolderRename == nil ? "新建插件文件夹" : "重命名插件文件夹", isPresented: $showingFolderPrompt) {
-            TextField("文件夹名称", text: $folderNameInput)
-            Button("取消", role: .cancel) { pendingFolderRename = nil }
-            Button("保存") {
-                let value = folderNameInput.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !value.isEmpty {
-                    if let old = pendingFolderRename {
-                        pluginFolderStore.rename(old, to: value)
-                        for job in pluginJobs where job.pluginFolder == old { try? manager.setPluginFolder(value, for: job.id) }
-                        selectedPluginFolder = value
-                    } else { pluginFolderStore.add(value) }
-                }
-                pendingFolderRename = nil
-            }
-        } message: { Text("文件夹名称不能留空") }
-
-        if filteredPlugins.filter({ $0.pluginFolder == selectedPluginFolder }).isEmpty {
+        if managedPlugins.isEmpty {
             Section {
                 EmptyState(
-                    title: term.isEmpty ? "插件库还是空的" : "没有匹配的插件",
-                    message: term.isEmpty ? "导入 dylib、framework、so 或 deb 插件，之后可在 IPA 签名时选择支持的动态库注入。" : "试试换个关键词，或清除搜索条件。",
-                    symbol: "puzzlepiece.extension",
-                    actionTitle: term.isEmpty ? "导入插件" : "清除搜索"
-                ) {
-                    if term.isEmpty { picking = true } else { term = "" }
-                }
+                    title: "插件列表还是空的",
+                    message: "点击上方「添加插件」，从文件 App 中选择一个或多个插件。",
+                    symbol: "puzzlepiece.extension"
+                )
             }
             .listRowBackground(Color.clear)
         } else {
-            Section {
-                ForEach(filteredPlugins.filter { $0.pluginFolder == selectedPluginFolder }, id: \.id) { job in
-                    pluginRow(job)
+            Section("已添加的插件（\(managedPlugins.count)）") {
+                ForEach(managedPlugins) { job in
+                    managedPluginRow(job)
                 }
-            } footer: {
-                Text("插件按文件夹归类；默认库和自建文件夹均可用于管理。dylib / framework / so 可在签名时选择，deb 暂不支持直接注入。")
             }
         }
+    }
+
+    private func managedPluginRow(_ job: DownloadJob) -> some View {
+        let kind = kind(of: job)
+        let fileURL = manager.fileURL(job)
+        let filename = job.originalFilename ?? fileURL?.lastPathComponent ?? job.app.name
+        return HStack(spacing: 12) {
+            Image(systemName: "puzzlepiece.extension")
+                .foregroundStyle(UX.tint)
+                .frame(width: 28)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(PackageStage.displayName((filename as NSString).deletingPathExtension))
+                    .font(.body.weight(.medium))
+                    .lineLimit(1)
+                Text(kind.label)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button(role: .destructive) {
+                requestDeleteOriginalJob(job)
+            } label: {
+                Image(systemName: "trash")
+                    .frame(minWidth: 36, minHeight: 36)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("移除插件")
+            .disabled(fileURL == nil)
+        }
+        .padding(.vertical, 2)
     }
 
     @ViewBuilder private var categoryPicker: some View {
@@ -684,6 +663,10 @@ struct PackagesView: View {
                         selection.removeAll()
                     }
                 }
+            } else if isPluginLibrary {
+                Button("添加插件", systemImage: "plus") { picking = true }
+                    .disabled(importing)
+                    .accessibilityIdentifier("plugins.add")
             } else {
                 Button("导入", systemImage: "plus") { picking = true }
                     .disabled(importing)
@@ -758,6 +741,11 @@ struct PackagesView: View {
         for job in manager.jobs {
             guard importedIDs.contains(job.id) else { continue }
             if job.status == .completed {
+                if isPluginLibrary && kind(of: job).isPlugin {
+                    var ids = managedPluginIDs
+                    ids.insert(job.id)
+                    saveManagedPluginIDs(ids)
+                }
                 importSucceeded += 1
                 finished.insert(job.id)
             } else if job.status == .failed {
@@ -1839,15 +1827,19 @@ struct PackagesView: View {
     private func importFiles(_ urls: [URL]) {
         guard !urls.isEmpty else { return }
         let temporary = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().path
-        let supportedURLs = isZIPLibrary ? urls.filter { $0.pathExtension.lowercased() == "zip" } : urls
+        let supportedURLs = isZIPLibrary
+            ? urls.filter { $0.pathExtension.lowercased() == "zip" }
+            : (isPluginLibrary
+                ? urls.filter { ["dylib", "framework", "deb"].contains($0.pathExtension.lowercased()) }
+                : urls)
         for rejected in urls where !supportedURLs.contains(rejected) {
             if rejected.resolvingSymlinksInPath().path.hasPrefix(temporary) { try? FileManager.default.removeItem(at: rejected) }
         }
         guard !supportedURLs.isEmpty else {
-            importIssue = isZIPLibrary ? "ZIP库只接受 .zip 文件。" : (isPluginLibrary ? "没有可导入的插件文件。" : "没有可导入的文件。")
+            importIssue = isZIPLibrary ? "ZIP库只接受 .zip 文件。" : (isPluginLibrary ? "请选择 .dylib、.framework 或 .deb 插件文件。" : "没有可导入的文件。")
             return
         }
-        importIssue = supportedURLs.count != urls.count ? (isZIPLibrary ? "已跳过非 ZIP 文件。" : "已跳过不支持的文件。") : nil
+        importIssue = supportedURLs.count != urls.count ? (isZIPLibrary ? "已跳过非 ZIP 文件。" : (isPluginLibrary ? "已跳过非插件文件，仅接受 dylib、framework 和 deb。" : "已跳过不支持的文件。")) : nil
         importing = true
         importTotal = supportedURLs.count
         importProcessed = 0
