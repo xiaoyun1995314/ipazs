@@ -786,28 +786,14 @@ enum SigningEngine {
                                           workRoot: URL,
                                           appURL: URL,
                                           targetBundleID requestedBundleID: String) throws -> [SigningInjection] {
-        let bundleID: String
-        let trimmed = requestedBundleID.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmed.isEmpty {
-            bundleID = trimmed
-        } else {
-            let infoURL = appURL.appendingPathComponent("Info.plist")
-            let info = (try? Data(contentsOf: infoURL))
-                .flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any] }
-            bundleID = info?["CFBundleIdentifier"] as? String ?? ""
+        // DEB 是提取来源，不作为普通插件直接注入；必须先在「插件提取」中提取并归档。
+        _ = workRoot
+        _ = appURL
+        _ = requestedBundleID
+        guard !injections.contains(where: { $0.fileURL.pathExtension.lowercased() == "deb" }) else {
+            throw SigningEngineError.injectionFailed("DEB 不能直接注入，请先到「插件提取」中提取插件。")
         }
-
-        var result: [SigningInjection] = []
-        for injection in injections {
-            if injection.fileURL.pathExtension.lowercased() == "deb" {
-                result.append(contentsOf: try extractDebArtifacts(at: injection.fileURL,
-                                                                  workRoot: workRoot,
-                                                                  targetBundleID: bundleID))
-            } else {
-                result.append(injection)
-            }
-        }
-        return result
+        return injections
     }
 
     private static func extractDebArtifacts(at debURL: URL,
