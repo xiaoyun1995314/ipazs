@@ -147,47 +147,18 @@ struct SourceDetailView: View {
                 Text("共 \(filteredApps.count) 个软件").font(.subheadline).foregroundStyle(.secondary)
             }
             SearchInput(text: $searchText, placeholder: "搜索本软件源", capsule: true)
-            let grouped = groupedApps
-            if grouped.isEmpty {
+            if filteredApps.isEmpty {
                 Text(searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                      ? (busy ? "正在同步应用…" : "该源暂无应用")
                      : "没有匹配的应用")
                     .font(.subheadline).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity).padding(.vertical, 24)
             } else {
-                ForEach(grouped.keys.sorted(), id: \.self) { cat in
-                    Section {
-                        ForEach(grouped[cat] ?? []) { app in
-                            SourceDetailAppRow(app: app) { openLink(app) }
-                        }
-                    } header: {
-                        Text(cat).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-                            .padding(.top, 8)
-                    }
+                ForEach(filteredApps) { app in
+                    SourceDetailAppRow(app: app) { openLink(app) }
                 }
             }
         }
-    }
-
-    /// 按分类分组；无分类归入「未分类」，组内保持源顺序平铺；受搜索过滤。
-    private var groupedApps: [String: [SourceApp]] {
-        var map: [String: [SourceApp]] = [:]
-        for app in filteredApps {
-            let cat = app.category.isEmpty ? "未分类" : app.category
-            map[cat, default: []].append(app)
-        }
-        // 优先按源声明的分类顺序排列。
-        if let order = extra?.categories, !order.isEmpty {
-            let sortedKeys = map.keys.sorted { a, b in
-                let ia = order.firstIndex(of: a) ?? Int.max
-                let ib = order.firstIndex(of: b) ?? Int.max
-                return ia < ib
-            }
-            var reordered: [String: [SourceApp]] = [:]
-            for k in sortedKeys { reordered[k] = map[k] }
-            return reordered
-        }
-        return map
     }
 
     private func relative(_ date: Date) -> String {
@@ -221,40 +192,67 @@ private struct BannerRow: View {
     }
 }
 
-// MARK: - 详情页应用行（描述全展开）
+// MARK: - 详情页应用行（描述默认 5 行，可展开/收起）
 
 private struct SourceDetailAppRow: View {
     let app: SourceApp
     let onTap: () -> Void
+    @State private var descriptionExpanded = false
 
     var body: some View {
-        Button(action: onTap) {
-            VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 8) {
+            Button(action: onTap) {
                 HStack(spacing: 12) {
                     AppIcon(url: app.iconURL, size: 52)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(app.name).font(.headline).foregroundStyle(.primary)
-                        if !app.developer.isEmpty {
-                            Text(app.developer).font(.caption).foregroundStyle(.secondary)
+                        let metadata = [
+                            app.version.isEmpty ? nil : "版本 \(app.version)",
+                            app.size > 0 ? "大小 \(app.size.byteLabel)" : nil,
+                            app.bundleID.isEmpty ? nil : "Bundle ID \(app.bundleID)"
+                        ].compactMap { $0 }
+                        if !metadata.isEmpty {
+                            Text(metadata.joined(separator: " · "))
+                                .font(.caption).foregroundStyle(.secondary)
+                                .lineLimit(2)
                         }
-                        if !app.versionDate.isEmpty {
-                            Text(app.versionDate).font(.caption2).foregroundStyle(.secondary)
+                        if !app.developer.isEmpty {
+                            Text("APP来源：\(app.developer)")
+                                .font(.caption2).foregroundStyle(.secondary)
+                        }
+                        if !app.sourceTitle.isEmpty {
+                            Text("软件源：\(app.sourceTitle)")
+                                .font(.caption2).foregroundStyle(.secondary)
                         }
                     }
                     Spacer()
                     actionButton
                 }
-                if !app.description.isEmpty {
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            if !app.description.isEmpty {
+                VStack(alignment: .leading, spacing: 5) {
                     Text(app.description)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.leading)
+                        .lineLimit(descriptionExpanded ? nil : 5)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    Button(descriptionExpanded ? "收起" : "展开") {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            descriptionExpanded.toggle()
+                        }
+                    }
+                    .font(.caption.weight(.medium))
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.tint)
                 }
             }
-            .padding(12)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .padding(12)
         .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 

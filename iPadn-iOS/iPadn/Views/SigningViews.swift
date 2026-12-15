@@ -538,7 +538,6 @@ struct SigningSignView: View {
     @State private var selectedBatchJobIDs = Set<UUID>()
     @AppStorage("signing_auto_install_after_sign") private var autoInstallAfterSign = false
     @AppStorage("signing_auto_share_after_sign") private var autoShareAfterSign = false
-    @AppStorage("signing_force_liquid_glass") private var forceLiquidGlass = false
     private enum ProcessingMode: String, CaseIterable { case sign = "修改并签名"; case modify = "仅修改不签名" }
     @State private var processingMode: ProcessingMode = .sign
     @State private var showingAdvancedSettings = false
@@ -786,7 +785,7 @@ struct SigningSignView: View {
                     Image(systemName: "slider.horizontal.3").font(.title3).foregroundStyle(UX.tint)
                     VStack(alignment: .leading, spacing: 3) {
                         Text("高级设置").font(.body.weight(.medium)).foregroundStyle(.primary)
-                        Text("应用信息、图标、权限、插件、液态玻璃和输出选项")
+                        Text("应用信息、图标、权限、插件和输出选项")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
@@ -857,36 +856,6 @@ struct SigningSignView: View {
     private var pluginSection: some View {
         Section {
             DisclosureGroup(isExpanded: $pluginExpanded) {
-                if !orderedInjectablePlugins.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("注入加载顺序")
-                            .font(.subheadline.weight(.semibold))
-                        ForEach(orderedInjectablePlugins) { plugin in
-                            let index = orderedInjectablePlugins.firstIndex(where: { $0.id == plugin.id }) ?? 0
-                            HStack(spacing: 8) {
-                                Text("\(index + 1).")
-                                    .foregroundStyle(.secondary)
-                                    .frame(width: 22, alignment: .leading)
-                                Text(PackageStage.displayName(plugin.app.name))
-                                    .lineLimit(1)
-                                Spacer()
-                                Button {
-                                    movePlugin(plugin.id, by: -1)
-                                } label: {
-                                    Image(systemName: "chevron.up")
-                                }
-                                .disabled(index == 0)
-                                Button {
-                                    movePlugin(plugin.id, by: 1)
-                                } label: {
-                                    Image(systemName: "chevron.down")
-                                }
-                                .disabled(index == orderedInjectablePlugins.count - 1)
-                            }
-                        }
-                    }
-                    Divider()
-                }
                 if !embeddedPlugins.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("原 IPA 已有插件（\(embeddedPlugins.count)）")
@@ -919,29 +888,13 @@ struct SigningSignView: View {
                             .font(.headline)
                         Spacer()
                     }
-                    Text("可选：选择要注入的插件，并可调整加载顺序。\(embeddedPlugins.isEmpty ? embeddedPluginScanMessage : "原包已有 \(embeddedPlugins.count) 个内嵌插件。") Deb 会提取可识别的插件文件；依赖 ElleKit/Substrate 的插件需要目标应用内有兼容运行时。")
+                    Text("可选：选择要注入的插件。\(embeddedPlugins.isEmpty ? embeddedPluginScanMessage : "原包已有 \(embeddedPlugins.count) 个内嵌插件；可在高级设置中查看和提取。") Deb 会提取可识别的插件文件；依赖 ElleKit/Substrate 的插件需要目标应用内有兼容运行时。")
                         .font(.footnote)
                         .fontWeight(.semibold)
                         .foregroundStyle(.orange)
                 }
             }
         }
-    }
-
-    private var orderedInjectablePlugins: [DownloadJob] {
-        let ordered = pluginLoadOrder.compactMap { id in
-            injectablePlugins.first(where: { $0.id == id && selectedPluginIDs.contains($0.id) })
-        }
-        let missing = injectablePlugins.filter { selectedPluginIDs.contains($0.id) && !pluginLoadOrder.contains($0.id) }
-        return ordered + missing
-    }
-
-    private func movePlugin(_ id: UUID, by offset: Int) {
-        guard let index = pluginLoadOrder.firstIndex(of: id) else { return }
-        let destination = index + offset
-        guard pluginLoadOrder.indices.contains(destination) else { return }
-        pluginLoadOrder.swapAt(index, destination)
-        UX.feedback()
     }
 
     private func pluginRow(_ plugin: DownloadJob) -> some View {
@@ -1259,7 +1212,6 @@ struct SigningSignView: View {
                 embedProvision: true,
                 injections: injections,
                 entitlementsData: customEntitlementsData,
-                forceLiquidGlass: forceLiquidGlass,
                 outputDirectory: signing.signedOutputDirectory
             )
         }
@@ -1382,7 +1334,6 @@ struct SigningSignView: View {
                 let output = try SigningEngine.modifyOnly(
                     ipaURL: ipaURL, bundleIdentifier: bundleID, displayName: displayName,
                     version: version, appIconURL: customAppIconURL, outputDirectory: outputDirectory,
-                    forceLiquidGlass: forceLiquidGlass
                 ) { update in
                     Task { @MainActor in
                         progress = update.progress
@@ -1504,7 +1455,6 @@ private struct SigningAdvancedSettingsView: View {
     @Binding var signingLog: [String]
     @Binding var autoInstallAfterSign: Bool
     @Binding var autoShareAfterSign: Bool
-    @AppStorage("signing_force_liquid_glass") private var forceLiquidGlass = false
     @AppStorage("signing_preset_exists") private var savedPresetExists = false
     @AppStorage("signing_preset_bundle_id") private var savedPresetBundleID = ""
     @AppStorage("signing_preset_display_name") private var savedPresetDisplayName = ""
@@ -1522,7 +1472,7 @@ private struct SigningAdvancedSettingsView: View {
                 NavigationLink { appInfoPage } label: { category("应用信息修改", "名称、Bundle ID、版本、图标替换与缺失尺寸补齐", "app.badge") }
                 NavigationLink { permissionsPage } label: { category("签名权限配置", "描述文件权限、Entitlements、App Groups 等", "lock.shield") }
                     .disabled(!signingEnabled)
-                NavigationLink { glassPage } label: { category("液态玻璃", "系统版本与 IPA 基础兼容性检查", "sparkles") }
+                NavigationLink { pluginPage } label: { category("插件注入", "选择要注入的插件并设置加载顺序", "puzzlepiece.extension") }
                 NavigationLink { signingPage } label: { category("签名处理", "自动匹配、嵌套签名、完整性检查和批量签名", "ipazs.signature") }
                     .disabled(!signingEnabled)
                 NavigationLink { installPage } label: { category("安装配置", "安装名称、应用共存和签名后安装", "iphone") }
@@ -1532,7 +1482,7 @@ private struct SigningAdvancedSettingsView: View {
                     .disabled(!signingEnabled)
                 if !signingEnabled {
                     Section {
-                        Text("当前为「仅修改不签名」模式。证书、权限、插件注入、签名和安装设置暂不可用；应用信息与液态玻璃修改仍可使用。")
+                        Text("当前为「仅修改不签名」模式。证书、权限、插件注入、签名和安装设置暂不可用；应用信息修改仍可使用。")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                 }
@@ -1759,31 +1709,89 @@ private struct SigningAdvancedSettingsView: View {
         }
     }
 
-    private var glassPage: some View {
+    private var pluginPage: some View {
         Form {
-            Section("当前 IPA 兼容性信息") {
-                if let sourceIPAURL, let app = try? PackageService.inspect(sourceIPAURL) {
-                    LabeledContent("应用", value: app.name)
-                    LabeledContent("Bundle ID", value: app.bundleID)
-                    LabeledContent("最低系统版本", value: app.minimumOS.isEmpty ? "未声明" : app.minimumOS)
-                    LabeledContent("本机系统版本", value: UIDevice.current.systemVersion)
-                    let compatible = app.minimumOS.isEmpty ||
-                        UIDevice.current.systemVersion.compare(app.minimumOS, options: .numeric) != .orderedAscending
-                    Label(compatible ? "系统版本满足最低要求" : "本机系统低于应用最低要求",
-                          systemImage: compatible ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                        .foregroundStyle(compatible ? .green : .orange)
+            Section("注入加载顺序") {
+                if orderedSelectedPlugins.isEmpty {
+                    Text("尚未选择插件。").foregroundStyle(.secondary)
                 } else {
-                    Text("无法读取当前 IPA 的应用信息。").foregroundStyle(.secondary)
+                    ForEach(orderedSelectedPlugins) { plugin in
+                        let index = pluginLoadOrder.firstIndex(of: plugin.id) ?? 0
+                        HStack {
+                            Text("\(index + 1).")
+                                .foregroundStyle(.secondary)
+                                .frame(width: 24, alignment: .leading)
+                            Text(PackageStage.displayName(plugin.app.name))
+                                .lineLimit(1)
+                            Spacer()
+                            Button {
+                                movePlugin(plugin.id, by: -1)
+                            } label: {
+                                Image(systemName: "chevron.up")
+                            }
+                            .disabled(index == 0)
+                            Button {
+                                movePlugin(plugin.id, by: 1)
+                            } label: {
+                                Image(systemName: "chevron.down")
+                            }
+                            .disabled(index >= orderedSelectedPlugins.count - 1)
+                        }
+                    }
                 }
             }
-            Section("强开液态玻璃（实验性）") {
-                Toggle("强开液态玻璃", isOn: $forceLiquidGlass)
-                Text("开启后会设置 UIDesignRequiresCompatibility=false，并将主程序及支持的嵌套 Mach-O 的 LC_BUILD_VERSION SDK 标记调整为 iOS 26。签名模式会在重新签名前修改；仅修改模式不会签名，安装前仍需自行签名。")
-                    .font(.footnote).foregroundStyle(.secondary)
-                Text("原始 IPA 保持不变，可重新使用原包恢复。部分应用可能仍不显示液态玻璃，补丁也可能影响兼容性；遇到不支持的主程序格式会停止处理，不会静默跳过。")
+            Section("选择要注入的插件") {
+                if plugins.isEmpty {
+                    Text("下载页或插件库中暂无可注入的 dylib、Framework、SO 或 Deb 文件。")
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(plugins) { plugin in
+                        let selected = selectedPluginIDs.contains(plugin.id)
+                        Button {
+                            if selected {
+                                selectedPluginIDs.remove(plugin.id)
+                                pluginLoadOrder.removeAll { $0 == plugin.id }
+                            } else {
+                                selectedPluginIDs.insert(plugin.id)
+                                if !pluginLoadOrder.contains(plugin.id) { pluginLoadOrder.append(plugin.id) }
+                            }
+                        } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                                    .foregroundStyle(selected ? UX.tint : .secondary)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(PackageStage.displayName(plugin.app.name))
+                                        .foregroundStyle(.primary)
+                                    Text(PackageKind(rawValue: plugin.packageKind ?? "")?.label ?? "插件")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            Section {
+                Text("此处选择与签名页插件列表同步。独立 Dylib 和 Mach-O SO 作为动态库注入；Framework 会复制到 Frameworks 并加入加载路径；Deb 支持 data.tar、data.tar.gz、data.tar.xz、data.tar.bz2 和 data.tar.lzma，会提取 MobileSubstrate、Frameworks 与 Application Support 白名单目录中的插件。不会执行 Deb 安装脚本，也会跳过符号链接和特殊文件。ZIP 容器内的嵌套插件需先解压后再选择；依赖 Substrate/ElleKit 的插件仍需要目标应用内有兼容运行时。")
                     .font(.footnote).foregroundStyle(.secondary)
             }
-        }.navigationTitle("液态玻璃")
+        }.navigationTitle("插件注入")
+    }
+
+    private var orderedSelectedPlugins: [DownloadJob] {
+        let ordered = pluginLoadOrder.compactMap { id in
+            plugins.first(where: { $0.id == id && selectedPluginIDs.contains($0.id) })
+        }
+        let missing = plugins.filter { selectedPluginIDs.contains($0.id) && !pluginLoadOrder.contains($0.id) }
+        return ordered + missing
+    }
+
+    private func movePlugin(_ id: UUID, by offset: Int) {
+        guard let index = pluginLoadOrder.firstIndex(of: id) else { return }
+        let destination = index + offset
+        guard pluginLoadOrder.indices.contains(destination) else { return }
+        pluginLoadOrder.swapAt(index, destination)
     }
 
     private var signingPage: some View {

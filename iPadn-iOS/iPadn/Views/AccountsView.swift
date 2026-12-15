@@ -300,15 +300,14 @@ private struct StorefrontRegionRow: View {
     let account: AppleAccount
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "globe.asia")
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(.tint)
+            Text(StoreService.storefrontFlag(account.storeFront))
+                .font(.system(size: 23))
                 .frame(width: 30)
             VStack(alignment: .leading, spacing: 2) {
                 Text("商店地区")
                     .font(.body.weight(.bold))
                     .foregroundStyle(.primary)
-                if let country = StoreService.country(forStorefront: account.storeFront) {
+                if let country = StoreService.storefrontDisplayName(account.storeFront) {
                     Text(country)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.secondary)
@@ -334,8 +333,8 @@ private struct ActiveAccountHeaderRow: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
-                if let country = StoreService.country(forStorefront: account.storeFront) {
-                    Text("商店地区：\(country)")
+                if let country = StoreService.storefrontDisplayName(account.storeFront) {
+                    Text("\(StoreService.storefrontFlag(account.storeFront)) 商店地区：\(country)")
                         .font(.caption)
                         .foregroundStyle(.tertiary)
                 }
