@@ -32,9 +32,11 @@ struct SigningCertificatesView: View {
     @State private var deletingSigned: URL?
     @State private var importKind: ImportKind = .p12
     @State private var importing = false
-    @State private var pendingImportResult: Result<[URL], Error>?
+    /// 文件选择器仍持有授权时先读入 Data，避免 sheet 关闭后再访问临时/安全作用域 URL。
+    @State private var pendingImportResult: Result<(data: Data, fileName: String), Error>?
     /// 待输入密码的 p12 原始数据（文件选择器读到）。
     @State private var pendingP12Data: Data?
+    @State private var p12OriginalFileName = "证书.p12"
     @State private var p12Password = ""
     @State private var p12Importing = false
     @State private var issue: String?
@@ -107,7 +109,25 @@ struct SigningCertificatesView: View {
                 }
             }) {
                 PackageDocumentPicker { result in
-                    pendingImportResult = result
+                    // 必须在 UIDocumentPicker 回调期间读取文件；等 sheet 关闭后，
+                    // 第三方文件提供器可能已撤销临时 URL 的访问授权。
+                    switch result {
+                    case .success(let urls):
+                        if let url = urls.first {
+                            let scoped = url.startAccessingSecurityScopedResource()
+                            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                            do {
+                                let data = try Data(contentsOf: url)
+                                pendingImportResult = .success((data: data, fileName: url.lastPathComponent))
+                            } catch {
+                                pendingImportResult = .failure(error)
+                            }
+                        } else {
+                            pendingImportResult = nil
+                        }
+                    case .failure(let error):
+                        pendingImportResult = .failure(error)
+                    }
                     importing = false
                 }
                 .ignoresSafeArea()
@@ -371,20 +391,19 @@ struct SigningCertificatesView: View {
 
     // MARK: 导入处理
 
-    private func handleImportResult(_ result: Result<[URL], Error>) {
+    private func handleImportResult(_ result: Result<(data: Data, fileName: String), Error>) {
         do {
-            guard let url = try result.get().first else { return }
-            let scoped = url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            let data = try Data(contentsOf: url)
+            let imported = try result.get()
             switch importKind {
             case .p12:
-                pendingP12Data = data
+                pendingP12Data = imported.data
+                p12OriginalFileName = imported.fileName
                 p12Password = ""
             case .profile:
                 do {
-                    try signing.importProfile(data: data, originalFileName: url.lastPathComponent)
+                    try signing.importProfile(data: imported.data, originalFileName: imported.fileName)
                     store.infoMessage = AppText.text("描述文件已导入")
+                    issue = nil
                 } catch {
                     issue = error.localizedDescription
                     store.errorMessage = error.localizedDescription
@@ -404,11 +423,13 @@ struct SigningCertificatesView: View {
             defer { p12Importing = false }
             do {
                 try signing.importCertificate(data: data,
-                                              originalFileName: "证书.p12",
+                                              originalFileName: p12OriginalFileName,
                                               password: password,
                                               displayName: "")
                 pendingP12Data = nil
+                p12OriginalFileName = "证书.p12"
                 p12Password = ""
+                issue = nil
                 store.infoMessage = AppText.text("证书已导入")
             } catch {
                 issue = error.localizedDescription
@@ -435,6 +456,7 @@ struct SigningCertificatesView: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("取消") {
                         pendingP12Data = nil
+                        p12OriginalFileName = "证书.p12"
                         p12Password = ""
                     }
                 }
