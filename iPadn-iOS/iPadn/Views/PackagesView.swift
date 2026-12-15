@@ -557,6 +557,12 @@ struct PackagesView: View {
                 .foregroundStyle(.secondary)
         }
 
+        Section("包内插件") {
+            Text("当前 IPA 自带的插件会在签名页自动识别并保留，不需要重复添加或提取。")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+
         if managedPlugins.isEmpty {
             Section {
                 EmptyState(
@@ -1501,6 +1507,7 @@ struct PackagesView: View {
     // MARK: - Deletion & Export Helpers
 
     private var deleteTitle: LocalizedStringKey {
+        if isPluginLibrary { return "移除插件？" }
         switch pendingDelete {
         case .originalJob: return "删除原始 IPA？"
         case .standaloneFile, .unlinkedFile: return "删除这个文件？"
@@ -1513,6 +1520,7 @@ struct PackagesView: View {
     }
 
     private var deleteMessage: LocalizedStringKey? {
+        if isPluginLibrary { return "将从本机移除这个插件文件及其管理记录，不会修改任何 IPA。" }
         switch pendingDelete {
         case .originalJob: return "对应下载任务和原始文件会一并移除。解密产物和处理记录保留。"
         case .standaloneFile: return "将从设备删除这个 IPA 文件，处理记录保留。"
@@ -1526,6 +1534,7 @@ struct PackagesView: View {
     }
 
     private var deleteConfirmTitle: LocalizedStringKey {
+        if isPluginLibrary { return "移除插件" }
         switch pendingDelete {
         case .originalJob: return "删除原始 IPA"
         case .outputRecord: return "删除产物文件"
