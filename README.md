@@ -7,7 +7,7 @@
 **在 iPhone 和 iPad 上搜索、下载、安装你拥有的 App。**
 支持 iPhone、iPad、Apple TV 与 Mac 应用，包括历史版本与已下架应用。
 
-✨ **v2.5.2 软件源展示与地区信息优化** · 📢 **反馈与问题请在 GitHub Issues 提交**
+✨ **v2.5.2 签名中心、插件提取与软件源优化** · 📢 **反馈与问题请在 GitHub Issues 提交**
 
 [![最新版本](https://img.shields.io/github/v/release/xiaoyun1995314/ipazs?label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC&logo=github&logoColor=white&labelColor=2E3136&color=3A6EA5)](https://github.com/xiaoyun1995314/ipazs/releases/latest)
 [![下载量](https://img.shields.io/github/downloads/xiaoyun1995314/ipazs/total?label=%E4%B8%8B%E8%BD%BD%E9%87%8F&logo=icloud&logoColor=white&labelColor=2E3136&color=2D8A68)](https://github.com/xiaoyun1995314/ipazs/releases)
@@ -57,8 +57,8 @@
 ### 📦 IPA、插件与 ZIP 管理
 - **IPA 导入体验**：导入时可选择覆盖已有同名 IPA 或保留原文件；选择不覆盖时自动区分文件名，导入完成后留在当前列表，不自动跳转详情页。
 - **安装包信息展示**：列表优先展示 App 实际名称和图标，并显示版本、文件大小、Bundle ID、原始 IPA 文件名及加密状态。
-- **插件提取与归档**：支持从 IPA 中提取插件；一次提取的多个插件可统一打包为 ZIP，便于保存和分享。
-- **插件分类管理**：支持默认插件库、用户文件夹及 ZIP 解压时选择目标位置；ZIP 内含多个插件时可选择解压单个或多个插件。
+- **插件提取与归档**：支持勾选提取 IPA 内的 framework、dylib 与 deb；一次提取的多个插件可自动打包为 ZIP，并保存到所选 ZIP 库，无需手动压缩。
+- **插件库管理**：支持默认插件库和用户文件夹；导入 ZIP 时可选择保存位置，压缩包内含多个插件时可按需选择导入。
 - **同名文件保护**：插件与 ZIP 遇到同名项目时不覆盖已有内容。
 - **包内文件浏览**：改进安装包目录与文件识别，图片等文件按真实类型展示并支持预览。
 
@@ -68,7 +68,7 @@
 - APP 列表补充版本号、安装包大小、Bundle ID、开发者和软件源名称，并保留原有介绍内容。
 - 修复软件源同步期间来源列表变化造成的状态写错问题，并区分不同来源中相同应用的列表行。
 
-**版本：** 2.5.0  
+**版本：** 2.5.2（Build 51）  
 **系统要求：** iOS / iPadOS 16.0 或更高版本。  
 **安装说明：** IPA 为未签名安装包，请使用自己的签名工具签名后安装。
 
