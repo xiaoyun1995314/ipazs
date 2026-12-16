@@ -1530,7 +1530,7 @@ final class DownloadManager: NSObject, ObservableObject {
                 if let onDisk = LocalResources.packageURL(result.0) {
                     let detectedKind = PackageKindInspector.inspect(url: onDisk)
                     self.jobs[index].packageKind = detectedKind.rawValue
-                    if detectedKind.isPlugin, ["download", "source"].contains(job.origin),
+                    if detectedKind.isPlugin, detectedKind != .deb, ["download", "source"].contains(job.origin),
                        self.jobs[index].pluginFolderConfirmed == nil {
                         self.jobs[index].pluginFolderConfirmed = false
                     }

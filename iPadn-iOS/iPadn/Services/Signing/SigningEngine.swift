@@ -48,10 +48,10 @@ struct SigningRequest: Sendable {
     /// 是否移除描述文件（false = zsign 内嵌描述文件，设备可直接装）。
     var embedProvision: Bool = true
     var injections: [SigningInjection] = []
+    /// 用户在本次操作中明确选择移除的原包插件相对路径。
+    var embeddedPluginsToRemove: Set<String> = []
     /// 经描述文件授权范围校验后的自定义 Entitlements；nil 使用默认描述文件权限。
     var entitlementsData: Data? = nil
-    /// 实验性液态玻璃兼容补丁：修改 Info.plist 标记并将 Mach-O SDK 标记调整为 iOS 26。
-    var forceLiquidGlass: Bool = false
     let outputDirectory: URL
 }
 
@@ -63,7 +63,6 @@ enum SigningEngineError: LocalizedError {
     case injectionFailed(String)
     case signFailed(String)
     case outputMissing
-    case liquidGlassPatchFailed(String)
 
     var errorDescription: String? {
         switch self {
@@ -74,7 +73,6 @@ enum SigningEngineError: LocalizedError {
         case .injectionFailed(let msg): return "注入失败：\(msg)"
         case .signFailed(let msg): return "签名失败：\(msg)"
         case .outputMissing: return "签名产物缺失"
-        case .liquidGlassPatchFailed(let message): return "液态玻璃补丁失败：\(message)"
         }
     }
 }
@@ -120,12 +118,8 @@ enum SigningEngine {
         }
         onUpdate(SigningProgress(phase: "定位", progress: 0.30, detail: appURL.lastPathComponent))
 
-        if request.forceLiquidGlass {
-            onUpdate(SigningProgress(phase: "液态玻璃补丁", progress: 0.34, detail: "修改 Info.plist 与 Mach-O SDK 标记"))
-            try applyLiquidGlassPatch(appURL: appURL)
-        }
-
-        // Deb 使用 SWCompression 处理 TAR/XZ/GZip/BZip2；只提取白名单目录中的插件文件。
+        // 两种处理模式统一顺序：先移除用户勾选的原包插件，再准备并注入新插件。
+        try removeEmbeddedPlugins(request.embeddedPluginsToRemove, from: appURL)
         let preparedInjections = try prepareInjections(request.injections,
                                                        workRoot: tempRoot,
                                                        appURL: appURL,
@@ -218,8 +212,9 @@ enum SigningEngine {
                            displayName: String,
                            version: String,
                            appIconURL: URL?,
+                           injections: [SigningInjection] = [],
+                           embeddedPluginsToRemove: Set<String> = [],
                            outputDirectory: URL,
-                           forceLiquidGlass: Bool = false,
                            onUpdate: @escaping @Sendable (SigningProgress) -> Void = { _ in }) throws -> URL {
         let fm = FileManager.default
         guard fm.fileExists(atPath: ipaURL.path) else { throw SigningEngineError.missingInput(ipaURL.lastPathComponent) }
@@ -235,6 +230,16 @@ enum SigningEngine {
         let payload = workRoot.appendingPathComponent("Payload", isDirectory: true)
         let apps = (try? fm.contentsOfDirectory(at: payload, includingPropertiesForKeys: nil)) ?? []
         guard let appURL = apps.first(where: { $0.pathExtension == "app" }) else { throw SigningEngineError.noPayload }
+        // 仅修改模式同样应用用户明确选择的原包插件移除，不调用签名器。
+        try removeEmbeddedPlugins(embeddedPluginsToRemove, from: appURL)
+        // 仅修改模式复用同一套插件准备与注入逻辑，但不会调用签名器。
+        let preparedInjections = try prepareInjections(injections,
+                                                       workRoot: tempRoot,
+                                                       appURL: appURL,
+                                                       targetBundleID: bundleIdentifier)
+        if !preparedInjections.isEmpty {
+            try applyInjections(preparedInjections, to: appURL, onUpdate: onUpdate)
+        }
         let infoURL = appURL.appendingPathComponent("Info.plist")
         var format = PropertyListSerialization.PropertyListFormat.xml
         guard let data = try? Data(contentsOf: infoURL),
@@ -250,10 +255,6 @@ enum SigningEngine {
         if let iconURL = appIconURL {
             onUpdate(SigningProgress(phase: "替换图标", progress: 0.48, detail: iconURL.lastPathComponent))
             try replaceAppIcon(iconURL, in: appURL)
-        }
-        if forceLiquidGlass {
-            onUpdate(SigningProgress(phase: "液态玻璃补丁", progress: 0.62, detail: "修改 Info.plist 与 Mach-O SDK 标记"))
-            try applyLiquidGlassPatch(appURL: appURL)
         }
         onUpdate(SigningProgress(phase: "重新打包", progress: 0.78, detail: "未签名 IPA"))
         do { try pack(workRoot, to: outputTemp) }
@@ -498,6 +499,38 @@ enum SigningEngine {
 
     // MARK: - IPA 内嵌插件扫描与提取
 
+    /// 只删除本次任务中由用户明确选择、且路径安全的内嵌插件。
+    /// 操作对象是临时解包目录，不会修改用户导入的原始 IPA。
+    private static func removeEmbeddedPlugins(_ relativePaths: Set<String>, from appURL: URL) throws {
+        guard !relativePaths.isEmpty else { return }
+        let fm = FileManager.default
+        let appRoot = appURL.standardizedFileURL
+        let appPrefix = appRoot.path + "/"
+        for relativePath in relativePaths.sorted() {
+            guard isSafeArchivePath(relativePath) else {
+                throw SigningEngineError.injectionFailed("内嵌插件路径无效：\(relativePath)")
+            }
+            let target = appRoot.appendingPathComponent(relativePath).standardizedFileURL
+            guard target.path.hasPrefix(appPrefix) else {
+                throw SigningEngineError.injectionFailed("内嵌插件路径超出应用目录")
+            }
+            let ext = target.pathExtension.lowercased()
+            guard ["dylib", "framework", "deb"].contains(ext) else {
+                throw SigningEngineError.injectionFailed("不支持移除此类型：\(target.lastPathComponent)")
+            }
+            var cursor = appRoot
+            for component in relativePath.split(separator: "/").map(String.init) {
+                cursor.appendPathComponent(component)
+                let values = try cursor.resourceValues(forKeys: [.isSymbolicLinkKey])
+                guard values.isSymbolicLink != true else {
+                    throw SigningEngineError.injectionFailed("拒绝移除包含符号链接的路径：\(relativePath)")
+                }
+            }
+            guard fm.fileExists(atPath: target.path) else { continue }
+            try fm.removeItem(at: target)
+        }
+    }
+
     /// IPA 内已存在的动态库/Framework。路径相对于 Payload/*.app。
     struct EmbeddedPlugin: Identifiable, Hashable, Sendable {
         let relativePath: String
@@ -690,215 +723,60 @@ enum SigningEngine {
         return [zipURL]
     }
 
-    // MARK: - Liquid Glass 兼容补丁
+    /// 扫描独立 DEB 文件，返回其中可提取的 dylib / Framework 清单。
+    /// 复用签名注入使用的同一解析器，且不执行 DEB 安装脚本。
+    static func inspectDebPlugins(at debURL: URL) throws -> [EmbeddedPlugin] {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("DEBPluginScan-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let artifacts = try extractDebArtifacts(at: debURL,
+                                                workRoot: root,
+                                                targetBundleID: "",
+                                                includeResourceBundles: false,
+                                                filterForTargetBundleID: false)
+        return artifacts.map { artifact in
+            let name = artifact.fileURL.lastPathComponent
+            return EmbeddedPlugin(relativePath: name,
+                                  displayName: name,
+                                  kind: artifact.isFramework ? "Framework" : "Dylib 插件")
+        }.sorted { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }
+    }
 
-    /// 参考成熟签名工具的公开实现思路：关闭旧式 UI 兼容标记，并将 LC_BUILD_VERSION.sdk 调整为 iOS 26。
-    /// 仅修改解包后的工作副本；原始 IPA 不会被覆盖，用户可随时用原包恢复。
-    private static func applyLiquidGlassPatch(appURL: URL) throws {
+    /// 提取独立 DEB 中用户勾选的动态库，并统一打包为一个 ZIP。
+    static func extractDebPlugins(from debURL: URL,
+                                  relativePaths: Set<String>,
+                                  outputDirectory: URL) throws -> [URL] {
+        guard !relativePaths.isEmpty else { return [] }
         let fm = FileManager.default
-        let mainBundle = appURL.standardizedFileURL
-        var bundles: [URL] = [appURL]
-        if let enumerator = fm.enumerator(at: appURL,
-                                          includingPropertiesForKeys: [.isDirectoryKey],
-                                          options: [.skipsHiddenFiles]) {
-            for case let itemURL as URL in enumerator {
-                let ext = itemURL.pathExtension.lowercased()
-                if ["appex", "framework", "app", "xpc"].contains(ext) {
-                    bundles.append(itemURL)
-                }
-            }
+        let root = fm.temporaryDirectory
+            .appendingPathComponent("DEBPluginExtract-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        let artifacts = try extractDebArtifacts(at: debURL,
+                                                workRoot: root,
+                                                targetBundleID: "",
+                                                includeResourceBundles: false,
+                                                filterForTargetBundleID: false)
+        let selected = artifacts.filter { relativePaths.contains($0.fileURL.lastPathComponent) }
+        guard selected.count == relativePaths.count else {
+            throw SigningEngineError.injectionFailed("部分勾选的 DEB 插件在重新解析时未找到，请重新扫描。")
         }
-
-        var mainExecutablePatched = false
-        var seen = Set<String>()
-        for bundleURL in bundles {
-            let bundlePath = bundleURL.standardizedFileURL.path
-            guard seen.insert(bundlePath).inserted else { continue }
-            let infoURL = bundleURL.appendingPathComponent("Info.plist")
-            guard let infoData = try? Data(contentsOf: infoURL),
-                  let info = (try? PropertyListSerialization.propertyList(from: infoData, format: nil)) as? [String: Any],
-                  let executableName = info["CFBundleExecutable"] as? String,
-                  !executableName.isEmpty,
-                  !executableName.contains("/"),
-                  !executableName.contains("..") else {
-                if bundleURL.standardizedFileURL == mainBundle {
-                    throw SigningEngineError.liquidGlassPatchFailed("主应用 Info.plist 缺少有效的 CFBundleExecutable")
-                }
-                continue
+        try fm.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
+        for artifact in selected {
+            let destination = outputDirectory.appendingPathComponent(artifact.fileURL.lastPathComponent,
+                                                                       isDirectory: artifact.isFramework)
+            guard !fm.fileExists(atPath: destination.path) else {
+                throw SigningEngineError.injectionFailed("DEB 中存在同名插件：\(artifact.fileURL.lastPathComponent)")
             }
-            let executableURL = bundleURL.appendingPathComponent(executableName)
-            let isMain = bundleURL.standardizedFileURL == mainBundle
-            guard fm.fileExists(atPath: executableURL.path) else {
-                if isMain {
-                    throw SigningEngineError.liquidGlassPatchFailed("找不到主程序：\(executableName)")
-                }
-                continue
-            }
-            guard hasMachOMagic(at: executableURL) else {
-                if isMain {
-                    throw SigningEngineError.liquidGlassPatchFailed("主程序不是受支持的 Mach-O 文件")
-                }
-                continue
-            }
-            let patched = try patchMachOSDK26(at: executableURL)
-            if isMain {
-                guard patched else {
-                    throw SigningEngineError.liquidGlassPatchFailed("主程序没有 LC_BUILD_VERSION，无法安全修改 SDK 标记")
-                }
-                mainExecutablePatched = true
-            }
+            try fm.copyItem(at: artifact.fileURL, to: destination)
         }
-
-        guard mainExecutablePatched else {
-            throw SigningEngineError.liquidGlassPatchFailed("主程序 SDK 标记未修改")
-        }
-
-        // 主 App 与 App Extension 都设置兼容性开关；Framework 不需要 UI 兼容标记。
-        for bundleURL in bundles where ["app", "appex"].contains(bundleURL.pathExtension.lowercased()) {
-            let infoURL = bundleURL.appendingPathComponent("Info.plist")
-            var format = PropertyListSerialization.PropertyListFormat.xml
-            guard let data = try? Data(contentsOf: infoURL),
-                  let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: &format),
-                  var info = plist as? [String: Any] else {
-                if bundleURL.standardizedFileURL == mainBundle {
-                    throw SigningEngineError.liquidGlassPatchFailed("无法更新主应用 Info.plist")
-                }
-                continue
-            }
-            info["UIDesignRequiresCompatibility"] = false
-            let updated = try PropertyListSerialization.data(fromPropertyList: info, format: format, options: 0)
-            try updated.write(to: infoURL, options: .atomic)
-        }
+        let baseName = PackageService.safeName(debURL.deletingPathExtension().lastPathComponent)
+        let zipURL = outputDirectory.deletingLastPathComponent()
+            .appendingPathComponent("\(baseName)-plugins-\(UUID().uuidString.prefix(6)).zip")
+        try pack(outputDirectory, to: zipURL)
+        return [zipURL]
     }
-
-    /// 原地修改单个 Mach-O 或 FAT/FAT64 文件的 LC_BUILD_VERSION.sdk 字段。
-    /// 遇到越界、损坏的 load command 或不完整的 universal slice 时直接失败，不写入半成品。
-    private static func patchMachOSDK26(at url: URL) throws -> Bool {
-        var data = try Data(contentsOf: url, options: [.mappedIfSafe])
-        guard data.count >= 4 else { return false }
-        let magic = try readMachOUInt32(data, at: 0, littleEndian: false)
-        let patched: Bool
-        switch magic {
-        case 0xFEEDFACE, 0xFEEDFACF, 0xCEFAEDFE, 0xCFFAEDFE:
-            patched = try patchThinMachO(&data)
-        case 0xCAFEBABE, 0xBEBAFECA, 0xCAFEBABF, 0xBFBAFECA:
-            let little = magic == 0xBEBAFECA || magic == 0xBFBAFECA
-            let is64 = magic == 0xCAFEBABF || magic == 0xBFBAFECA
-            let count = Int(try readMachOUInt32(data, at: 4, littleEndian: little))
-            let archSize = is64 ? 32 : 20
-            guard count > 0, count <= (data.count - 8) / archSize else {
-                throw SigningEngineError.liquidGlassPatchFailed("FAT 架构表越界或为空")
-            }
-            var allSlicesPatched = true
-            for index in 0..<count {
-                let entry = 8 + index * archSize
-                let offset: Int
-                let size: Int
-                if is64 {
-                    guard let parsedOffset = Int(exactly: try readMachOUInt64(data, at: entry + 8, littleEndian: little)),
-                          let parsedSize = Int(exactly: try readMachOUInt64(data, at: entry + 16, littleEndian: little)) else {
-                        throw SigningEngineError.liquidGlassPatchFailed("FAT64 slice 范围超出设备寻址能力")
-                    }
-                    offset = parsedOffset
-                    size = parsedSize
-                } else {
-                    offset = Int(try readMachOUInt32(data, at: entry + 8, littleEndian: little))
-                    size = Int(try readMachOUInt32(data, at: entry + 12, littleEndian: little))
-                }
-                guard offset >= 0, size >= 4, offset <= data.count, size <= data.count - offset else {
-                    throw SigningEngineError.liquidGlassPatchFailed("FAT slice 数据范围无效")
-                }
-                var slice = data.subdata(in: offset..<(offset + size))
-                guard try patchThinMachO(&slice) else {
-                    allSlicesPatched = false
-                    break
-                }
-                data.replaceSubrange(offset..<(offset + size), with: slice)
-            }
-            patched = allSlicesPatched
-        default:
-            return false
-        }
-        guard patched else { return false }
-        try data.write(to: url, options: .atomic)
-        return true
-    }
-
-    private static func patchThinMachO(_ data: inout Data) throws -> Bool {
-        guard data.count >= 28 else {
-            throw SigningEngineError.liquidGlassPatchFailed("Mach-O header 不完整")
-        }
-        let magic = try readMachOUInt32(data, at: 0, littleEndian: false)
-        let is64: Bool
-        let little: Bool
-        switch magic {
-        case 0xFEEDFACE: is64 = false; little = false
-        case 0xFEEDFACF: is64 = true; little = false
-        case 0xCEFAEDFE: is64 = false; little = true
-        case 0xCFFAEDFE: is64 = true; little = true
-        default: return false
-        }
-        let headerSize = is64 ? 32 : 28
-        guard data.count >= headerSize else {
-            throw SigningEngineError.liquidGlassPatchFailed("Mach-O header 长度不足")
-        }
-        let commandCount = Int(try readMachOUInt32(data, at: 16, littleEndian: little))
-        let commandBytes = Int(try readMachOUInt32(data, at: 20, littleEndian: little))
-        guard commandBytes <= data.count - headerSize,
-              commandCount <= commandBytes / 8 else {
-            throw SigningEngineError.liquidGlassPatchFailed("Mach-O load command 区域越界")
-        }
-        let commandEnd = headerSize + commandBytes
-        var cursor = headerSize
-        var foundBuildVersion = false
-        for _ in 0..<commandCount {
-            guard cursor <= commandEnd - 8 else {
-                throw SigningEngineError.liquidGlassPatchFailed("Mach-O load command 截断")
-            }
-            let command = try readMachOUInt32(data, at: cursor, littleEndian: little)
-            let commandSize = Int(try readMachOUInt32(data, at: cursor + 4, littleEndian: little))
-            guard commandSize >= 8, commandSize <= commandEnd - cursor else {
-                throw SigningEngineError.liquidGlassPatchFailed("Mach-O load command 长度无效")
-            }
-            if command == 0x32 { // LC_BUILD_VERSION
-                guard commandSize >= 24 else {
-                    throw SigningEngineError.liquidGlassPatchFailed("LC_BUILD_VERSION 长度不足")
-                }
-                try writeMachOUInt32(&data, at: cursor + 16, value: 0x001A0000, littleEndian: little)
-                foundBuildVersion = true
-            }
-            cursor += commandSize
-        }
-        return foundBuildVersion
-    }
-
-    private static func readMachOUInt32(_ data: Data, at offset: Int, littleEndian: Bool) throws -> UInt32 {
-        guard offset >= 0, offset <= data.count - 4 else {
-            throw SigningEngineError.liquidGlassPatchFailed("读取 Mach-O 字段时发生越界")
-        }
-        let bytes = (UInt32(data[offset]), UInt32(data[offset + 1]), UInt32(data[offset + 2]), UInt32(data[offset + 3]))
-        if littleEndian {
-            return bytes.0 | (bytes.1 << 8) | (bytes.2 << 16) | (bytes.3 << 24)
-        }
-        return (bytes.0 << 24) | (bytes.1 << 16) | (bytes.2 << 8) | bytes.3
-    }
-
-    private static func readMachOUInt64(_ data: Data, at offset: Int, littleEndian: Bool) throws -> UInt64 {
-        let first = UInt64(try readMachOUInt32(data, at: offset, littleEndian: littleEndian))
-        let second = UInt64(try readMachOUInt32(data, at: offset + 4, littleEndian: littleEndian))
-        return littleEndian ? (second << 32) | first : (first << 32) | second
-    }
-
-    private static func writeMachOUInt32(_ data: inout Data, at offset: Int, value: UInt32, littleEndian: Bool) throws {
-        guard offset >= 0, offset <= data.count - 4 else {
-            throw SigningEngineError.liquidGlassPatchFailed("写入 Mach-O 字段时发生越界")
-        }
-        for index in 0..<4 {
-            let shift = littleEndian ? index * 8 : (3 - index) * 8
-            data[offset + index] = UInt8((value >> UInt32(shift)) & 0xFF)
-        }
-    }
-
 
     // MARK: - Deb 插件解析
 
@@ -908,34 +786,21 @@ enum SigningEngine {
                                           workRoot: URL,
                                           appURL: URL,
                                           targetBundleID requestedBundleID: String) throws -> [SigningInjection] {
-        let bundleID: String
-        let trimmed = requestedBundleID.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmed.isEmpty {
-            bundleID = trimmed
-        } else {
-            let infoURL = appURL.appendingPathComponent("Info.plist")
-            let info = (try? Data(contentsOf: infoURL))
-                .flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any] }
-            bundleID = info?["CFBundleIdentifier"] as? String ?? ""
+        // DEB 是提取来源，不作为普通插件直接注入；必须先在「插件提取」中提取并归档。
+        _ = workRoot
+        _ = appURL
+        _ = requestedBundleID
+        guard !injections.contains(where: { $0.fileURL.pathExtension.lowercased() == "deb" }) else {
+            throw SigningEngineError.injectionFailed("DEB 不能直接注入，请先到「插件提取」中提取插件。")
         }
-
-        var result: [SigningInjection] = []
-        for injection in injections {
-            if injection.fileURL.pathExtension.lowercased() == "deb" {
-                result.append(contentsOf: try extractDebArtifacts(at: injection.fileURL,
-                                                                  workRoot: workRoot,
-                                                                  targetBundleID: bundleID))
-            } else {
-                result.append(injection)
-            }
-        }
-        return result
+        return injections
     }
 
     private static func extractDebArtifacts(at debURL: URL,
                                              workRoot: URL,
                                              targetBundleID: String,
-                                             includeResourceBundles: Bool = true) throws -> [SigningInjection] {
+                                             includeResourceBundles: Bool = true,
+                                             filterForTargetBundleID: Bool = true) throws -> [SigningInjection] {
         let debData: Data
         do {
             debData = try Data(contentsOf: debURL, options: [.mappedIfSafe])
@@ -990,15 +855,23 @@ enum SigningEngine {
             "var/jb/Library/Frameworks",
             "Library/MobileSubstrate/DynamicLibraries",
             "var/jb/Library/MobileSubstrate/DynamicLibraries",
+            "usr/lib/TweakInject",
+            "var/jb/usr/lib/TweakInject",
+            "Library/TweakInject",
+            "var/jb/Library/TweakInject",
             "Library/Application Support",
             "var/jb/Library/Application Support"
         ]
         var totalExtracted = 0
 
         for entry in entries {
-            let components = entry.info.name
+            // Debian TAR entries commonly prefix paths with "./" (for example,
+            // "./Library/MobileSubstrate/DynamicLibraries/plugin.dylib").
+            // Strip only leading "./" components; reject traversal and interior dot components.
+            let rawComponents = entry.info.name
                 .split(separator: "/", omittingEmptySubsequences: true)
                 .map(String.init)
+            let components = Array(rawComponents.drop(while: { $0 == "." }))
             guard !components.isEmpty,
                   !components.contains(".."),
                   !components.contains(".") else { continue }
@@ -1054,7 +927,9 @@ enum SigningEngine {
             }
         }
 
-        let dylibRoots = allowedRoots.filter { $0.hasSuffix("MobileSubstrate/DynamicLibraries") }
+        let dylibRoots = allowedRoots.filter {
+            $0.hasSuffix("MobileSubstrate/DynamicLibraries") || $0.hasSuffix("TweakInject")
+        }
         for relativeRoot in dylibRoots {
             let directory = extractionRoot.appendingPathComponent(relativeRoot, isDirectory: true)
             guard let children = try? fileManager.contentsOfDirectory(at: directory,
@@ -1065,7 +940,7 @@ enum SigningEngine {
                 guard attributes?[.type] as? FileAttributeType != .typeSymbolicLink,
                       hasMachOMagic(at: dylib),
                       seenNames.insert(dylib.lastPathComponent.lowercased()).inserted,
-                      shouldInjectDebDylib(dylib, targetBundleID: targetBundleID) else { continue }
+                      (!filterForTargetBundleID || shouldInjectDebDylib(dylib, targetBundleID: targetBundleID)) else { continue }
                 try? fileManager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dylib.path)
                 artifacts.append(SigningInjection(fileURL: dylib, isFramework: false, weak: false))
             }

@@ -1,0 +1,22 @@
+name: macOS Runner diagnostic
+
+on:
+  push:
+    branches:
+      - 签名安装开发
+
+permissions:
+  contents: read
+
+jobs:
+  diagnose:
+    runs-on: macos-15-intel
+    timeout-minutes: 20
+    steps:
+      - name: Report runner and Xcode
+        run: |
+          echo "Runner: $RUNNER_NAME"
+          echo "OS: $RUNNER_OS"
+          echo "Architecture: $RUNNER_ARCH"
+          uname -a
+          xcodebuild -version

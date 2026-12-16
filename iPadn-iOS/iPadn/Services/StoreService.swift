@@ -20,6 +20,37 @@ enum StoreService {
         return storefrontCountries[identifier]
     }
 
+    /// Localized storefront name for display; keep the ISO code for clarity.
+    static func countryDisplayName(_ code: String) -> String {
+        let code = code.uppercased()
+        let specialNames = [
+            "CN": "中国大陆", "HK": "中国香港", "MO": "中国澳门", "TW": "中国台湾"
+        ]
+        // 不跟随设备系统语言，账号页始终显示简体中文地区名。
+        let chineseName = Locale(identifier: "zh_CN").localizedString(forRegionCode: code)
+        let name = specialNames[code] ?? chineseName ?? code
+        return name == code ? code : "\(name)（\(code)）"
+    }
+
+    /// Convert a two-letter ISO region code into its Unicode flag.
+    static func countryFlag(_ code: String) -> String {
+        let scalars = code.uppercased().unicodeScalars
+        guard scalars.count == 2,
+              scalars.allSatisfy({ (65...90).contains(Int($0.value)) }) else { return "🌐" }
+        let flagScalars = scalars.map { UnicodeScalar(0x1F1E6 + Int($0.value) - 65)! }
+        return String(String.UnicodeScalarView(flagScalars))
+    }
+
+    static func storefrontDisplayName(_ storefront: String) -> String? {
+        guard let code = country(forStorefront: storefront) else { return nil }
+        return countryDisplayName(code)
+    }
+
+    static func storefrontFlag(_ storefront: String) -> String {
+        guard let code = country(forStorefront: storefront) else { return "🌐" }
+        return countryFlag(code)
+    }
+
     // Storefront ID -> ISO country, from ipatool's storefront table (MIT).
     private static let storefrontCountries: [String: String] = [
         "143441": "US", "143442": "FR", "143443": "DE", "143444": "GB", "143445": "AT", "143446": "BE",

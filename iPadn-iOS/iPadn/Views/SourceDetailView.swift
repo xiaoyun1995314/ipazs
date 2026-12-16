@@ -192,15 +192,16 @@ private struct BannerRow: View {
     }
 }
 
-// MARK: - 详情页应用行（描述全展开）
+// MARK: - 详情页应用行（描述默认 5 行，可展开/收起）
 
 private struct SourceDetailAppRow: View {
     let app: SourceApp
     let onTap: () -> Void
+    @State private var descriptionExpanded = false
 
     var body: some View {
-        Button(action: onTap) {
-            VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 8) {
+            Button(action: onTap) {
                 HStack(spacing: 12) {
                     AppIcon(url: app.iconURL, size: 52)
                     VStack(alignment: .leading, spacing: 3) {
@@ -216,7 +217,7 @@ private struct SourceDetailAppRow: View {
                                 .lineLimit(2)
                         }
                         if !app.developer.isEmpty {
-                            Text("开发者：\(app.developer)")
+                            Text("APP来源：\(app.developer)")
                                 .font(.caption2).foregroundStyle(.secondary)
                         }
                         if !app.sourceTitle.isEmpty {
@@ -227,17 +228,31 @@ private struct SourceDetailAppRow: View {
                     Spacer()
                     actionButton
                 }
-                if !app.description.isEmpty {
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            if !app.description.isEmpty {
+                VStack(alignment: .leading, spacing: 5) {
                     Text(app.description)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.leading)
+                        .lineLimit(descriptionExpanded ? nil : 5)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    Button(descriptionExpanded ? "收起" : "展开") {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            descriptionExpanded.toggle()
+                        }
+                    }
+                    .font(.caption.weight(.medium))
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.tint)
                 }
             }
-            .padding(12)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .padding(12)
         .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 

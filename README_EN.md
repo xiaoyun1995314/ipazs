@@ -7,7 +7,7 @@
 **Search, download and install the apps you own, on iPhone and iPad.**
 Works with iPhone, iPad, Apple TV and Mac apps, including older versions and apps removed from sale.
 
-✨ **New in v2.4.7: independent APP and homepage announcements** · 📢 **Report feedback and issues on GitHub Issues**
+✨ **New in v2.5.1: source display and storefront region improvements** · 📢 **Report feedback and issues on GitHub Issues**
 
 [![Latest release](https://img.shields.io/github/v/release/xiaoyun1995314/ipazs?label=latest&logo=github&logoColor=white&labelColor=2E3136&color=3A6EA5)](https://github.com/xiaoyun1995314/ipazs/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/xiaoyun1995314/ipazs/total?label=downloads&logo=icloud&logoColor=white&labelColor=2E3136&color=2D8A68)](https://github.com/xiaoyun1995314/ipazs/releases)
@@ -45,7 +45,14 @@ Works with iPhone, iPad, Apple TV and Mac apps, including older versions and app
 ---
 
 
-## What’s new in 2.4.6
+## What’s new in 2.5.1
+
+- APP descriptions in software sources now collapse to five lines by default, with an option to expand.
+- Storefront regions display localized names and flag symbols, including on the account page.
+- Removed the unstable forced Liquid Glass signing patch that caused crashes in advanced signing settings.
+- Continued improvements to IPA import, plugin extraction, ZIP management, and in-app image previews.
+
+## Previous release notes: 2.4.6
 
 - **Fix sign-in layout shifting**: Prevents the whole page from moving downward when the two-factor authentication prompt appears during Apple Account sign-in.
 - **Stabilize post-login layout**: Fixes safe-area and content-positioning issues on affected pages after sign-in.

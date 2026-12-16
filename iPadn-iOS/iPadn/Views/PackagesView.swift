@@ -2,7 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 import ZIPFoundation
 
-private struct PluginExtractionSource: Identifiable, Hashable {
+private struct EmbeddedPluginSource: Identifiable, Hashable {
     let url: URL
     let name: String
     let detail: String
@@ -44,6 +44,7 @@ struct PackagesView: View {
     @State private var standalone: [URL] = []
     @State private var orphanedOutputs: [URL] = []
     @State private var importedIDs: Set<UUID> = []
+    @AppStorage("signing_managed_plugin_ids") private var managedPluginIDsJSON = "[]"
     @State private var importTotal = 0
     @State private var importProcessed = 0
     @State private var importSucceeded = 0
@@ -104,6 +105,24 @@ struct PackagesView: View {
         }
     }
 
+    private var managedPluginIDs: Set<UUID> {
+        guard let data = managedPluginIDsJSON.data(using: .utf8),
+              let values = try? JSONDecoder().decode([String].self, from: data) else { return [] }
+        return Set(values.compactMap { UUID(uuidString: $0) })
+    }
+
+    private func saveManagedPluginIDs(_ ids: Set<UUID>) {
+        let values = ids.map(\.uuidString).sorted()
+        guard let data = try? JSONEncoder().encode(values),
+              let value = String(data: data, encoding: .utf8) else { return }
+        managedPluginIDsJSON = value
+    }
+
+    private var managedPlugins: [DownloadJob] {
+        pluginJobs.filter { managedPluginIDs.contains($0.id) }
+            .sorted { $0.createdAt > $1.createdAt }
+    }
+
     private var importFailures: [DownloadJob] {
         manager.jobs.filter { job in importedIDs.contains(job.id) && job.status == .failed }
     }
@@ -117,9 +136,14 @@ struct PackagesView: View {
         PackageKind(rawValue: job.packageKind ?? "") ?? .app
     }
 
-    /// 插件（dylib / deb），归入插件库分组。
+    /// 可直接注入的独立动态库与资源包；DEB 原始包单独留在插件提取页。
     private var pluginJobs: [DownloadJob] {
-        allOriginals.filter { kind(of: $0).isPlugin }
+        allOriginals.filter { kind(of: $0).isPlugin && kind(of: $0) != .deb }
+    }
+
+    /// 原始 DEB 仅作为提取来源管理，不进入插件分类或签名注入列表。
+    private var debJobs: [DownloadJob] {
+        allOriginals.filter { kind(of: $0) == .deb }
     }
 
     /// 普通 zip 压缩包，归入压缩包库分组。
@@ -127,26 +151,40 @@ struct PackagesView: View {
         allOriginals.filter { kind(of: $0) == .zip }
     }
 
-    /// 应用（IPA）与未明确归类的包，走原有原始 IPA 流程；zip 归压缩包库，排除在外。
+    /// IPA 应用列表；DEB 和 ZIP 分别由插件提取、ZIP 库管理。
     private var appJobs: [DownloadJob] {
-        allOriginals.filter { !kind(of: $0).isPlugin && kind(of: $0) != .zip }
+        allOriginals.filter { !kind(of: $0).isPlugin && kind(of: $0) != .zip && kind(of: $0) != .deb }
     }
 
-    /// 插件提取只从 IPA 项目读取来源，不调用系统文件选择器。
-    private var pluginExtractionSources: [PluginExtractionSource] {
-        var sources = appJobs.compactMap { job -> PluginExtractionSource? in
+    /// 包内插件只在用户点选 IPA 后按需扫描，不自动解包。
+    private var embeddedPluginSources: [EmbeddedPluginSource] {
+        var sources = appJobs.compactMap { job -> EmbeddedPluginSource? in
             guard let url = manager.fileURL(job), url.pathExtension.lowercased() == "ipa" else { return nil }
             let version = job.conciseVersionLabel
-            return PluginExtractionSource(url: url,
+            return EmbeddedPluginSource(url: url,
                                           name: PackageStage.displayName(job.app.name),
                                           detail: [version, job.app.bundleID].filter { !$0.isEmpty }.joined(separator: " · "))
         }
-        sources.append(contentsOf: standalone.compactMap { url -> PluginExtractionSource? in
+        sources.append(contentsOf: standalone.compactMap { url -> EmbeddedPluginSource? in
             guard url.pathExtension.lowercased() == "ipa" else { return nil }
             let meta = ui.localMetadata[url]
             let name = PackageStage.displayName(meta?.name ?? url.deletingPathExtension().lastPathComponent)
             let detail = [meta?.version, meta?.bundleID].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
-            return PluginExtractionSource(url: url, name: name, detail: detail)
+            return EmbeddedPluginSource(url: url, name: name, detail: detail)
+        })
+        var seen = Set<String>()
+        return sources.filter { seen.insert($0.id).inserted }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    /// 提取入口列出 IPA 项目和独立 DEB 原始包；DEB 不再依赖插件库的管理勾选状态。
+    private var pluginExtractionSources: [EmbeddedPluginSource] {
+        var sources = embeddedPluginSources
+        sources.append(contentsOf: debJobs.compactMap { job -> EmbeddedPluginSource? in
+            guard let url = manager.fileURL(job), url.pathExtension.lowercased() == "deb" else { return nil }
+            return EmbeddedPluginSource(url: url,
+                                        name: PackageStage.displayName(job.app.name),
+                                        detail: "原始 DEB · \(job.app.size.byteLabel)")
         })
         var seen = Set<String>()
         return sources.filter { seen.insert($0.id).inserted }
@@ -424,6 +462,7 @@ struct PackagesView: View {
     private var pluginAssignmentPromptKey: [String] {
         manager.jobs.filter { $0.status == .completed && ["download", "source"].contains($0.origin) && PackageKind(rawValue: $0.packageKind ?? "")?.isPlugin == true && $0.pluginFolderConfirmed == false }.map { $0.id.uuidString }
     }
+
     private var outputRevision: [String] {
         records.records.map { "\($0.id):\($0.state.rawValue):\($0.outputName ?? ""):\($0.outputIdentity ?? "")" }
     }
@@ -543,7 +582,7 @@ struct PackagesView: View {
                 Label {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("插件提取").font(.body.weight(.medium))
-                        Text("从 IPA 项目选择 APP，扫描并提取已内嵌插件")
+                        Text("从 IPA / DEB 选择安装包，扫描并提取需要的插件")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 } icon: {
@@ -570,54 +609,93 @@ struct PackagesView: View {
                 }
                 Divider()
                 Button("新建文件夹", systemImage: "folder.badge.plus") {
-                    pendingFolderRename = nil; folderNameInput = ""; showingFolderPrompt = true
+                    pendingFolderRename = nil
+                    folderNameInput = ""
+                    showingFolderPrompt = true
                 }
                 if let selectedPluginFolder {
                     Button("重命名当前文件夹", systemImage: "pencil") {
-                        pendingFolderRename = selectedPluginFolder; folderNameInput = selectedPluginFolder; showingFolderPrompt = true
+                        pendingFolderRename = selectedPluginFolder
+                        folderNameInput = selectedPluginFolder
+                        showingFolderPrompt = true
                     }
                     Button("删除当前文件夹", systemImage: "trash", role: .destructive) {
                         pluginFolderStore.remove(selectedPluginFolder)
-                        for job in pluginJobs where job.pluginFolder == selectedPluginFolder { try? manager.setPluginFolder(nil, for: job.id) }
+                        for job in pluginJobs where job.pluginFolder == selectedPluginFolder {
+                            try? manager.setPluginFolder(nil, for: job.id)
+                        }
                         self.selectedPluginFolder = nil
                     }
                 }
             } label: {
                 Label(selectedPluginFolder ?? "默认插件库", systemImage: "folder")
                     .font(.subheadline.weight(.medium))
+                    .padding(.vertical, 8)
+                    .contentShape(Rectangle())
             }
             Spacer()
             Text("\(filteredPlugins.filter { $0.pluginFolder == selectedPluginFolder }.count) 个插件")
                 .font(.caption).foregroundStyle(.secondary)
         }
-        .padding(.vertical, 4)
+        .frame(minHeight: 64)
+        .padding(.vertical, 12)
+        .contentShape(Rectangle())
 
         Text("默认插件库用于存放未分配到自建文件夹的插件。点击上方文件夹名称，可切换默认插件库或其他文件夹。")
-            .font(.caption)
-            .foregroundStyle(.secondary)
+            .font(.caption).foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.bottom, 4)
-        .alert(pendingFolderRename == nil ? "新建插件文件夹" : "重命名插件文件夹", isPresented: $showingFolderPrompt) {
-            TextField("文件夹名称", text: $folderNameInput)
-            Button("取消", role: .cancel) { pendingFolderRename = nil }
-            Button("保存") {
-                let value = folderNameInput.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !value.isEmpty {
-                    if let old = pendingFolderRename {
-                        pluginFolderStore.rename(old, to: value)
-                        for job in pluginJobs where job.pluginFolder == old { try? manager.setPluginFolder(value, for: job.id) }
-                        selectedPluginFolder = value
-                    } else { pluginFolderStore.add(value) }
+        .sheet(isPresented: $showingFolderPrompt) {
+            NavigationStack {
+                Form {
+                    Section("文件夹名称") {
+                        TextField("请输入文件夹名称", text: $folderNameInput)
+                            .padding(.vertical, 8)
+                    }
+                    Section {
+                        Text("名称不能为空；重命名后，原文件夹中的插件会一起移动到新名称下。")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
                 }
-                pendingFolderRename = nil
+                .navigationTitle(pendingFolderRename == nil ? "新建插件文件夹" : "重命名插件文件夹")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("取消") {
+                            showingFolderPrompt = false
+                            pendingFolderRename = nil
+                        }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("保存") {
+                            let value = folderNameInput.trimmingCharacters(in: .whitespacesAndNewlines)
+                            guard !value.isEmpty else { return }
+                            if let old = pendingFolderRename {
+                                pluginFolderStore.rename(old, to: value)
+                                for job in pluginJobs where job.pluginFolder == old {
+                                    try? manager.setPluginFolder(value, for: job.id)
+                                }
+                                selectedPluginFolder = value
+                            } else {
+                                pluginFolderStore.add(value)
+                            }
+                            showingFolderPrompt = false
+                            pendingFolderRename = nil
+                        }
+                        .disabled(folderNameInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                }
             }
-        } message: { Text("文件夹名称不能留空") }
+            .presentationDetents([.height(320)])
+            .presentationDragIndicator(.visible)
+        }
 
         if filteredPlugins.filter({ $0.pluginFolder == selectedPluginFolder }).isEmpty {
             Section {
                 EmptyState(
                     title: term.isEmpty ? "插件库还是空的" : "没有匹配的插件",
-                    message: term.isEmpty ? "导入 dylib、framework、so 或 deb 插件，之后可在 IPA 签名时选择支持的动态库注入。" : "试试换个关键词，或清除搜索条件。",
+                    message: term.isEmpty ? "导入 dylib、framework 或 so 插件；DEB 请在上方插件提取中扫描并提取。" : "试试换个关键词，或清除搜索条件。",
                     symbol: "puzzlepiece.extension",
                     actionTitle: term.isEmpty ? "导入插件" : "清除搜索"
                 ) {
@@ -758,6 +836,11 @@ struct PackagesView: View {
         for job in manager.jobs {
             guard importedIDs.contains(job.id) else { continue }
             if job.status == .completed {
+                if isPluginLibrary && kind(of: job).isPlugin {
+                    var ids = managedPluginIDs
+                    ids.insert(job.id)
+                    saveManagedPluginIDs(ids)
+                }
                 importSucceeded += 1
                 finished.insert(job.id)
             } else if job.status == .failed {
@@ -772,7 +855,15 @@ struct PackagesView: View {
             importProcessed = 0
             importSucceeded = 0
             if succeeded > 0 {
-                store.infoMessage = AppText.text("已添加 \(succeeded) 个安装包")
+                let message: String
+                if isPluginLibrary {
+                    message = "添加成功"
+                } else if isZIPLibrary {
+                    message = "添加成功"
+                } else {
+                    message = "添加成功"
+                }
+                store.infoMessage = AppText.text(message)
             }
         }
     }
@@ -1056,11 +1147,6 @@ struct PackagesView: View {
                         installStandaloneIPA(url)
                     })
                 }
-                actions.append(RevealAction(title: "插件提取", systemImage: "puzzlepiece.extension", tint: .purple, role: nil) {
-                    pluginExtractionSourceURL = url
-                    showingPluginInjection = true
-                    UX.feedback()
-                })
                 if (ui.detections[url]?.state == .plain || ui.detections[url]?.state == .unknown) {
                     actions.append(RevealAction(title: "签名", systemImage: "ipazs.signature", tint: .purple, role: nil) {
                         signingSourceURL = url
@@ -1087,11 +1173,6 @@ struct PackagesView: View {
                         jobActions
                     )
                     .contextMenu {
-                        Button("插件提取", systemImage: "puzzlepiece.extension") {
-                            pluginExtractionSourceURL = url
-                            showingPluginInjection = true
-                            UX.feedback()
-                        }
                         if ui.detections[url]?.state != .encrypted {
                             if installingStandalone == url {
                                 ProgressView()
@@ -1310,11 +1391,6 @@ struct PackagesView: View {
                 }
             ]
             if url.pathExtension.lowercased() == "ipa" {
-                actions.append(RevealAction(title: "插件提取", systemImage: "puzzlepiece.extension", tint: .purple, role: nil) {
-                    pluginExtractionSourceURL = url
-                    showingPluginInjection = true
-                    UX.feedback()
-                })
                 actions.append(RevealAction(title: "安装", systemImage: "square.and.arrow.down", tint: .green, role: nil) {
                     installStandaloneIPA(url)
                 })
@@ -1332,11 +1408,6 @@ struct PackagesView: View {
                 )
                 .contextMenu {
                     if url.pathExtension.lowercased() == "ipa" {
-                        Button("插件提取", systemImage: "puzzlepiece.extension") {
-                            pluginExtractionSourceURL = url
-                            showingPluginInjection = true
-                            UX.feedback()
-                        }
                         if installingStandalone == url {
                             ProgressView()
                         } else {
@@ -1523,6 +1594,7 @@ struct PackagesView: View {
     // MARK: - Deletion & Export Helpers
 
     private var deleteTitle: LocalizedStringKey {
+        if isPluginLibrary { return "移除插件？" }
         switch pendingDelete {
         case .originalJob: return "删除原始 IPA？"
         case .standaloneFile, .unlinkedFile: return "删除这个文件？"
@@ -1535,6 +1607,7 @@ struct PackagesView: View {
     }
 
     private var deleteMessage: LocalizedStringKey? {
+        if isPluginLibrary { return "将从本机移除这个插件文件及其管理记录，不会修改任何 IPA。" }
         switch pendingDelete {
         case .originalJob: return "对应下载任务和原始文件会一并移除。解密产物和处理记录保留。"
         case .standaloneFile: return "将从设备删除这个 IPA 文件，处理记录保留。"
@@ -1548,6 +1621,7 @@ struct PackagesView: View {
     }
 
     private var deleteConfirmTitle: LocalizedStringKey {
+        if isPluginLibrary { return "移除插件" }
         switch pendingDelete {
         case .originalJob: return "删除原始 IPA"
         case .outputRecord: return "删除产物文件"
@@ -1839,15 +1913,19 @@ struct PackagesView: View {
     private func importFiles(_ urls: [URL]) {
         guard !urls.isEmpty else { return }
         let temporary = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().path
-        let supportedURLs = isZIPLibrary ? urls.filter { $0.pathExtension.lowercased() == "zip" } : urls
+        let supportedURLs = isZIPLibrary
+            ? urls.filter { $0.pathExtension.lowercased() == "zip" }
+            : (isPluginLibrary
+                ? urls.filter { ["dylib", "framework"].contains($0.pathExtension.lowercased()) }
+                : urls)
         for rejected in urls where !supportedURLs.contains(rejected) {
             if rejected.resolvingSymlinksInPath().path.hasPrefix(temporary) { try? FileManager.default.removeItem(at: rejected) }
         }
         guard !supportedURLs.isEmpty else {
-            importIssue = isZIPLibrary ? "ZIP库只接受 .zip 文件。" : (isPluginLibrary ? "没有可导入的插件文件。" : "没有可导入的文件。")
+            importIssue = isZIPLibrary ? "ZIP库只接受 .zip 文件。" : (isPluginLibrary ? "插件库只接受 .dylib 或 .framework；DEB 请到插件提取中导入。" : "没有可导入的文件。")
             return
         }
-        importIssue = supportedURLs.count != urls.count ? (isZIPLibrary ? "已跳过非 ZIP 文件。" : "已跳过不支持的文件。") : nil
+        importIssue = supportedURLs.count != urls.count ? (isZIPLibrary ? "已跳过非 ZIP 文件。" : (isPluginLibrary ? "已跳过非插件文件；插件库只接受 dylib 和 framework。" : "已跳过不支持的文件。")) : nil
         importing = true
         importTotal = supportedURLs.count
         importProcessed = 0
@@ -1900,6 +1978,322 @@ struct PackagesView: View {
     }
 }
 
+
+/// 从 IPA 或独立 DEB 扫描、提取用户勾选的插件，并统一保存为 ZIP。
+private struct PluginInjectionExtractionView: View {
+    init(sources: [EmbeddedPluginSource], sourceIPAURL: URL? = nil) {
+        self.sources = sources
+        _sourceIPAURL = State(initialValue: sourceIPAURL)
+    }
+
+    let sources: [EmbeddedPluginSource]
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var manager: DownloadManager
+    @State private var sourceIPAURL: URL?
+    @State private var embeddedPlugins: [SigningEngine.EmbeddedPlugin] = []
+    @State private var selectedPaths = Set<String>()
+    @State private var scanning = false
+    @State private var extracting = false
+    @State private var pickingDEB = false
+    @State private var pendingDeleteDEB: EmbeddedPluginSource?
+    @State private var message = "请选择一个 IPA 项目或导入 DEB 原始包。"
+    @State private var issue: String?
+
+    /// IPA 来源由应用包页传入；DEB 来源始终从独立原始包任务动态读取。
+    private var availableSources: [EmbeddedPluginSource] {
+        var result = sources.filter { $0.url.pathExtension.lowercased() != "deb" }
+        result.append(contentsOf: manager.jobs.compactMap { job -> EmbeddedPluginSource? in
+            guard job.status == .completed,
+                  PackageKind(rawValue: job.packageKind ?? "") == .deb,
+                  let url = manager.fileURL(job),
+                  url.pathExtension.lowercased() == "deb" else { return nil }
+            return EmbeddedPluginSource(url: url,
+                                        name: PackageStage.displayName(job.app.name),
+                                        detail: "原始 DEB · \(job.app.size.byteLabel)")
+        })
+        var seen = Set<String>()
+        return result.filter { seen.insert($0.id).inserted }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    private var selectedSource: EmbeddedPluginSource? {
+        guard let sourceIPAURL else { return nil }
+        return availableSources.first { $0.url.standardizedFileURL == sourceIPAURL.standardizedFileURL }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("提取来源") {
+                    Button {
+                        pickingDEB = true
+                    } label: {
+                        Label("导入 DEB 原始包", systemImage: "square.and.arrow.down")
+                    }
+                    .disabled(scanning || extracting)
+
+                    if let selectedSource {
+                        Label {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(selectedSource.name).foregroundStyle(.primary)
+                                if !selectedSource.detail.isEmpty {
+                                    Text(selectedSource.detail).font(.caption).foregroundStyle(.secondary)
+                                }
+                                Text(selectedSource.url.lastPathComponent)
+                                    .font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
+                            }
+                        } icon: {
+                            Image(systemName: selectedSource.url.pathExtension.lowercased() == "deb" ? "shippingbox" : "app")
+                                .foregroundStyle(UX.tint)
+                        }
+                        Button("更换来源", systemImage: "arrow.left.arrow.right") {
+                            sourceIPAURL = nil
+                            embeddedPlugins = []
+                            selectedPaths = []
+                            issue = nil
+                            message = "请选择一个 IPA 项目或 DEB 原始包。"
+                        }
+                        .disabled(scanning || extracting)
+                        if selectedSource.url.pathExtension.lowercased() == "deb" {
+                            Button("删除原始 DEB", systemImage: "trash", role: .destructive) {
+                                pendingDeleteDEB = selectedSource
+                            }
+                            .disabled(scanning || extracting)
+                        }
+                    } else if availableSources.isEmpty {
+                        Text("目前没有可提取的来源。可导入 DEB 原始包，或先在 IPA 项目中添加 IPA。")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(availableSources) { source in
+                            HStack(spacing: 10) {
+                                Button {
+                                    sourceIPAURL = source.url
+                                    embeddedPlugins = []
+                                    selectedPaths = []
+                                    issue = nil
+                                    message = "已选择来源，点击重新扫描。"
+                                } label: {
+                                    HStack(spacing: 10) {
+                                        Image(systemName: source.url.pathExtension.lowercased() == "deb" ? "shippingbox" : "app")
+                                            .foregroundStyle(UX.tint)
+                                        VStack(alignment: .leading, spacing: 3) {
+                                            Text(source.name).foregroundStyle(.primary)
+                                            Text(source.detail).font(.caption).foregroundStyle(.secondary)
+                                            Text(source.url.lastPathComponent).font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
+                                        }
+                                        Spacer(minLength: 6)
+                                        Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                                    }
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                if source.url.pathExtension.lowercased() == "deb" {
+                                    Button(role: .destructive) {
+                                        pendingDeleteDEB = source
+                                    } label: {
+                                        Image(systemName: "trash").foregroundStyle(.red)
+                                    }
+                                    .buttonStyle(.borderless)
+                                    .disabled(scanning || extracting)
+                                }
+                            }
+                        }
+                    }
+
+                    Button("重新扫描", systemImage: "arrow.clockwise") {
+                        Task { await scanPlugins() }
+                    }
+                    .disabled(sourceIPAURL == nil || scanning || extracting)
+                }
+
+                Section("扫描结果") {
+                    if scanning {
+                        ProgressView(sourceIPAURL?.pathExtension.lowercased() == "deb" ? "正在扫描 DEB 中的插件…" : "正在扫描 APP 内嵌插件…")
+                    } else if embeddedPlugins.isEmpty {
+                        Text(message).foregroundStyle(.secondary)
+                    } else {
+                        ForEach(embeddedPlugins) { plugin in
+                            Button {
+                                if selectedPaths.contains(plugin.relativePath) {
+                                    selectedPaths.remove(plugin.relativePath)
+                                } else {
+                                    selectedPaths.insert(plugin.relativePath)
+                                }
+                            } label: {
+                                HStack(spacing: 10) {
+                                    Image(systemName: selectedPaths.contains(plugin.relativePath) ? "checkmark.circle.fill" : "circle")
+                                        .foregroundStyle(selectedPaths.contains(plugin.relativePath) ? UX.tint : .secondary)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(plugin.displayName).foregroundStyle(.primary).lineLimit(1)
+                                        Text(plugin.relativePath).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                                    }
+                                    Spacer(minLength: 8)
+                                    Text(plugin.kind).font(.caption2).foregroundStyle(.secondary)
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text("提取保存说明")
+                                .font(.caption.weight(.semibold))
+                            Text("勾选需要提取的插件后，点击「提取并导入」，系统会自动将提取内容打包为 ZIP，并保存到所选zip库中，无需手动压缩。")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(.top, 8)
+
+                        HStack {
+                            Text("已选 \(selectedPaths.count) / \(embeddedPlugins.count)")
+                                .font(.caption).foregroundStyle(.secondary)
+                            Spacer()
+                            Button("提取并导入", systemImage: "square.and.arrow.down") {
+                                Task { await extractSelectedPlugins() }
+                            }
+                            .disabled(selectedPaths.isEmpty || extracting)
+                        }
+                    }
+                }
+
+                if extracting { ProgressView("正在提取并保存 ZIP…") }
+                if let issue {
+                    Section("提示") {
+                        Text(issue).font(.footnote).foregroundStyle(.red)
+                    }
+                }
+            }
+            .navigationTitle("插件提取")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } }
+            }
+            .sheet(isPresented: $pickingDEB) {
+                PackageDocumentPicker(contentTypes: [.data]) { result in
+                    switch result {
+                    case .success(let urls):
+                        let debURLs = urls.filter { $0.pathExtension.lowercased() == "deb" }
+                        guard !debURLs.isEmpty else {
+                            issue = "请选择 .deb 文件。"
+                            return
+                        }
+                        Task { @MainActor in
+                            for url in debURLs {
+                                do {
+                                    _ = try await manager.importFile(url)
+                                } catch {
+                                    issue = "导入 \(url.lastPathComponent) 失败：\(error.localizedDescription)"
+                                }
+                            }
+                            message = "DEB 已加入原始包列表；处理完成后可选择并扫描。"
+                        }
+                    case .failure(let error):
+                        issue = "导入失败：\(error.localizedDescription)"
+                    }
+                }
+                .ignoresSafeArea()
+            }
+            .confirmationDialog("删除原始 DEB？", isPresented: Binding(
+                get: { pendingDeleteDEB != nil },
+                set: { if !$0 { pendingDeleteDEB = nil } }
+            ), titleVisibility: .visible) {
+                Button("删除 DEB", role: .destructive) {
+                    deletePendingDEB()
+                }
+                Button("取消", role: .cancel) { pendingDeleteDEB = nil }
+            } message: {
+                Text("只删除这个原始 DEB 文件，不会删除已经提取并保存到 ZIP 库的插件。")
+            }
+        }
+    }
+
+    private func deletePendingDEB() {
+        guard let source = pendingDeleteDEB else { return }
+        pendingDeleteDEB = nil
+        guard let job = manager.jobs.first(where: {
+            manager.fileURL($0)?.standardizedFileURL == source.url.standardizedFileURL
+        }) else {
+            issue = "找不到对应的原始 DEB 记录。"
+            return
+        }
+        Task { @MainActor in
+            do {
+                _ = try await manager.removeBatch([job.id])
+                if sourceIPAURL?.standardizedFileURL == source.url.standardizedFileURL {
+                    sourceIPAURL = nil
+                    embeddedPlugins = []
+                    selectedPaths = []
+                }
+                message = "已删除原始 DEB；已提取的 ZIP 保留。"
+            } catch {
+                issue = "删除失败：\(error.localizedDescription)"
+            }
+        }
+    }
+
+    private func scanPlugins() async {
+        guard let sourceIPAURL else { return }
+        scanning = true
+        issue = nil
+        message = sourceIPAURL.pathExtension.lowercased() == "deb" ? "正在扫描 DEB 中的插件…" : "正在扫描 APP 内嵌插件…"
+        do {
+            let isDeb = sourceIPAURL.pathExtension.lowercased() == "deb"
+            let found = try await Task.detached(priority: .utility) {
+                if isDeb {
+                    return try SigningEngine.inspectDebPlugins(at: sourceIPAURL)
+                }
+                return try SigningEngine.inspectEmbeddedPlugins(in: sourceIPAURL)
+            }.value
+            embeddedPlugins = found
+            selectedPaths = []
+            message = found.isEmpty ? "未发现可提取的 Framework 或 dylib。" : "扫描完成，请手动勾选需要提取的 Framework 或 dylib。"
+        } catch {
+            embeddedPlugins = []
+            selectedPaths = []
+            message = "扫描失败。"
+            issue = error.localizedDescription
+        }
+        scanning = false
+    }
+
+    private func extractSelectedPlugins() async {
+        guard let sourceIPAURL, !selectedPaths.isEmpty else { return }
+        extracting = true
+        issue = nil
+        let outputDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ipazs-plugin-extract-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: outputDirectory) }
+        do {
+            let paths = selectedPaths
+            let isDeb = sourceIPAURL.pathExtension.lowercased() == "deb"
+            let urls = try await Task.detached(priority: .userInitiated) {
+                if isDeb {
+                    return try SigningEngine.extractDebPlugins(from: sourceIPAURL,
+                                                               relativePaths: paths,
+                                                               outputDirectory: outputDirectory)
+                }
+                return try SigningEngine.extractEmbeddedPlugins(from: sourceIPAURL,
+                                                                relativePaths: paths,
+                                                                outputDirectory: outputDirectory)
+            }.value
+            guard let archiveURL = urls.first else {
+                message = "没有生成插件 ZIP。"
+                extracting = false
+                return
+            }
+            defer { try? FileManager.default.removeItem(at: archiveURL) }
+            do {
+                try await manager.importFile(archiveURL)
+                message = "已将本次勾选的 \(paths.count) 个插件打包为一个 ZIP，并保存到 ZIP 库。"
+            } catch {
+                issue = "ZIP 保存失败：\(error.localizedDescription)"
+            }
+        } catch {
+            issue = "提取失败：\(error.localizedDescription)"
+        }
+        extracting = false
+    }
+}
 
 /// Persistent folder names for the plugin library. nil assignment is the built-in default library.
 @MainActor
@@ -2122,211 +2516,5 @@ struct UnlinkedPackageView: View {
     private func export(_ kind: PackageFilePresentation.Kind) {
         do { presentation = try PackageFileActions.prepare(url, kind: kind) }
         catch { store.errorMessage = error.localizedDescription }
-    }
-}
-
-
-/// 从 IPA 项目中的 APP 扫描、提取内嵌插件，并直接导入插件库。
-private struct PluginInjectionExtractionView: View {
-    init(sources: [PluginExtractionSource], sourceIPAURL: URL? = nil) {
-        self.sources = sources
-        _sourceIPAURL = State(initialValue: sourceIPAURL)
-    }
-
-    let sources: [PluginExtractionSource]
-    @Environment(\.dismiss) private var dismiss
-    @EnvironmentObject private var manager: DownloadManager
-    @State private var sourceIPAURL: URL?
-    @State private var embeddedPlugins: [SigningEngine.EmbeddedPlugin] = []
-    @State private var selectedPaths = Set<String>()
-    @State private var scanning = false
-    @State private var extracting = false
-    @State private var message = "请从 IPA 项目选择一个 APP。"
-    @State private var issue: String?
-
-    private var selectedSource: PluginExtractionSource? {
-        guard let sourceIPAURL else { return nil }
-        return sources.first { $0.url.standardizedFileURL == sourceIPAURL.standardizedFileURL }
-    }
-
-    var body: some View {
-        NavigationStack {
-            List {
-                Section("IPA 项目中的 APP") {
-                    if let selectedSource {
-                        Label {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(selectedSource.name).foregroundStyle(.primary)
-                                if !selectedSource.detail.isEmpty {
-                                    Text(selectedSource.detail).font(.caption).foregroundStyle(.secondary)
-                                }
-                                Text(selectedSource.url.lastPathComponent)
-                                    .font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
-                            }
-                        } icon: {
-                            Image(systemName: "app").foregroundStyle(UX.tint)
-                        }
-                        Button("更换 APP", systemImage: "arrow.left.arrow.right") {
-                            sourceIPAURL = nil
-                            embeddedPlugins = []
-                            selectedPaths = []
-                            issue = nil
-                            message = "请选择 IPA 项目中的 APP。"
-                        }
-                        .disabled(scanning || extracting)
-                    } else if sources.isEmpty {
-                        Text("IPA 项目中还没有可提取的 APP，请先导入 IPA 或从下载页获取应用。")
-                            .foregroundStyle(.secondary)
-                    } else {
-                        ForEach(sources) { source in
-                            Button {
-                                sourceIPAURL = source.url
-                                embeddedPlugins = []
-                                selectedPaths = []
-                                issue = nil
-                            } label: {
-                                HStack(spacing: 10) {
-                                    Image(systemName: "app")
-                                        .foregroundStyle(UX.tint)
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        Text(source.name).foregroundStyle(.primary)
-                                        if !source.detail.isEmpty {
-                                            Text(source.detail).font(.caption).foregroundStyle(.secondary)
-                                        }
-                                    }
-                                    Spacer()
-                                    Image(systemName: "chevron.right")
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundStyle(.tertiary)
-                                }
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(scanning || extracting)
-                        }
-                    }
-                    Button("重新扫描", systemImage: "arrow.clockwise") {
-                        Task { await scanPlugins() }
-                    }
-                    .disabled(sourceIPAURL == nil || scanning || extracting)
-                }
-                Section("扫描结果") {
-                    if scanning {
-                        ProgressView("正在扫描 APP 内嵌插件…")
-                    } else if embeddedPlugins.isEmpty {
-                        Text(message).foregroundStyle(.secondary)
-                    } else {
-                        ForEach(embeddedPlugins) { plugin in
-                            Button {
-                                if selectedPaths.contains(plugin.relativePath) {
-                                    selectedPaths.remove(plugin.relativePath)
-                                } else {
-                                    selectedPaths.insert(plugin.relativePath)
-                                }
-                            } label: {
-                                HStack(spacing: 10) {
-                                    Image(systemName: selectedPaths.contains(plugin.relativePath)
-                                          ? "checkmark.circle.fill" : "circle")
-                                        .foregroundStyle(selectedPaths.contains(plugin.relativePath) ? UX.tint : .secondary)
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        Text(plugin.displayName).foregroundStyle(.primary).lineLimit(1)
-                                        Text(plugin.relativePath).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                                    }
-                                    Spacer(minLength: 8)
-                                    Text(plugin.kind).font(.caption2).foregroundStyle(.secondary)
-                                }
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        HStack {
-                            Text("已选 \(selectedPaths.count) / \(embeddedPlugins.count)")
-                                .font(.caption).foregroundStyle(.secondary)
-                            Spacer()
-                            Button("提取并导入", systemImage: "square.and.arrow.down") {
-                                Task { await extractSelectedPlugins() }
-                            }
-                            .disabled(selectedPaths.isEmpty || extracting || scanning)
-                        }
-                    }
-                }
-                if let issue {
-                    Section { Text(issue).font(.footnote).foregroundStyle(.red) }
-                }
-                if extracting {
-                    Section { ProgressView("正在提取并生成 ZIP…") }
-                }
-                Section {
-                    Text("仅扫描和提取 Framework、Mach-O dylib 与 Deb，不包含 SO 或资源 Bundle。扫描后默认全部不勾选，必须由你手动选择；Deb 只提取其中的 dylib 和 Framework，不执行安装脚本。原 IPA 不会修改；本次勾选的项目统一打包成一个 ZIP，保存到 ZIP 库。")
-                        .font(.footnote).foregroundStyle(.secondary)
-                }
-            }
-            .navigationTitle("插件提取")
-            .navigationBarTitleDisplayMode(.inline)
-            .task(id: sourceIPAURL) {
-                if sourceIPAURL != nil { await scanPlugins() }
-            }
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { dismiss() }
-                }
-            }
-        }
-    }
-
-    private func scanPlugins() async {
-        guard let sourceIPAURL else { return }
-        scanning = true
-        issue = nil
-        message = "正在扫描 APP 内嵌插件…"
-        do {
-            let found = try await Task.detached(priority: .utility) {
-                try SigningEngine.inspectEmbeddedPlugins(in: sourceIPAURL)
-            }.value
-            embeddedPlugins = found
-            // 扫描后默认不勾选任何项目，必须由用户明确选择要提取的插件。
-            selectedPaths = []
-            message = found.isEmpty ? "未发现 Framework、dylib 或 Deb。" : "扫描完成，请手动勾选需要提取的 Framework、dylib 或 Deb。"
-        } catch {
-            embeddedPlugins = []
-            selectedPaths = []
-            message = "扫描失败。"
-            issue = error.localizedDescription
-        }
-        scanning = false
-    }
-
-    private func extractSelectedPlugins() async {
-        guard let sourceIPAURL, !selectedPaths.isEmpty else { return }
-        extracting = true
-        issue = nil
-        let outputDirectory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("ipazs-plugin-extract-\(UUID().uuidString)", isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: outputDirectory) }
-        do {
-            let paths = selectedPaths
-            let urls = try await Task.detached(priority: .userInitiated) {
-                try SigningEngine.extractEmbeddedPlugins(from: sourceIPAURL,
-                                                         relativePaths: paths,
-                                                         outputDirectory: outputDirectory)
-            }.value
-            guard let archiveURL = urls.first else {
-                message = "没有生成插件 ZIP。"
-                extracting = false
-                return
-            }
-            // ZIP 已复制进应用库后，清理临时文件；失败时也避免遗留临时 ZIP。
-            defer { try? FileManager.default.removeItem(at: archiveURL) }
-            do {
-                // 提取结果统一作为一个 ZIP 保存到 ZIP 库，不自动解压或导入插件库。
-                try await manager.importFile(archiveURL)
-                message = "已将本次提取的 \(paths.count) 个插件打包为一个 ZIP，并保存到 ZIP 库。"
-            } catch {
-                issue = "ZIP 保存失败：\(error.localizedDescription)"
-            }
-        } catch {
-            issue = "提取失败：\(error.localizedDescription)"
-        }
-        extracting = false
     }
 }

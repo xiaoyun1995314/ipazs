@@ -32,9 +32,11 @@ struct SigningCertificatesView: View {
     @State private var deletingSigned: URL?
     @State private var importKind: ImportKind = .p12
     @State private var importing = false
-    @State private var pendingImportResult: Result<[URL], Error>?
+    /// 文件选择器仍持有授权时先读入 Data，避免 sheet 关闭后再访问临时/安全作用域 URL。
+    @State private var pendingImportResult: Result<(data: Data, fileName: String), Error>?
     /// 待输入密码的 p12 原始数据（文件选择器读到）。
     @State private var pendingP12Data: Data?
+    @State private var p12OriginalFileName = "证书.p12"
     @State private var p12Password = ""
     @State private var p12Importing = false
     @State private var issue: String?
@@ -107,7 +109,40 @@ struct SigningCertificatesView: View {
                 }
             }) {
                 PackageDocumentPicker { result in
-                    pendingImportResult = result
+                    // 必须在 UIDocumentPicker 回调期间读取文件；等 sheet 关闭后，
+                    // 第三方文件提供器可能已撤销临时 URL 的访问授权。
+                    switch result {
+                    case .success(let urls):
+                        if let url = urls.first {
+                            let scoped = url.startAccessingSecurityScopedResource()
+                            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                            do {
+                                // 与 IPA 导入的 PackageImportService.prepare 保持一致：
+                                // 通过 NSFileCoordinator 读取文件提供器的可读副本，
+                                // 等协调读取结束后再关闭选择器并解析证书/描述文件。
+                                var coordinationError: NSError?
+                                var readError: Error?
+                                var importedData: Data?
+                                NSFileCoordinator().coordinate(readingItemAt: url, options: .withoutChanges, error: &coordinationError) { readableURL in
+                                    do { importedData = try Data(contentsOf: readableURL) }
+                                    catch { readError = error }
+                                }
+                                if let coordinationError { throw coordinationError }
+                                if let readError { throw readError }
+                                guard let importedData, !importedData.isEmpty else {
+                                    throw NSError(domain: "SigningCenter", code: 2,
+                                                  userInfo: [NSLocalizedDescriptionKey: "文件为空或无法读取"])
+                                }
+                                pendingImportResult = .success((data: importedData, fileName: url.lastPathComponent))
+                            } catch {
+                                pendingImportResult = .failure(error)
+                            }
+                        } else {
+                            pendingImportResult = nil
+                        }
+                    case .failure(let error):
+                        pendingImportResult = .failure(error)
+                    }
                     importing = false
                 }
                 .ignoresSafeArea()
@@ -371,20 +406,19 @@ struct SigningCertificatesView: View {
 
     // MARK: 导入处理
 
-    private func handleImportResult(_ result: Result<[URL], Error>) {
+    private func handleImportResult(_ result: Result<(data: Data, fileName: String), Error>) {
         do {
-            guard let url = try result.get().first else { return }
-            let scoped = url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            let data = try Data(contentsOf: url)
+            let imported = try result.get()
             switch importKind {
             case .p12:
-                pendingP12Data = data
+                pendingP12Data = imported.data
+                p12OriginalFileName = imported.fileName
                 p12Password = ""
             case .profile:
                 do {
-                    try signing.importProfile(data: data, originalFileName: url.lastPathComponent)
-                    store.infoMessage = AppText.text("描述文件已导入")
+                    try signing.importProfile(data: imported.data, originalFileName: imported.fileName)
+                    store.infoMessage = AppText.text("添加成功")
+                    issue = nil
                 } catch {
                     issue = error.localizedDescription
                     store.errorMessage = error.localizedDescription
@@ -404,12 +438,14 @@ struct SigningCertificatesView: View {
             defer { p12Importing = false }
             do {
                 try signing.importCertificate(data: data,
-                                              originalFileName: "证书.p12",
+                                              originalFileName: p12OriginalFileName,
                                               password: password,
                                               displayName: "")
                 pendingP12Data = nil
+                p12OriginalFileName = "证书.p12"
                 p12Password = ""
-                store.infoMessage = AppText.text("证书已导入")
+                issue = nil
+                store.infoMessage = AppText.text("添加成功")
             } catch {
                 issue = error.localizedDescription
                 store.errorMessage = error.localizedDescription
@@ -435,6 +471,7 @@ struct SigningCertificatesView: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("取消") {
                         pendingP12Data = nil
+                        p12OriginalFileName = "证书.p12"
                         p12Password = ""
                     }
                 }
@@ -532,13 +569,46 @@ struct SigningSignView: View {
     @State private var preparedIPAURL: URL?
     private var signingInputURL: URL? { preparedIPAURL ?? sourceIPAURL ?? manager.fileURL(job) }
 
+    /// 每次输入 IPA 变化时重新扫描，避免把上一份 IPA 的移除选择带到新包。
+    private func scanEmbeddedPlugins() {
+        guard let ipaURL = signingInputURL else {
+            embeddedPlugins = []
+            embeddedPluginPathsToRemove = []
+            embeddedPluginScanMessage = "暂无可扫描的 IPA"
+            return
+        }
+        let token = UUID()
+        embeddedPluginScanToken = token
+        embeddedPlugins = []
+        embeddedPluginPathsToRemove = []
+        embeddedPluginScanMessage = "正在扫描原包插件…"
+        Task.detached(priority: .utility) {
+            do {
+                let found = try SigningEngine.inspectEmbeddedPlugins(in: ipaURL)
+                await MainActor.run {
+                    guard embeddedPluginScanToken == token, signingInputURL == ipaURL else { return }
+                    embeddedPlugins = found
+                    embeddedPluginScanMessage = found.isEmpty ? "未发现可处理的包内插件" : "扫描完成"
+                }
+            } catch {
+                await MainActor.run {
+                    guard embeddedPluginScanToken == token else { return }
+                    embeddedPlugins = []
+                    embeddedPluginPathsToRemove = []
+                    embeddedPluginScanMessage = "扫描失败：\(error.localizedDescription)"
+                }
+            }
+        }
+    }
+
     @State private var selectedPluginIDs = Set<UUID>()
+    @State private var showingPluginPicker = false
     @State private var pluginLoadOrder: [UUID] = []
     @State private var batchSigningEnabled = false
     @State private var selectedBatchJobIDs = Set<UUID>()
     @AppStorage("signing_auto_install_after_sign") private var autoInstallAfterSign = false
     @AppStorage("signing_auto_share_after_sign") private var autoShareAfterSign = false
-    @AppStorage("signing_force_liquid_glass") private var forceLiquidGlass = false
+    @AppStorage("signing_managed_plugin_ids") private var managedPluginIDsJSON = "[]"
     private enum ProcessingMode: String, CaseIterable { case sign = "修改并签名"; case modify = "仅修改不签名" }
     @State private var processingMode: ProcessingMode = .sign
     @State private var showingAdvancedSettings = false
@@ -547,6 +617,11 @@ struct SigningSignView: View {
     @State private var certProfileExpanded = false
     /// 插件注入分组默认收起。
     @State private var pluginExpanded = false
+    /// 当前 IPA 扫描出的原包插件，以及用户明确标记移除的相对路径。
+    @State private var embeddedPlugins: [SigningEngine.EmbeddedPlugin] = []
+    @State private var embeddedPluginPathsToRemove = Set<String>()
+    @State private var embeddedPluginScanMessage = "正在扫描原包插件…"
+    @State private var embeddedPluginScanToken = UUID()
     @State private var customBundleID = ""
     @State private var customDisplayName = ""
     /// 自定义图标选中的 PNG 文件 URL（临时拷贝）；nil = 不改图标。
@@ -565,9 +640,6 @@ struct SigningSignView: View {
     @State private var installProgress = ""
     @State private var installing = false
     @State private var presentation: PackageFilePresentation?
-    @State private var embeddedPlugins: [SigningEngine.EmbeddedPlugin] = []
-    @State private var embeddedPluginScanMessage = "正在扫描原包插件…"
-
     /// 已下载并可读取的 IPA，供批量签名选择。
     private var batchIPAJobs: [DownloadJob] {
         var candidates = manager.jobs.filter { candidate in
@@ -591,36 +663,111 @@ struct SigningSignView: View {
         return result
     }
 
-    private func scanEmbeddedPlugins() {
-        guard let ipaURL = signingInputURL else {
-            embeddedPluginScanMessage = "无法读取当前 IPA"
-            return
-        }
-        embeddedPluginScanMessage = "正在扫描原包插件…"
-        Task.detached(priority: .utility) {
-            do {
-                let found = try SigningEngine.inspectEmbeddedPlugins(in: ipaURL)
-                await MainActor.run {
-                    embeddedPlugins = found
-                    embeddedPluginScanMessage = found.isEmpty ? "原包中未发现可识别的内嵌插件" : "已检测到原包内嵌插件"
+    /// 插件分类名称与插件库页共用同一份本机持久化数据。
+    private var pluginPickerFolderNames: [String] {
+        UserDefaults.standard.stringArray(forKey: "pluginLibrary.folderNames.v1") ?? []
+    }
+
+    private var pluginPickerSheet: some View {
+        NavigationStack {
+            List {
+                Section("插件分类") {
+                    NavigationLink {
+                        pluginPickerFolderView(nil)
+                    } label: {
+                        HStack {
+                            Label("默认插件库", systemImage: "folder")
+                            Spacer()
+                            Text("\(injectablePlugins.filter { $0.pluginFolder == nil }.count)")
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
+                        }
+                    }
+                    ForEach(pluginPickerFolderNames, id: \.self) { folder in
+                        NavigationLink {
+                            pluginPickerFolderView(folder)
+                        } label: {
+                            HStack {
+                                Label(folder, systemImage: "folder")
+                                Spacer()
+                                Text("\(injectablePlugins.filter { $0.pluginFolder == folder }.count)")
+                                    .foregroundStyle(.secondary)
+                                    .monospacedDigit()
+                            }
+                        }
+                    }
                 }
-            } catch {
-                await MainActor.run {
-                    embeddedPlugins = []
-                    embeddedPluginScanMessage = "扫描失败：\(error.localizedDescription)"
+                if injectablePlugins.isEmpty {
+                    VStack(spacing: 10) {
+                        Image(systemName: "puzzlepiece.extension")
+                            .font(.system(size: 32))
+                            .foregroundStyle(.secondary)
+                        Text("本地插件库为空")
+                            .font(.headline)
+                        Text("请先到签名中心的插件分类添加插件。")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 28)
+                    .listRowBackground(Color.clear)
+                }
+            }
+            .navigationTitle("选择插件分类")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { showingPluginPicker = false }
                 }
             }
         }
     }
 
-    /// 可注入的独立 dylib、Framework、SO 与 Deb 文件；尚未支持 ZIP 容器内嵌套插件的直接注入。
+    /// 进入具体分类后，只显示该文件夹中的插件；nil 对应默认插件库。
+    private func pluginPickerFolderView(_ folder: String?) -> some View {
+        let folderPlugins = injectablePlugins.filter { $0.pluginFolder == folder }
+        return List {
+            if folderPlugins.isEmpty {
+                VStack(spacing: 10) {
+                    Image(systemName: "folder")
+                        .font(.system(size: 30))
+                        .foregroundStyle(.secondary)
+                    Text("这个文件夹还没有插件")
+                        .font(.headline)
+                    Text("到插件分类页把插件添加到这个文件夹后，就会显示在这里。")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 28)
+                .listRowBackground(Color.clear)
+            } else {
+                Section("\(folder ?? "默认插件库")（\(folderPlugins.count)）") {
+                    ForEach(folderPlugins) { plugin in
+                        pluginRow(plugin)
+                    }
+                }
+            }
+        }
+        .navigationTitle(folder ?? "默认插件库")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var managedPluginIDs: Set<UUID> {
+        guard let data = managedPluginIDsJSON.data(using: .utf8),
+              let values = try? JSONDecoder().decode([String].self, from: data) else { return [] }
+        return Set(values.compactMap { UUID(uuidString: $0) })
+    }
+
+    /// 只把用户在「插件」页手动添加的插件交给签名注入流程。
     private var injectablePlugins: [DownloadJob] {
         manager.jobs.filter { candidate in
-            guard candidate.rawFormat == nil, candidate.status == .completed,
+            guard managedPluginIDs.contains(candidate.id),
+                  candidate.rawFormat == nil, candidate.status == .completed,
                   let url = manager.fileURL(candidate) else { return false }
             let kind = PackageKind(rawValue: candidate.packageKind ?? "") ?? .app
             let ext = url.pathExtension.lowercased()
-            if kind == .deb { return ext == "deb" }
             if kind == .dylib { return ["dylib", "framework", "so"].contains(ext) }
             if kind == .bundle { return ext == "bundle" }
             return false
@@ -634,8 +781,9 @@ struct SigningSignView: View {
                 processingModeSection
                 if processingMode == .sign {
                     certProfileSection
-                    pluginSection
                 }
+                // 插件注入独立于签名开关；仅修改模式也可以选择并注入插件。
+                pluginSection
                 advancedSettingsEntry
                 actionSection
                 if resultURL != nil {
@@ -650,10 +798,15 @@ struct SigningSignView: View {
                     Button("完成") { dismiss() }.disabled(busy)
                 }
             }
+            .sheet(isPresented: $showingPluginPicker) {
+                pluginPickerSheet
+            }
             .packageFilePresenter($presentation)
             .sheetNotice()
-            .onAppear {
+            .task(id: signingInputURL?.absoluteString) {
                 scanEmbeddedPlugins()
+            }
+            .onAppear {
                 if signingLog.isEmpty,
                    let data = signingLogStorage.data(using: .utf8),
                    let saved = try? JSONDecoder().decode([String].self, from: data) {
@@ -786,7 +939,7 @@ struct SigningSignView: View {
                     Image(systemName: "slider.horizontal.3").font(.title3).foregroundStyle(UX.tint)
                     VStack(alignment: .leading, spacing: 3) {
                         Text("高级设置").font(.body.weight(.medium)).foregroundStyle(.primary)
-                        Text("应用信息、图标、权限、插件、液态玻璃和输出选项")
+                        Text("应用信息、图标、权限、插件和输出选项")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
@@ -852,48 +1005,81 @@ struct SigningSignView: View {
         }
     }
 
-    // MARK: 插件注入（折叠，默认收起）
+    // MARK: 插件注入
 
     private var pluginSection: some View {
         Section {
-            DisclosureGroup(isExpanded: $pluginExpanded) {
-                if !embeddedPlugins.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("原 IPA 已有插件（\(embeddedPlugins.count)）")
-                            .font(.subheadline.weight(.semibold))
-                        ForEach(embeddedPlugins) { item in
-                            HStack(spacing: 8) {
-                                Image(systemName: "puzzlepiece.extension").foregroundStyle(.secondary)
-                                Text(item.displayName).lineLimit(1)
-                                Spacer()
-                                Text("原包已有").font(.caption2).foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                    Divider()
+            Text("两种处理模式共用此插件列表；未标记移除的原包插件会保留。")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+
+            if selectedPluginIDs.isEmpty {
+                Text("尚未选择注入插件。")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(injectablePlugins.filter { selectedPluginIDs.contains($0.id) }) { plugin in
+                    pluginRow(plugin)
                 }
-                if injectablePlugins.isEmpty {
-                    Text("插件库暂无动态库，可跳过注入。")
+            }
+
+            DisclosureGroup(isExpanded: $pluginExpanded) {
+                if embeddedPlugins.isEmpty {
+                    Text(embeddedPluginScanMessage)
+                        .font(.footnote)
                         .foregroundStyle(.secondary)
                 } else {
-                    ForEach(injectablePlugins) { plugin in
-                        pluginRow(plugin)
+                    ForEach(embeddedPlugins) { plugin in
+                        let marked = embeddedPluginPathsToRemove.contains(plugin.relativePath)
+                        HStack(spacing: 10) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(plugin.displayName)
+                                    .font(.subheadline.weight(.medium))
+                                    .lineLimit(1)
+                                    .strikethrough(marked)
+                                    .foregroundStyle(marked ? .secondary : .primary)
+                                Text(plugin.kind + " · " + plugin.relativePath)
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(2)
+                            }
+                            Spacer(minLength: 8)
+                            Button(marked ? "保留" : "移除") {
+                                if marked {
+                                    embeddedPluginPathsToRemove.remove(plugin.relativePath)
+                                } else {
+                                    embeddedPluginPathsToRemove.insert(plugin.relativePath)
+                                }
+                            }
+                            .font(.caption.weight(.semibold))
+                            .buttonStyle(.borderless)
+                            .tint(marked ? .accentColor : .red)
+                        }
+                        .padding(.vertical, 3)
                     }
                 }
             } label: {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "puzzlepiece.extension.fill")
-                            .foregroundStyle(UX.tint)
-                        Text("插件注入")
-                            .font(.headline)
-                        Spacer()
+                HStack {
+                    Text("包内插件（可选移除，\(embeddedPlugins.count)）")
+                    Spacer()
+                    if !embeddedPluginPathsToRemove.isEmpty {
+                        Text("已标记 \(embeddedPluginPathsToRemove.count) 项")
+                            .font(.caption)
+                            .foregroundStyle(.red)
                     }
-                    Text("可选：选择要注入的插件。\(embeddedPlugins.isEmpty ? embeddedPluginScanMessage : "原包已有 \(embeddedPlugins.count) 个内嵌插件；可在高级设置中查看和提取。") Deb 会提取可识别的插件文件；依赖 ElleKit/Substrate 的插件需要目标应用内有兼容运行时。")
-                        .font(.footnote)
-                        .fontWeight(.semibold)
-                        .foregroundStyle(.orange)
                 }
+            }
+        } header: {
+            HStack {
+                Text("插件注入")
+                Spacer()
+                Button {
+                    showingPluginPicker = true
+                } label: {
+                    Label("添加插件", systemImage: "plus")
+                        .font(.subheadline.weight(.semibold))
+                }
+                .buttonStyle(.borderedProminent)
             }
         }
     }
@@ -901,7 +1087,7 @@ struct SigningSignView: View {
     private func pluginRow(_ plugin: DownloadJob) -> some View {
         let kind = PackageKind(rawValue: plugin.packageKind ?? "") ?? .app
         let fileExtension = manager.fileURL(plugin)?.pathExtension.lowercased() ?? ""
-        let selectable = kind == .dylib || kind == .deb || kind == .bundle || ["framework", "so"].contains(fileExtension)
+        let selectable = kind == .dylib || kind == .bundle || ["framework", "so"].contains(fileExtension)
         let selected = selectedPluginIDs.contains(plugin.id)
         return Button {
             guard selectable else { return }
@@ -1212,8 +1398,9 @@ struct SigningSignView: View {
                 appIconURL: batchSigningEnabled ? nil : customAppIconURL,
                 embedProvision: true,
                 injections: injections,
+                // 当前页面只扫描单个 IPA；批量任务不能套用这份 IPA 的相对路径，避免误删其他包内容。
+                embeddedPluginsToRemove: batchSigningEnabled ? [] : embeddedPluginPathsToRemove,
                 entitlementsData: customEntitlementsData,
-                forceLiquidGlass: forceLiquidGlass,
                 outputDirectory: signing.signedOutputDirectory
             )
         }
@@ -1329,14 +1516,31 @@ struct SigningSignView: View {
         let bundleID = customBundleID.trimmingCharacters(in: .whitespacesAndNewlines)
         let displayName = customDisplayName.trimmingCharacters(in: .whitespacesAndNewlines)
         let version = customVersion.trimmingCharacters(in: .whitespacesAndNewlines)
+        // 仅修改模式也收集当前勾选的插件；该路径只注入并重新打包，不执行签名。
+        var injections: [SigningInjection] = []
+        let orderedPluginIDs = pluginLoadOrder + injectablePlugins.map(\.id).filter {
+            selectedPluginIDs.contains($0) && !pluginLoadOrder.contains($0)
+        }
+        for pluginID in orderedPluginIDs where selectedPluginIDs.contains(pluginID) {
+            guard let plugin = injectablePlugins.first(where: { $0.id == pluginID }),
+                  let url = manager.fileURL(plugin) else { continue }
+            injections.append(SigningInjection(
+                fileURL: url,
+                isFramework: url.pathExtension.lowercased() == "framework",
+                weak: false,
+                isResourceBundle: url.pathExtension.lowercased() == "bundle"
+            ))
+        }
         busy = true; progress = 0; phase = "准备修改"; detail = ""; signingLog = ["开始仅修改模式：\(job.app.name)"]; errorText = nil; resultURL = nil; batchOutputCount = 0
         let outputDirectory = signing.signedOutputDirectory
         Task.detached(priority: .userInitiated) {
             do {
                 let output = try SigningEngine.modifyOnly(
                     ipaURL: ipaURL, bundleIdentifier: bundleID, displayName: displayName,
-                    version: version, appIconURL: customAppIconURL, outputDirectory: outputDirectory,
-                    forceLiquidGlass: forceLiquidGlass
+                    version: version, appIconURL: customAppIconURL,
+                    injections: injections,
+                    embeddedPluginsToRemove: embeddedPluginPathsToRemove,
+                    outputDirectory: outputDirectory,
                 ) { update in
                     Task { @MainActor in
                         progress = update.progress
@@ -1458,7 +1662,6 @@ private struct SigningAdvancedSettingsView: View {
     @Binding var signingLog: [String]
     @Binding var autoInstallAfterSign: Bool
     @Binding var autoShareAfterSign: Bool
-    @AppStorage("signing_force_liquid_glass") private var forceLiquidGlass = false
     @AppStorage("signing_preset_exists") private var savedPresetExists = false
     @AppStorage("signing_preset_bundle_id") private var savedPresetBundleID = ""
     @AppStorage("signing_preset_display_name") private var savedPresetDisplayName = ""
@@ -1476,8 +1679,6 @@ private struct SigningAdvancedSettingsView: View {
                 NavigationLink { appInfoPage } label: { category("应用信息修改", "名称、Bundle ID、版本、图标替换与缺失尺寸补齐", "app.badge") }
                 NavigationLink { permissionsPage } label: { category("签名权限配置", "描述文件权限、Entitlements、App Groups 等", "lock.shield") }
                     .disabled(!signingEnabled)
-                NavigationLink { pluginPage } label: { category("插件注入", "选择要注入的插件并设置加载顺序", "puzzlepiece.extension") }
-                NavigationLink { glassPage } label: { category("液态玻璃", "系统版本与 IPA 基础兼容性检查", "sparkles") }
                 NavigationLink { signingPage } label: { category("签名处理", "自动匹配、嵌套签名、完整性检查和批量签名", "ipazs.signature") }
                     .disabled(!signingEnabled)
                 NavigationLink { installPage } label: { category("安装配置", "安装名称、应用共存和签名后安装", "iphone") }
@@ -1487,7 +1688,7 @@ private struct SigningAdvancedSettingsView: View {
                     .disabled(!signingEnabled)
                 if !signingEnabled {
                     Section {
-                        Text("当前为「仅修改不签名」模式。证书、权限、插件注入、签名和安装设置暂不可用；应用信息与液态玻璃修改仍可使用。")
+                        Text("当前为「仅修改不签名」模式。证书、权限、签名和安装设置不可用；插件注入与应用信息修改仍可使用。")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                 }
@@ -1797,33 +1998,6 @@ private struct SigningAdvancedSettingsView: View {
         let destination = index + offset
         guard pluginLoadOrder.indices.contains(destination) else { return }
         pluginLoadOrder.swapAt(index, destination)
-    }
-
-    private var glassPage: some View {
-        Form {
-            Section("当前 IPA 兼容性信息") {
-                if let sourceIPAURL, let app = try? PackageService.inspect(sourceIPAURL) {
-                    LabeledContent("应用", value: app.name)
-                    LabeledContent("Bundle ID", value: app.bundleID)
-                    LabeledContent("最低系统版本", value: app.minimumOS.isEmpty ? "未声明" : app.minimumOS)
-                    LabeledContent("本机系统版本", value: UIDevice.current.systemVersion)
-                    let compatible = app.minimumOS.isEmpty ||
-                        UIDevice.current.systemVersion.compare(app.minimumOS, options: .numeric) != .orderedAscending
-                    Label(compatible ? "系统版本满足最低要求" : "本机系统低于应用最低要求",
-                          systemImage: compatible ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                        .foregroundStyle(compatible ? .green : .orange)
-                } else {
-                    Text("无法读取当前 IPA 的应用信息。").foregroundStyle(.secondary)
-                }
-            }
-            Section("强开液态玻璃（实验性）") {
-                Toggle("强开液态玻璃", isOn: $forceLiquidGlass)
-                Text("开启后会设置 UIDesignRequiresCompatibility=false，并将主程序及支持的嵌套 Mach-O 的 LC_BUILD_VERSION SDK 标记调整为 iOS 26。签名模式会在重新签名前修改；仅修改模式不会签名，安装前仍需自行签名。")
-                    .font(.footnote).foregroundStyle(.secondary)
-                Text("原始 IPA 保持不变，可重新使用原包恢复。部分应用可能仍不显示液态玻璃，补丁也可能影响兼容性；遇到不支持的主程序格式会停止处理，不会静默跳过。")
-                    .font(.footnote).foregroundStyle(.secondary)
-            }
-        }.navigationTitle("液态玻璃")
     }
 
     private var signingPage: some View {
