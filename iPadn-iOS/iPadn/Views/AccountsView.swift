@@ -70,12 +70,6 @@ private struct AccountsListContent: View {
                                         .foregroundStyle(.primary)
                                         .lineLimit(1)
                                     if !account.name.isEmpty { Text(account.id).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
-                                    if let country = StoreService.storefrontDisplayName(account.storeFront) {
-                                        Text("\(StoreService.storefrontFlag(account.storeFront)) 商店地区：\(country)")
-                                            .font(.caption2)
-                                            .foregroundStyle(.tertiary)
-                                            .lineLimit(1)
-                                    }
                                     if account.needsReauthentication {
                                         Text("需重新登录以恢复下载凭据").font(.caption2).foregroundStyle(.orange).lineLimit(1)
                                     }
@@ -142,6 +136,11 @@ private struct AccountsListContent: View {
                         .font(.body.weight(.bold))
                 }
                 .accessibilityIdentifier("accounts.settings")
+            }
+            if let account = apple.active {
+                Section {
+                    StorefrontRegionRow(account: account)
+                }
             }
             if apple.active != nil {
                 Section {
