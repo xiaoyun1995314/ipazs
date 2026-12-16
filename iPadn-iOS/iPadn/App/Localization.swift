@@ -27,6 +27,14 @@ enum AppText {
         return String(localized: value, bundle: table, locale: locale)
     }
 
+    /// Dynamic strings already assembled at runtime are not localization keys.
+    /// Keep them verbatim instead of requiring an implicit
+    /// `String.LocalizationValue` conversion.
+    static func text(_ value: String, in locale: Locale? = nil) -> String {
+        _ = locale
+        return value
+    }
+
     /// The `.lproj` bundle for a locale, matched by exact identifier first,
     /// then by language and script, so `zh_CN` finds `zh-Hans` and `zh_TW`
     /// finds `zh-Hant` whatever order the bundle lists them in.
