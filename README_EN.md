@@ -7,7 +7,7 @@
 **Search, download and install the apps you own, on iPhone and iPad.**
 Works with iPhone, iPad, Apple TV and Mac apps, including older versions and apps removed from sale.
 
-✨ **New in v2.5.2: source display and storefront region improvements** · 📢 **Report feedback and issues on GitHub Issues**
+✨ **New in v2.5.2: Signature Center, plugin extraction and source improvements** · 📢 **Report feedback and issues on GitHub Issues**
 
 [![Latest release](https://img.shields.io/github/v/release/xiaoyun1995314/ipazs?label=latest&logo=github&logoColor=white&labelColor=2E3136&color=3A6EA5)](https://github.com/xiaoyun1995314/ipazs/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/xiaoyun1995314/ipazs/total?label=downloads&logo=icloud&logoColor=white&labelColor=2E3136&color=2D8A68)](https://github.com/xiaoyun1995314/ipazs/releases)
@@ -45,19 +45,53 @@ Works with iPhone, iPad, Apple TV and Mac apps, including older versions and app
 ---
 
 
-## What’s new in 2.5.2
+## What’s new in 2.5.2 (Build 51)
 
-- APP descriptions in software sources now collapse to five lines by default, with an option to expand.
-- Storefront regions display localized names and flag symbols, including on the account page.
-- Removed the unstable forced Liquid Glass signing patch that caused crashes in advanced signing settings.
-- Continued improvements to IPA import, plugin extraction, ZIP management, and in-app image previews.
+This release brings together the refreshed Signature Center, safer IPA and plugin-file handling, and software-source and storefront improvements.
 
-## Previous release notes: 2.4.6
+### Signature Center and signing
+- **Dedicated Signature Center**: Brings signing projects, signed apps, plugins, ZIP files, certificates and provisioning profiles into one organized area.
+- **More stable signing settings**: Removes the forced Liquid Glass appearance patch that could crash advanced signing settings, while keeping the existing signing workflow.
+- **Batch IPA signing**: Improves handling of multiple IPA files and identification of the main app and its extensions.
+- **Signed package management**: Signed IPAs remain available in the app-package area for browsing, management and export.
 
-- **Fix sign-in layout shifting**: Prevents the whole page from moving downward when the two-factor authentication prompt appears during Apple Account sign-in.
-- **Stabilize post-login layout**: Fixes safe-area and content-positioning issues on affected pages after sign-in.
-- **Preserve existing appearance and behavior**: Keeps existing page backgrounds, navigation and interactions while preventing the global wallpaper container hierarchy from affecting layout.
-- **Version**: 2.4.6 (Build 46). The IPA is unsigned and must be signed with your own signing tool before installation.
+### IPA, plugin and ZIP management
+- **Safer IPA imports**: Choose whether to replace an existing IPA with the same name; keeping the existing file automatically gives the new import a distinct filename.
+- **Clearer package details**: Lists show the app's actual name and icon, version, file size, Bundle ID, original IPA filename and encryption status.
+- **Plugin extraction**: Select the framework, dylib and deb items to extract from an IPA. Multiple selected items are automatically packed into a ZIP and saved to the chosen ZIP library.
+- **Plugin library organization**: Supports the default plugin library and user folders; ZIP imports let you choose a destination and select which contained plugins to import.
+- **No accidental overwrites**: Same-name plugin and ZIP imports preserve existing files.
+- **Package file browsing**: Improves directory and file-type recognition, including image previews.
+
+### Software sources and storefront regions
+- **Expandable app descriptions**: Source app descriptions show five lines by default and can be expanded.
+- **Localized storefront regions**: Displays region names and flags, including in the account page and region history.
+- **Source browsing**: Shows subscribed sources on the source home page, then lists apps inside the selected source in the order supplied by that source.
+- **Richer app rows**: Shows version, package size, Bundle ID, developer and source name while retaining the app description.
+- **Source synchronization fixes**: Improves state handling during source synchronization and distinguishes identical apps supplied by different sources.
+
+**Version**: 2.5.2 (Build 51) · **Minimum system**: iOS / iPadOS 16.0 or later.
+
+The published IPA is unsigned. Sign it with your own signing tool before installation.
+
+---
+
+## Previous release notes
+
+### 2.4.8 — Third-party source icon caching
+- Caches downloaded source icons locally for faster display on subsequent visits.
+- Revalidates cached icons every 12 hours and keeps the previous icon during temporary network failures.
+- Improves cache cleanup and thumbnail decoding.
+
+### 2.4.7 — Independent app and homepage announcements
+- Separates the announcement configuration used by ipazs from the 訫云 software-source homepage.
+- Lets the admin panel manage each announcement independently, including visibility, content, text color, rainbow text, scrolling speed and scheduled display.
+- Preserves the existing homepage announcement behavior.
+
+### 2.4.6 — Apple Account sign-in layout fix
+- Fixes page shifting when the two-factor authentication prompt appears.
+- Stabilizes safe-area and content positioning after sign-in.
+- Preserves existing backgrounds, navigation and interactions.
 
 ---
 
