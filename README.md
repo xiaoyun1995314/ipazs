@@ -7,7 +7,7 @@
 **在 iPhone 和 iPad 上搜索、下载、安装你拥有的 App。**
 支持 iPhone、iPad、Apple TV 与 Mac 应用，包括历史版本与已下架应用。
 
-✨ **v2.5.1 软件源展示与地区信息优化** · 📢 **反馈与问题请在 GitHub Issues 提交**
+✨ **v2.5.2 软件源展示与地区信息优化** · 📢 **反馈与问题请在 GitHub Issues 提交**
 
 [![最新版本](https://img.shields.io/github/v/release/xiaoyun1995314/ipazs?label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC&logo=github&logoColor=white&labelColor=2E3136&color=3A6EA5)](https://github.com/xiaoyun1995314/ipazs/releases/latest)
 [![下载量](https://img.shields.io/github/downloads/xiaoyun1995314/ipazs/total?label=%E4%B8%8B%E8%BD%BD%E9%87%8F&logo=icloud&logoColor=white&labelColor=2E3136&color=2D8A68)](https://github.com/xiaoyun1995314/ipazs/releases)
@@ -40,7 +40,7 @@
 </p>
 ---
 
-## 2.5.1 软件源展示、地区信息与稳定性优化（Build 50）
+## 2.5.2 软件源展示、地区信息与稳定性优化（Build 51）
 
 本次版本继续完善软件源展示、地区信息与签名中心稳定性。
 
