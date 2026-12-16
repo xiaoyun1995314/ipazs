@@ -58,7 +58,7 @@ jobs:
       - name: Prepare versioned IPA
         run: |
           test -s build/iPadn-unsigned.ipa
-          mv build/iPadn-unsigned.ipa build/ipazs-2.5.1.ipa
+          mv build/iPadn-unsigned.ipa build/ipazs-2.5.2.ipa
 
       - name: Upload IPA Artifact
         id: ipa
@@ -72,16 +72,16 @@ jobs:
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.5.1
+          tag_name: v2.5.2
           target_commitish: ${{ github.sha }}
-          name: ipazs 2.5.1
+          name: ipazs 2.5.2
           draft: false
           prerelease: false
           make_latest: true
           fail_on_unmatched_files: true
-          files: iPadn-iOS/build/ipazs-2.5.1.ipa
+          files: iPadn-iOS/build/ipazs-2.5.2.ipa
           body: |
-            ## ipazs 2.5.1（Build 50）
+            ## ipazs 2.5.2（Build 51）
 
             本次版本继续完善软件源展示、地区信息与签名中心稳定性，并修复多项体验问题。
 
@@ -94,7 +94,7 @@ jobs:
             - 修复软件源同步竞态与应用列表行标识问题。
 
             ### 版本信息
-            - 版本：2.5.1（Build 50）
+            - 版本：2.5.2（Build 51）
             - 系统要求：iOS / iPadOS 16.0 或更高版本
             - IPA 为未签名安装包，请使用自己的签名工具签名后安装。
 
@@ -104,7 +104,7 @@ jobs:
         with:
           script: |
             const fs = require('fs');
-            const packagePath = 'iPadn-iOS/build/ipazs-2.5.1.ipa';
+            const packagePath = 'iPadn-iOS/build/ipazs-2.5.2.ipa';
             const packageSize = fs.statSync(packagePath).size;
             const owner = context.repo.owner;
             const repo = context.repo.repo;
@@ -114,37 +114,39 @@ jobs:
             const app = source.apps.find(item => item.bundleIdentifier === 'app.local.ipazs');
             if (!app) throw new Error('ipazs app entry is missing from altstore-source.json');
             app.versions ||= [];
-            let version = app.versions.find(item => item.version === '2.5.1');
+            let version = app.versions.find(item => item.version === '2.5.2');
             const previousVersion = app.versions.find(item => item.version === app.version) || app.versions[0];
             if (!version) {
-              if (!previousVersion) throw new Error('No existing version entry available to create 2.5.1');
-              version = { ...previousVersion, version: '2.5.1' };
+              if (!previousVersion) throw new Error('No existing version entry available to create 2.5.2');
+              version = { ...previousVersion, version: '2.5.2' };
               app.versions.unshift(version);
             }
             const versionDate = new Date().toISOString();
             const versionDescription = [
-              '## ipazs 2.5.1（Build 50）',
+              '## ipazs 2.5.2（Build 51）',
               '',
               '本次版本继续完善软件源展示、地区信息与签名中心稳定性。软件源 APP 介绍默认显示五行并支持展开；商店地区显示本地化名称与地区旗帜；移除导致签名高级设置闪退的液态玻璃强制修改逻辑；同时优化 IPA 导入、插件提取、ZIP 管理及包内图片预览。',
               '',
               '**系统要求：** iOS / iPadOS 16.0 或更高版本。',
               '**安装说明：** IPA 为未签名安装包，请使用自己的签名工具签名后安装。'
             ].join('\n');
+            version.buildVersion = '51';
+            version.downloadURL = 'https://github.com/xiaoyun1995314/ipazs/releases/download/v2.5.2/ipazs-2.5.2.ipa';
             version.size = packageSize;
             version.date = versionDate;
             version.localizedDescription = versionDescription;
-            app.version = '2.5.1';
+            app.version = '2.5.2';
             app.versionDate = versionDate;
             app.versionDescription = versionDescription;
             app.size = packageSize;
-            source.version = '2.5.1';
+            source.version = '2.5.2';
             source.versionDate = versionDate;
             source.versionDescription = versionDescription;
             source.downloadURL = version.downloadURL;
             source.size = packageSize;
             await github.rest.repos.createOrUpdateFileContents({
               owner, repo, path, branch: 'main', sha: current.data.sha,
-              message: 'chore: sync v2.5.1 IPA size in source catalog',
+              message: 'chore: sync v2.5.2 IPA size in source catalog',
               content: Buffer.from(JSON.stringify(source, null, 2)).toString('base64')
             });
 
@@ -162,7 +164,7 @@ jobs:
               return;
             }
             const fs = require('fs');
-            const packagePath = 'iPadn-iOS/build/ipazs-2.5.1.ipa';
+            const packagePath = 'iPadn-iOS/build/ipazs-2.5.2.ipa';
             const packageSize = fs.statSync(packagePath).size;
             const owner = 'xiaoyun1995314';
             const repo = 'my-source';
@@ -172,12 +174,12 @@ jobs:
             const app = source.apps.find(item => item.bundleID === 'app.local.ipazs');
             if (!app) throw new Error('ipazs entry (bundleID app.local.ipazs) is missing from my-source/appstore.json');
             const versionDate = new Date().toISOString();
-            app.version = '2.5.1';
+            app.version = '2.5.2';
             app.versionDate = versionDate;
             app.size = packageSize;
-            app.downloadURL = 'https://github.com/xiaoyun1995314/ipazs/releases/download/v2.5.1/ipazs-2.5.1.ipa';
+            app.downloadURL = 'https://github.com/xiaoyun1995314/ipazs/releases/download/v2.5.2/ipazs-2.5.2.ipa';
             app.versionDescription = [
-              'ipazs 2.5.1 更新内容（Build 50）',
+              'ipazs 2.5.2 更新内容（Build 51）',
               '',
               '【软件源与地区展示】',
               '• 软件源 APP 介绍默认显示五行，支持展开查看完整内容。',
@@ -190,13 +192,13 @@ jobs:
               '• 优化软件源主页、APP 平铺列表和 APP 元信息展示。',
               '• 修复软件源同步竞态与应用列表行标识问题。',
               '',
-              '版本：2.5.1（Build 50）',
+              '版本：2.5.2（Build 51）',
               '系统要求：iOS / iPadOS 16.0 或更高版本。',
               'IPA 为未签名安装包，请使用自己的签名工具签名后安装。'
             ].join('\\n');
             await github.rest.repos.createOrUpdateFileContents({
               owner, repo, path, branch: 'main', sha: current.data.sha,
-              message: 'chore: publish ipazs 2.5.1 in 訫云 software source',
+              message: 'chore: publish ipazs 2.5.2 in 訫云 software source',
               content: Buffer.from(JSON.stringify(source, null, 2)).toString('base64')
             });
 
