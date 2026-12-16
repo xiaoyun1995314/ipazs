@@ -2134,6 +2134,16 @@ private struct PluginInjectionExtractionView: View {
                             }
                             .buttonStyle(.plain)
                         }
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text("提取保存说明")
+                                .font(.caption.weight(.semibold))
+                            Text("勾选需要提取的插件后，点击「提取并导入」，系统会自动将提取内容打包为 ZIP，并保存到所选zip库中，无需手动压缩。")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(.top, 8)
+
                         HStack {
                             Text("已选 \(selectedPaths.count) / \(embeddedPlugins.count)")
                                 .font(.caption).foregroundStyle(.secondary)
