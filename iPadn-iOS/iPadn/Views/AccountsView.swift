@@ -136,6 +136,11 @@ private struct AccountsListContent: View {
                         .font(.body.weight(.bold))
                 }
                 .accessibilityIdentifier("accounts.settings")
+                NavigationLink(value: AccountRoute.support) {
+                    Label("关于 ipazs", systemImage: "info.circle")
+                        .font(.body.weight(.bold))
+                }
+                .accessibilityIdentifier("accounts.about")
             }
             if let account = apple.active {
                 Section {
@@ -150,13 +155,6 @@ private struct AccountsListContent: View {
                             apple.select(nil)
                         }
                 }
-            }
-            Section {
-                NavigationLink(value: AccountRoute.support) {
-                    Label("关于 ipazs", systemImage: "info.circle")
-                        .font(.body.weight(.bold))
-                }
-                .accessibilityIdentifier("accounts.about")
             }
         }
         .animation(UX.motion(reduceMotion), value: apple.accounts.map(\.id))
