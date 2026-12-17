@@ -69,6 +69,11 @@ struct SigningCertificatesView: View {
 
     private var content: some View {
         Form {
+            if credentialImporting {
+                Section {
+                    ProgressView("正在导入证书或描述文件…")
+                }
+            }
             if mode == nil {
                 certificateSection
                 profileSection
