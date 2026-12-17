@@ -117,17 +117,44 @@ struct SearchView: View {
         var id: String { "local:" + app.id }
     }
 
+    /// 仅在 Bundle ID 与营销版本号都完全匹配时，提供软件源 IPA。
+    private func matchingSourceIPA(for app: StoreApp) -> SourceApp? {
+        let bundleID = app.bundleID.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let version = app.version.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !bundleID.isEmpty, !version.isEmpty else { return nil }
+        return store.sources.allApps.first { candidate in
+            candidate.linkKind == .directIPA &&
+            candidate.bundleID.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == bundleID &&
+            candidate.version.trimmingCharacters(in: .whitespacesAndNewlines) == version
+        }
+    }
+
     private func resultRow(_ app: StoreApp, note: String?) -> some View {
-        NavigationLink { AppDetailView(app: app) } label: {
+        let sourceIPA = matchingSourceIPA(for: app)
+        return NavigationLink { AppDetailView(app: app) } label: {
             AppRow(app: app, subtitle: note.map { [app.displayCategory, $0].filter { !$0.isEmpty }.joined(separator: " · ") }) {
-                StoreDownloadActionButton(
-                    app: app,
-                    idleTitle: store.settings.store.platform.supportsIPA ? "获取" : "获取 PKG",
-                    filled: false,
-                    insideNavigationLink: true,
-                    alignment: .center,
-                    idleAccessibilityLabel: AppText.text("获取 \(app.name)")
-                )
+                HStack(spacing: 8) {
+                    StoreDownloadActionButton(
+                        app: app,
+                        idleTitle: store.settings.store.platform.supportsIPA ? "获取" : "获取 PKG",
+                        filled: false,
+                        insideNavigationLink: true,
+                        alignment: .center,
+                        idleAccessibilityLabel: AppText.text("获取 \(app.name)")
+                    )
+                    if let sourceIPA {
+                        Button {
+                            store.sources.enqueue(sourceIPA)
+                        } label: {
+                            Image(systemName: "arrow.down.circle.fill")
+                                .font(.title2)
+                                .foregroundStyle(.tint)
+                                .frame(minWidth: 36, minHeight: 44)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("从软件源下载，来源：\(sourceIPA.sourceTitle)")
+                    }
+                }
             }
         }
         .contextMenu {
