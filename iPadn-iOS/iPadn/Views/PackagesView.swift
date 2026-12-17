@@ -2419,8 +2419,10 @@ private struct ZIPPluginSelectionSheet: View {
             .sheet(isPresented: $showingCertificatePassword) {
                 NavigationStack {
                     Form {
-                        Section("证书密码") {
+                        Section {
                             SecureField("输入 p12 / pfx 密码", text: $certificatePassword)
+                        } header: {
+                            Text("证书密码")
                         } footer: {
                             Text("证书密码仅用于本机导入，不会上传。")
                         }
