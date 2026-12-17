@@ -108,6 +108,11 @@ struct SearchView: View {
         .task { await store.loadNameCatalog() }
         .task { await store.checkWatched() }
         .task { await store.ensureOwnedLoaded() }
+        .task {
+            if store.sources.allApps.isEmpty && store.sources.syncing.isEmpty {
+                await store.sources.syncAll()
+            }
+        }
     }
 
     /// Distinct section-scoped row identity prevents UICollectionView diffing
