@@ -40,6 +40,7 @@ struct SigningCertificatesView: View {
     @State private var p12OriginalFileName = "证书.p12"
     @State private var p12Password = ""
     @State private var p12Importing = false
+    @State private var credentialImporting = false
     @State private var issue: String?
     @State private var deletingCertificate: SigningCertificate?
     @State private var deletingProfile: SigningProfile?
@@ -203,12 +204,14 @@ struct SigningCertificatesView: View {
             } label: {
                 Label("导入 p12 证书", systemImage: "square.and.arrow.down")
             }
+            .disabled(credentialImporting)
             Button {
                 importKind = .zip
                 importing = true
             } label: {
                 Label("导入证书 ZIP（可包含描述文件）", systemImage: "archivebox")
             }
+            .disabled(credentialImporting)
         } header: {
             Text("证书（p12）")
         } footer: {
@@ -269,6 +272,7 @@ struct SigningCertificatesView: View {
             } label: {
                 Label("导入 mobileprovision", systemImage: "square.and.arrow.down")
             }
+            .disabled(credentialImporting)
         } header: {
             Text("描述文件（mobileprovision）")
         }
@@ -417,6 +421,8 @@ struct SigningCertificatesView: View {
     // MARK: 导入处理
 
     private func handleImportResult(_ result: Result<(data: Data, fileName: String), Error>) async {
+        credentialImporting = true
+        defer { credentialImporting = false }
         do {
             let imported = try result.get()
             switch importKind {
@@ -611,7 +617,16 @@ struct SigningCertificatesView: View {
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("导入") { importP12() }.disabled(p12Importing)
+                    Button {
+                        importP12()
+                    } label: {
+                        if p12Importing {
+                            ProgressView()
+                        } else {
+                            Text("导入")
+                        }
+                    }
+                    .disabled(p12Importing)
                 }
             }
         }
