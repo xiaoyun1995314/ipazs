@@ -505,9 +505,9 @@ struct SigningCertificatesView: View {
                 pendingP12Data = certificate.data
                 p12OriginalFileName = certificate.fileName
                 p12Password = ""
-                store.infoMessage = AppText.text("描述文件新增 \\(addedProfiles) 个，重复跳过 \\(duplicateProfiles) 个；请输入证书密码")
+                store.infoMessage = AppText.text("描述文件新增 \(addedProfiles) 个，重复跳过 \(duplicateProfiles) 个；请输入证书密码")
             } else {
-                store.infoMessage = AppText.text("ZIP 导入完成：新增描述文件 \\(addedProfiles) 个，重复跳过 \\(duplicateProfiles) 个")
+                store.infoMessage = AppText.text("ZIP 导入完成：新增描述文件 \(addedProfiles) 个，重复跳过 \(duplicateProfiles) 个")
             }
         } catch {
             issue = error.localizedDescription
@@ -517,7 +517,7 @@ struct SigningCertificatesView: View {
 
     private func extractCredentialArchive(data: Data) throws -> (profiles: [(data: Data, fileName: String)], certificate: (data: Data, fileName: String)?) {
         let archiveURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("signing-credentials-\\(UUID().uuidString).zip")
+            .appendingPathComponent("signing-credentials-\(UUID().uuidString).zip")
         defer { try? FileManager.default.removeItem(at: archiveURL) }
         try data.write(to: archiveURL, options: .atomic)
         let archive = try Archive(url: archiveURL, accessMode: .read)
@@ -567,7 +567,7 @@ struct SigningCertificatesView: View {
             })
             guard checksum == entry.checksum, !extracted.isEmpty else {
                 throw NSError(domain: "SigningCenter", code: 14,
-                              userInfo: [NSLocalizedDescriptionKey: "ZIP 内文件校验失败：\\(fileName)"])
+                              userInfo: [NSLocalizedDescriptionKey: "ZIP 内文件校验失败：\(fileName)"])
             }
 
             if isCertificate {
