@@ -127,8 +127,15 @@ struct SearchView: View {
         let bundleID = app.bundleID.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let version = app.version.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !bundleID.isEmpty, !version.isEmpty else { return nil }
-        return store.sources.allApps.first { candidate in
-            candidate.linkKind == .directIPA &&
+        // 按内置源优先、再按用户的软件源列表顺序检查，避免字典 values 导致来源随机。
+        let orderedApps = store.sources.builtinApps +
+            store.sources.sources.flatMap { store.sources.appsBySource[$0.id] ?? [] }
+        return orderedApps.first { candidate in
+            let scheme = candidate.downloadURL.scheme?.lowercased()
+            let isIPA = candidate.downloadURL.pathExtension.lowercased() == "ipa"
+            return candidate.linkKind == .directIPA &&
+            (scheme == "http" || scheme == "https") &&
+            isIPA &&
             candidate.bundleID.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == bundleID &&
             candidate.version.trimmingCharacters(in: .whitespacesAndNewlines) == version
         }
