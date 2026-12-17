@@ -31,28 +31,6 @@ struct SearchView: View {
                 PageHeader(title: "搜索") { AccountMenuButton() }
                     .onScrolledUnderBar { headerAway = $0 }
                     .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 2, trailing: 12))
-                HStack(spacing: 8) {
-                    Text("App Store 搜索")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 14)
-                        .frame(minHeight: 34)
-                        .background(Color.accentColor, in: Capsule())
-                    NavigationLink {
-                        SourceSearchView(sources: store.sources)
-                    } label: {
-                        Text("软件源搜索")
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(.primary)
-                            .padding(.horizontal, 14)
-                            .frame(minHeight: 34)
-                            .background(Color(.secondarySystemGroupedBackground), in: Capsule())
-                            .overlay(Capsule().stroke(Color(.separator), lineWidth: 0.5))
-                    }
-                    .buttonStyle(.plain)
-                    Spacer(minLength: 0)
-                }
-                .listRowInsets(EdgeInsets(top: 2, leading: 0, bottom: 4, trailing: 0))
                 SearchInput(text: $store.searchText, placeholder: "应用名称、App ID 或链接", capsule: true,
                             submit: { store.search() }, clear: { store.clearSearch() })
                     .compatibleOnGeometryChange(for: CGFloat.self) { $0.size.width } action: { nextWidth in
@@ -108,11 +86,6 @@ struct SearchView: View {
         .task { await store.loadNameCatalog() }
         .task { await store.checkWatched() }
         .task { await store.ensureOwnedLoaded() }
-        .task {
-            if store.sources.allApps.isEmpty && store.sources.syncing.isEmpty {
-                await store.sources.syncAll()
-            }
-        }
     }
 
     /// Distinct section-scoped row identity prevents UICollectionView diffing
@@ -122,51 +95,17 @@ struct SearchView: View {
         var id: String { "local:" + app.id }
     }
 
-    /// 仅在 Bundle ID 与营销版本号都完全匹配时，提供软件源 IPA。
-    private func matchingSourceIPA(for app: StoreApp) -> SourceApp? {
-        let bundleID = app.bundleID.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let version = app.version.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !bundleID.isEmpty, !version.isEmpty else { return nil }
-        // 按内置源优先、再按用户的软件源列表顺序检查，避免字典 values 导致来源随机。
-        let orderedApps = store.sources.builtinApps +
-            store.sources.sources.flatMap { store.sources.appsBySource[$0.id] ?? [] }
-        return orderedApps.first { candidate in
-            let scheme = candidate.downloadURL.scheme?.lowercased()
-            let isIPA = candidate.downloadURL.pathExtension.lowercased() == "ipa"
-            return candidate.linkKind == .directIPA &&
-            (scheme == "http" || scheme == "https") &&
-            isIPA &&
-            candidate.bundleID.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == bundleID &&
-            candidate.version.trimmingCharacters(in: .whitespacesAndNewlines) == version
-        }
-    }
-
     private func resultRow(_ app: StoreApp, note: String?) -> some View {
-        let sourceIPA = matchingSourceIPA(for: app)
-        return NavigationLink { AppDetailView(app: app) } label: {
+        NavigationLink { AppDetailView(app: app) } label: {
             AppRow(app: app, subtitle: note.map { [app.displayCategory, $0].filter { !$0.isEmpty }.joined(separator: " · ") }) {
-                HStack(spacing: 8) {
-                    StoreDownloadActionButton(
-                        app: app,
-                        idleTitle: store.settings.store.platform.supportsIPA ? "获取" : "获取 PKG",
-                        filled: false,
-                        insideNavigationLink: true,
-                        alignment: .center,
-                        idleAccessibilityLabel: AppText.text("获取 \(app.name)")
-                    )
-                    if let sourceIPA {
-                        Button {
-                            store.sources.enqueue(sourceIPA)
-                        } label: {
-                            Image(systemName: "arrow.down.circle.fill")
-                                .font(.title2)
-                                .foregroundStyle(.tint)
-                                .frame(minWidth: 36, minHeight: 44)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("从软件源下载，来源：\(sourceIPA.sourceTitle)")
-                    }
-                }
+                StoreDownloadActionButton(
+                    app: app,
+                    idleTitle: store.settings.store.platform.supportsIPA ? "获取" : "获取 PKG",
+                    filled: false,
+                    insideNavigationLink: true,
+                    alignment: .center,
+                    idleAccessibilityLabel: AppText.text("获取 \(app.name)")
+                )
             }
         }
         .contextMenu {
