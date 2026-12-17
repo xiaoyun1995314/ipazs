@@ -15,7 +15,7 @@ enum SupportLinks {
     static let installGuide = URL(string: "https://github.com/xiaoyun1995314/ipazs#安装下载的应用")!
     static let faq = URL(string: "https://github.com/xiaoyun1995314/ipazs#常见问题")!
     static let sourceHome = URL(string: "https://xiaoyun1995314.github.io/my-source/index.html")!
-    static let sponsor = URL(string: "https://afdian.com/a/mengangs")!
+    static let sponsor = URL(string: "https://afdian.com/a/ipazs")!
 }
 
 struct SupportView: View {
