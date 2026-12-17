@@ -31,6 +31,28 @@ struct SearchView: View {
                 PageHeader(title: "搜索") { AccountMenuButton() }
                     .onScrolledUnderBar { headerAway = $0 }
                     .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 2, trailing: 12))
+                HStack(spacing: 8) {
+                    Text("App Store 搜索")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: 34)
+                        .background(Color.accentColor, in: Capsule())
+                    NavigationLink {
+                        SourceSearchView(sources: store.sources)
+                    } label: {
+                        Text("软件源搜索")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.primary)
+                            .padding(.horizontal, 14)
+                            .frame(minHeight: 34)
+                            .background(Color(.secondarySystemGroupedBackground), in: Capsule())
+                            .overlay(Capsule().stroke(Color(.separator), lineWidth: 0.5))
+                    }
+                    .buttonStyle(.plain)
+                    Spacer(minLength: 0)
+                }
+                .listRowInsets(EdgeInsets(top: 2, leading: 0, bottom: 4, trailing: 0))
                 SearchInput(text: $store.searchText, placeholder: "应用名称、App ID 或链接", capsule: true,
                             submit: { store.search() }, clear: { store.clearSearch() })
                     .compatibleOnGeometryChange(for: CGFloat.self) { $0.size.width } action: { nextWidth in
