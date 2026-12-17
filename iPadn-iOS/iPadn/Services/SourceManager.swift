@@ -21,6 +21,8 @@ final class SourceManager: ObservableObject {
     @Published var sourceExtras: [String: SourceExtra] = [:]
 
     private weak var store: ToolStore?
+    /// 防止搜索页与软件源搜索页同时触发整批同步。
+    private var isSyncingAll = false
 
     func attach(_ store: ToolStore) {
         self.store = store
@@ -83,7 +85,9 @@ final class SourceManager: ObservableObject {
     // MARK: - 同步
 
     func sync(sourceID: String) async {
-        guard let index = sources.firstIndex(where: { $0.id == sourceID }) else { return }
+        // 同一来源已有请求时直接复用现有同步，避免重复网络请求。
+        guard !syncing.contains(sourceID),
+              let index = sources.firstIndex(where: { $0.id == sourceID }) else { return }
         syncing.insert(sourceID)
         defer { syncing.remove(sourceID) }
         let url = sources[index].url
@@ -108,6 +112,10 @@ final class SourceManager: ObservableObject {
     }
 
     func syncAll() async {
+        // 两个搜索页面可能在相近时间进入；整批同步只允许同时运行一份。
+        guard !isSyncingAll else { return }
+        isSyncingAll = true
+        defer { isSyncingAll = false }
         await withTaskGroup(of: Void.self) { group in
             if store?.settings.builtinSourceEnabled == true {
                 group.addTask { await self.syncBuiltin() }
@@ -120,7 +128,9 @@ final class SourceManager: ObservableObject {
 
     /// 同步内置软件源。
     func syncBuiltin() async {
-        guard let store, store.settings.builtinSourceEnabled else { return }
+        // reloadBuiltin 与 syncAll 可能同时请求内置源。
+        guard !syncing.contains(Self.builtinID),
+              let store, store.settings.builtinSourceEnabled else { return }
         let url = store.settings.builtinSourceURL
         syncing.insert(Self.builtinID)
         defer { syncing.remove(Self.builtinID) }

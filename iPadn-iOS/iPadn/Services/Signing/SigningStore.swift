@@ -50,6 +50,7 @@ struct SigningProfile: Identifiable, Codable, Hashable, Sendable {
     var entitlementsData: Data?
     var entitlementKeys: [String]?
     var entitlementDescriptions: [String: String]?
+    var profileUUID: String? = nil
     var importedAt: Date
 
     var isWildcard: Bool { bundleIDPattern.contains("*") }
@@ -72,6 +73,8 @@ enum SigningStoreError: LocalizedError {
     case emptyFile
     case fileWriteFailed
     case keychainUnavailable
+    case certificateAlreadyExists
+    case profileAlreadyExists
 
     var errorDescription: String? {
         switch self {
@@ -81,6 +84,8 @@ enum SigningStoreError: LocalizedError {
         case .emptyFile: return "文件为空"
         case .fileWriteFailed: return "文件写入失败"
         case .keychainUnavailable: return "系统钥匙串暂时不可用，证书未导入，请稍后重试"
+        case .certificateAlreadyExists: return "证书已存在，无需重复导入"
+        case .profileAlreadyExists: return "描述文件已存在，无需重复导入"
         }
     }
 }
@@ -212,13 +217,15 @@ final class SigningStore: ObservableObject {
         return legacyPassword
     }
 
-    func importCertificate(data: Data, originalFileName: String, password: String, displayName: String) throws -> SigningCertificate {
+    func importCertificate(data: Data, originalFileName: String, password: String, displayName: String) async throws -> SigningCertificate {
         guard !data.isEmpty else { throw SigningStoreError.emptyFile }
-        let metadata: SigningParser.CertificateMetadata
-        do {
-            metadata = try SigningParser.certificate(data: data, password: password)
-        } catch {
-            throw error
+        let metadata = try await Task.detached(priority: .userInitiated) {
+            try SigningParser.certificate(data: data, password: password)
+        }.value
+        if let fingerprint = metadata.fingerprint?.replacingOccurrences(of: ":", with: "").uppercased(),
+           !fingerprint.isEmpty,
+           certificates.contains(where: { $0.fingerprint?.replacingOccurrences(of: ":", with: "").uppercased() == fingerprint }) {
+            throw SigningStoreError.certificateAlreadyExists
         }
         let fallbackName = (originalFileName as NSString).deletingPathExtension
         let resolvedCommonName = metadata.commonName.isEmpty ? fallbackName : metadata.commonName
@@ -259,9 +266,23 @@ final class SigningStore: ObservableObject {
         return certificate
     }
 
-    func importProfile(data: Data, originalFileName: String) throws -> SigningProfile {
+    func importProfile(data: Data, originalFileName: String) async throws -> SigningProfile {
         guard !data.isEmpty else { throw SigningStoreError.emptyFile }
-        let metadata = try SigningParser.profile(data: data)
+        let metadata = try await Task.detached(priority: .userInitiated) {
+            try SigningParser.profile(data: data)
+        }.value
+        if let profileUUID = metadata.uuid?.lowercased(),
+           profiles.contains(where: { $0.profileUUID?.lowercased() == profileUUID }) {
+            throw SigningStoreError.profileAlreadyExists
+        }
+        if metadata.uuid == nil {
+            let digest = SHA256.hash(data: data).map { String(format: "%02X", $0) }.joined()
+            let isDuplicate = profiles.contains { profile in
+                guard let existing = try? Data(contentsOf: profileURL(for: profile)) else { return false }
+                return SHA256.hash(data: existing).map { String(format: "%02X", $0) }.joined() == digest
+            }
+            if isDuplicate { throw SigningStoreError.profileAlreadyExists }
+        }
         let id = UUID()
         let fileName = "\(id.uuidString).mobileprovision"
         let destination = profilesDirectory.appendingPathComponent(fileName)
@@ -290,6 +311,7 @@ final class SigningStore: ObservableObject {
             entitlementsData: metadata.entitlementsData,
             entitlementKeys: metadata.entitlementKeys,
             entitlementDescriptions: metadata.entitlementDescriptions,
+            profileUUID: metadata.uuid,
             importedAt: Date()
         )
         profiles.append(profile)
@@ -464,7 +486,7 @@ final class SigningStore: ObservableObject {
         var enriched = false
         for index in profiles.indices {
             let item = profiles[index]
-            guard item.certificates == nil || item.entitlementsData == nil || item.entitlementKeys == nil || item.provisionedDevices == nil else { continue }
+            guard item.certificates == nil || item.entitlementsData == nil || item.entitlementKeys == nil || item.provisionedDevices == nil || item.profileUUID == nil else { continue }
             guard let data = try? Data(contentsOf: profilesDirectory.appendingPathComponent(item.fileName)),
                   let metadata = try? SigningParser.profile(data: data) else { continue }
             var updated = item
@@ -472,6 +494,7 @@ final class SigningStore: ObservableObject {
             updated.entitlementsData = metadata.entitlementsData
             updated.entitlementKeys = metadata.entitlementKeys
             updated.entitlementDescriptions = metadata.entitlementDescriptions
+            updated.profileUUID = metadata.uuid
             updated.provisionsAllDevices = metadata.provisionsAllDevices
             updated.provisionedDevices = metadata.provisionedDevices
             profiles[index] = updated
@@ -507,7 +530,7 @@ final class SigningStore: ObservableObject {
 }
 
 enum SigningParser {
-    struct CertificateMetadata {
+    struct CertificateMetadata: Sendable {
         let commonName: String
         let teamID: String
         let expiresAt: Date?
@@ -518,8 +541,9 @@ enum SigningParser {
         var subject: String? = nil
     }
 
-    struct ProfileMetadata {
+    struct ProfileMetadata: Sendable {
         let name: String
+        var uuid: String? = nil
         let applicationIdentifier: String
         let bundleIDPattern: String
         let teamID: String
@@ -633,6 +657,7 @@ enum SigningParser {
 
         return ProfileMetadata(
             name: name,
+            uuid: plist["UUID"] as? String,
             applicationIdentifier: applicationIdentifier,
             bundleIDPattern: bundleIDPattern,
             teamID: teamNames.first ?? "",

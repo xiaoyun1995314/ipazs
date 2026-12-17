@@ -14,6 +14,7 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 import PhotosUI
+import ZIPFoundation
 
 // MARK: - 证书管理页
 
@@ -39,6 +40,7 @@ struct SigningCertificatesView: View {
     @State private var p12OriginalFileName = "证书.p12"
     @State private var p12Password = ""
     @State private var p12Importing = false
+    @State private var credentialImporting = false
     @State private var issue: String?
     @State private var deletingCertificate: SigningCertificate?
     @State private var deletingProfile: SigningProfile?
@@ -53,7 +55,7 @@ struct SigningCertificatesView: View {
         case profiles
     }
 
-    private enum ImportKind { case p12, profile }
+    private enum ImportKind { case p12, profile, zip }
 
     var body: some View {
         Group {
@@ -67,6 +69,11 @@ struct SigningCertificatesView: View {
 
     private var content: some View {
         Form {
+            if credentialImporting {
+                Section {
+                    ProgressView("正在导入证书或描述文件…")
+                }
+            }
             if mode == nil {
                 certificateSection
                 profileSection
@@ -105,7 +112,10 @@ struct SigningCertificatesView: View {
                 let result = pendingImportResult
                 pendingImportResult = nil
                 if let result {
-                    handleImportResult(result)
+                    Task { @MainActor in
+                        await Task.yield()
+                        await handleImportResult(result)
+                    }
                 }
             }) {
                 PackageDocumentPicker { result in
@@ -199,6 +209,14 @@ struct SigningCertificatesView: View {
             } label: {
                 Label("导入 p12 证书", systemImage: "square.and.arrow.down")
             }
+            .disabled(credentialImporting)
+            Button {
+                importKind = .zip
+                importing = true
+            } label: {
+                Label("导入证书 ZIP（可包含描述文件）", systemImage: "archivebox")
+            }
+            .disabled(credentialImporting)
         } header: {
             Text("证书（p12）")
         } footer: {
@@ -259,6 +277,7 @@ struct SigningCertificatesView: View {
             } label: {
                 Label("导入 mobileprovision", systemImage: "square.and.arrow.down")
             }
+            .disabled(credentialImporting)
         } header: {
             Text("描述文件（mobileprovision）")
         }
@@ -406,7 +425,9 @@ struct SigningCertificatesView: View {
 
     // MARK: 导入处理
 
-    private func handleImportResult(_ result: Result<(data: Data, fileName: String), Error>) {
+    private func handleImportResult(_ result: Result<(data: Data, fileName: String), Error>) async {
+        credentialImporting = true
+        defer { credentialImporting = false }
         do {
             let imported = try result.get()
             switch importKind {
@@ -416,13 +437,21 @@ struct SigningCertificatesView: View {
                 p12Password = ""
             case .profile:
                 do {
-                    try signing.importProfile(data: imported.data, originalFileName: imported.fileName)
+                    try await signing.importProfile(data: imported.data, originalFileName: imported.fileName)
                     store.infoMessage = AppText.text("添加成功")
                     issue = nil
                 } catch {
-                    issue = error.localizedDescription
-                    store.errorMessage = error.localizedDescription
+                    if let signingError = error as? SigningStoreError,
+                       case .profileAlreadyExists = signingError {
+                        issue = nil
+                        store.infoMessage = AppText.text("描述文件已存在")
+                    } else {
+                        issue = error.localizedDescription
+                        store.errorMessage = error.localizedDescription
+                    }
                 }
+            case .zip:
+                await importCredentialArchive(data: imported.data)
             }
         } catch {
             issue = error.localizedDescription
@@ -431,26 +460,143 @@ struct SigningCertificatesView: View {
     }
 
     private func importP12() {
-        guard let data = pendingP12Data else { return }
+        guard let data = pendingP12Data, !p12Importing else { return }
         p12Importing = true
         let password = p12Password
+        let fileName = p12OriginalFileName
         Task { @MainActor in
             defer { p12Importing = false }
             do {
-                try signing.importCertificate(data: data,
-                                              originalFileName: p12OriginalFileName,
-                                              password: password,
-                                              displayName: "")
+                try await signing.importCertificate(data: data,
+                                                     originalFileName: fileName,
+                                                     password: password,
+                                                     displayName: "")
                 pendingP12Data = nil
                 p12OriginalFileName = "证书.p12"
                 p12Password = ""
                 issue = nil
                 store.infoMessage = AppText.text("添加成功")
             } catch {
-                issue = error.localizedDescription
-                store.errorMessage = error.localizedDescription
+                if let signingError = error as? SigningStoreError,
+                   case .certificateAlreadyExists = signingError {
+                    pendingP12Data = nil
+                    p12OriginalFileName = "证书.p12"
+                    p12Password = ""
+                    issue = nil
+                    store.infoMessage = AppText.text("证书已存在")
+                } else {
+                    issue = error.localizedDescription
+                    store.errorMessage = error.localizedDescription
+                }
             }
         }
+    }
+
+    private func importCredentialArchive(data: Data) async {
+        do {
+            let contents = try extractCredentialArchive(data: data)
+            var addedProfiles = 0
+            var duplicateProfiles = 0
+            for item in contents.profiles {
+                do {
+                    try await signing.importProfile(data: item.data, originalFileName: item.fileName)
+                    addedProfiles += 1
+                } catch {
+                    if let signingError = error as? SigningStoreError,
+                       case .profileAlreadyExists = signingError {
+                        duplicateProfiles += 1
+                    } else {
+                        throw error
+                    }
+                }
+            }
+
+            issue = nil
+            if let certificate = contents.certificate {
+                pendingP12Data = certificate.data
+                p12OriginalFileName = certificate.fileName
+                p12Password = ""
+                store.infoMessage = AppText.text("描述文件新增 \(addedProfiles) 个，重复跳过 \(duplicateProfiles) 个；请输入证书密码")
+            } else {
+                store.infoMessage = AppText.text("ZIP 导入完成：新增描述文件 \(addedProfiles) 个，重复跳过 \(duplicateProfiles) 个")
+            }
+        } catch {
+            issue = error.localizedDescription
+            store.errorMessage = error.localizedDescription
+        }
+    }
+
+    private func extractCredentialArchive(data: Data) throws -> (profiles: [(data: Data, fileName: String)], certificate: (data: Data, fileName: String)?) {
+        let archiveURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("signing-credentials-\(UUID().uuidString).zip")
+        defer { try? FileManager.default.removeItem(at: archiveURL) }
+        try data.write(to: archiveURL, options: .atomic)
+        let archive = try Archive(url: archiveURL, accessMode: .read)
+
+        let maximumEntries = 1_000
+        let maximumExpandedBytes: UInt64 = 100 * 1024 * 1024
+        let maximumCredentialBytes: UInt64 = 50 * 1024 * 1024
+        var entryCount = 0
+        var expandedBytes: UInt64 = 0
+        var profiles: [(data: Data, fileName: String)] = []
+        var certificates: [(data: Data, fileName: String)] = []
+
+        for entry in archive {
+            entryCount += 1
+            guard entryCount <= maximumEntries else {
+                throw NSError(domain: "SigningCenter", code: 10,
+                              userInfo: [NSLocalizedDescriptionKey: "ZIP 文件条目过多，已停止导入"])
+            }
+            let (nextTotal, overflow) = expandedBytes.addingReportingOverflow(entry.uncompressedSize)
+            guard !overflow, nextTotal <= maximumExpandedBytes else {
+                throw NSError(domain: "SigningCenter", code: 11,
+                              userInfo: [NSLocalizedDescriptionKey: "ZIP 解压数据过大，已停止导入"])
+            }
+            expandedBytes = nextTotal
+
+            guard entry.type == .file,
+                  !entry.path.hasPrefix("/"),
+                  !entry.path.split(separator: "/").contains(where: { $0 == ".." || $0.hasPrefix(".") }) else { continue }
+
+            let fileName = URL(fileURLWithPath: entry.path).lastPathComponent
+            let ext = URL(fileURLWithPath: fileName).pathExtension.lowercased()
+            let isCertificate = ext == "p12" || ext == "pfx"
+            let isProfile = ext == "mobileprovision"
+            guard isCertificate || isProfile else { continue }
+            guard entry.uncompressedSize <= maximumCredentialBytes else {
+                throw NSError(domain: "SigningCenter", code: 12,
+                              userInfo: [NSLocalizedDescriptionKey: "证书或描述文件超过 50 MB，已停止导入"])
+            }
+
+            var extracted = Data()
+            let checksum = try archive.extract(entry, consumer: { chunk in
+                guard extracted.count + chunk.count <= Int(maximumCredentialBytes) else {
+                    throw NSError(domain: "SigningCenter", code: 13,
+                                  userInfo: [NSLocalizedDescriptionKey: "证书文件解压后过大"])
+                }
+                extracted.append(chunk)
+            })
+            guard checksum == entry.checksum, !extracted.isEmpty else {
+                throw NSError(domain: "SigningCenter", code: 14,
+                              userInfo: [NSLocalizedDescriptionKey: "ZIP 内文件校验失败：\(fileName)"])
+            }
+
+            if isCertificate {
+                certificates.append((data: extracted, fileName: fileName))
+            } else {
+                profiles.append((data: extracted, fileName: fileName))
+            }
+        }
+
+        guard certificates.count <= 1 else {
+            throw NSError(domain: "SigningCenter", code: 15,
+                          userInfo: [NSLocalizedDescriptionKey: "ZIP 内包含多个证书，请每个 ZIP 放置一个证书后再导入"])
+        }
+        guard !profiles.isEmpty || !certificates.isEmpty else {
+            throw NSError(domain: "SigningCenter", code: 16,
+                          userInfo: [NSLocalizedDescriptionKey: "ZIP 内没有找到 .p12、.pfx 或 .mobileprovision 文件"])
+        }
+        return (profiles: profiles, certificate: certificates.first)
     }
 
     private var passwordSheet: some View {
@@ -476,7 +622,16 @@ struct SigningCertificatesView: View {
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("导入") { importP12() }.disabled(p12Importing)
+                    Button {
+                        importP12()
+                    } label: {
+                        if p12Importing {
+                            ProgressView()
+                        } else {
+                            Text("导入")
+                        }
+                    }
+                    .disabled(p12Importing)
                 }
             }
         }
