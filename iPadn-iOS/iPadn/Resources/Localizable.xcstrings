@@ -128729,6 +128729,201 @@
         }
       }
     },
+      "项目信息": {
+        "localizations": {
+          "zh-Hans": { "stringUnit": { "state": "translated", "value": "项目信息" } },
+          "en": { "stringUnit": { "state": "translated", "value": "Project Info" } },
+          "zh-Hant": { "stringUnit": { "state": "translated", "value": "專案資訊" } },
+          "ja": { "stringUnit": { "state": "translated", "value": "プロジェクト情報" } },
+          "ko": { "stringUnit": { "state": "translated", "value": "프로젝트 정보" } },
+          "ru": { "stringUnit": { "state": "translated", "value": "Информация о проекте" } },
+          "es": { "stringUnit": { "state": "translated", "value": "Información del proyecto" } },
+          "fr": { "stringUnit": { "state": "translated", "value": "Informations sur le projet" } },
+          "de": { "stringUnit": { "state": "translated", "value": "Projektinformationen" } },
+          "pt-BR": { "stringUnit": { "state": "translated", "value": "Informações do projeto" } },
+          "ar": { "stringUnit": { "state": "translated", "value": "معلومات المشروع" } }
+        }
+      },
+      "当前版本": {
+        "localizations": {
+          "zh-Hans": { "stringUnit": { "state": "translated", "value": "当前版本" } },
+          "en": { "stringUnit": { "state": "translated", "value": "Installed Version" } },
+          "zh-Hant": { "stringUnit": { "state": "translated", "value": "目前版本" } },
+          "ja": { "stringUnit": { "state": "translated", "value": "インストール済みバージョン" } },
+          "ko": { "stringUnit": { "state": "translated", "value": "설치된 버전" } },
+          "ru": { "stringUnit": { "state": "translated", "value": "Установленная версия" } },
+          "es": { "stringUnit": { "state": "translated", "value": "Versión instalada" } },
+          "fr": { "stringUnit": { "state": "translated", "value": "Version installée" } },
+          "de": { "stringUnit": { "state": "translated", "value": "Installierte Version" } },
+          "pt-BR": { "stringUnit": { "state": "translated", "value": "Versão instalada" } },
+          "ar": { "stringUnit": { "state": "translated", "value": "الإصدار المثبّت" } }
+        }
+      },
+      "最新版本": {
+        "localizations": {
+          "zh-Hans": { "stringUnit": { "state": "translated", "value": "最新版本" } },
+          "en": { "stringUnit": { "state": "translated", "value": "Latest Release" } },
+          "zh-Hant": { "stringUnit": { "state": "translated", "value": "最新版本" } },
+          "ja": { "stringUnit": { "state": "translated", "value": "最新リリース" } },
+          "ko": { "stringUnit": { "state": "translated", "value": "최신 릴리스" } },
+          "ru": { "stringUnit": { "state": "translated", "value": "Последний выпуск" } },
+          "es": { "stringUnit": { "state": "translated", "value": "Última versión" } },
+          "fr": { "stringUnit": { "state": "translated", "value": "Dernière version" } },
+          "de": { "stringUnit": { "state": "translated", "value": "Neueste Version" } },
+          "pt-BR": { "stringUnit": { "state": "translated", "value": "Versão mais recente" } },
+          "ar": { "stringUnit": { "state": "translated", "value": "أحدث إصدار" } }
+        }
+      },
+      "下载量": {
+        "localizations": {
+          "zh-Hans": { "stringUnit": { "state": "translated", "value": "下载量" } },
+          "en": { "stringUnit": { "state": "translated", "value": "Downloads" } },
+          "zh-Hant": { "stringUnit": { "state": "translated", "value": "下載量" } },
+          "ja": { "stringUnit": { "state": "translated", "value": "ダウンロード数" } },
+          "ko": { "stringUnit": { "state": "translated", "value": "다운로드 수" } },
+          "ru": { "stringUnit": { "state": "translated", "value": "Количество загрузок" } },
+          "es": { "stringUnit": { "state": "translated", "value": "Descargas" } },
+          "fr": { "stringUnit": { "state": "translated", "value": "Téléchargements" } },
+          "de": { "stringUnit": { "state": "translated", "value": "Downloads" } },
+          "pt-BR": { "stringUnit": { "state": "translated", "value": "Downloads" } },
+          "ar": { "stringUnit": { "state": "translated", "value": "عدد التنزيلات" } }
+        }
+      },
+      "开源许可证 · GPL-2.0-or-later": {
+        "localizations": {
+          "zh-Hans": { "stringUnit": { "state": "translated", "value": "开源许可证 · GPL-2.0-or-later" } },
+          "en": { "stringUnit": { "state": "translated", "value": "Open-Source License · GPL-2.0-or-later" } },
+          "zh-Hant": { "stringUnit": { "state": "translated", "value": "開源授權 · GPL-2.0-or-later" } },
+          "ja": { "stringUnit": { "state": "translated", "value": "オープンソースライセンス · GPL-2.0-or-later" } },
+          "ko": { "stringUnit": { "state": "translated", "value": "오픈 소스 라이선스 · GPL-2.0-or-later" } },
+          "ru": { "stringUnit": { "state": "translated", "value": "Лицензия с открытым исходным кодом · GPL-2.0-or-later" } },
+          "es": { "stringUnit": { "state": "translated", "value": "Licencia de código abierto · GPL-2.0-or-later" } },
+          "fr": { "stringUnit": { "state": "translated", "value": "Licence open source · GPL-2.0-or-later" } },
+          "de": { "stringUnit": { "state": "translated", "value": "Open-Source-Lizenz · GPL-2.0-or-later" } },
+          "pt-BR": { "stringUnit": { "state": "translated", "value": "Licença de código aberto · GPL-2.0-or-later" } },
+          "ar": { "stringUnit": { "state": "translated", "value": "رخصة مفتوحة المصدر · GPL-2.0-or-later" } }
+        }
+      },
+      "项目链接": {
+        "localizations": {
+          "zh-Hans": { "stringUnit": { "state": "translated", "value": "项目链接" } },
+          "en": { "stringUnit": { "state": "translated", "value": "Project Links" } },
+          "zh-Hant": { "stringUnit": { "state": "translated", "value": "專案連結" } },
+          "ja": { "stringUnit": { "state": "translated", "value": "プロジェクトリンク" } },
+          "ko": { "stringUnit": { "state": "translated", "value": "프로젝트 링크" } },
+          "ru": { "stringUnit": { "state": "translated", "value": "Ссылки проекта" } },
+          "es": { "stringUnit": { "state": "translated", "value": "Enlaces del proyecto" } },
+          "fr": { "stringUnit": { "state": "translated", "value": "Liens du projet" } },
+          "de": { "stringUnit": { "state": "translated", "value": "Projektlinks" } },
+          "pt-BR": { "stringUnit": { "state": "translated", "value": "Links do projeto" } },
+          "ar": { "stringUnit": { "state": "translated", "value": "روابط المشروع" } }
+        }
+      },
+      "简体中文 README": {
+        "localizations": {
+          "zh-Hans": { "stringUnit": { "state": "translated", "value": "简体中文 README" } },
+          "en": { "stringUnit": { "state": "translated", "value": "Simplified Chinese README" } },
+          "zh-Hant": { "stringUnit": { "state": "translated", "value": "簡體中文 README" } },
+          "ja": { "stringUnit": { "state": "translated", "value": "簡体字中国語 README" } },
+          "ko": { "stringUnit": { "state": "translated", "value": "중국어 간체 README" } },
+          "ru": { "stringUnit": { "state": "translated", "value": "README на упрощённом китайском" } },
+          "es": { "stringUnit": { "state": "translated", "value": "README en chino simplificado" } },
+          "fr": { "stringUnit": { "state": "translated", "value": "README en chinois simplifié" } },
+          "de": { "stringUnit": { "state": "translated", "value": "README auf vereinfachtem Chinesisch" } },
+          "pt-BR": { "stringUnit": { "state": "translated", "value": "README em chinês simplificado" } },
+          "ar": { "stringUnit": { "state": "translated", "value": "README بالصينية المبسطة" } }
+        }
+      },
+      "English README": {
+        "localizations": {
+          "zh-Hans": { "stringUnit": { "state": "translated", "value": "English README" } },
+          "en": { "stringUnit": { "state": "translated", "value": "English README" } },
+          "zh-Hant": { "stringUnit": { "state": "translated", "value": "English README" } },
+          "ja": { "stringUnit": { "state": "translated", "value": "英語版 README" } },
+          "ko": { "stringUnit": { "state": "translated", "value": "영어 README" } },
+          "ru": { "stringUnit": { "state": "translated", "value": "README на английском" } },
+          "es": { "stringUnit": { "state": "translated", "value": "README en inglés" } },
+          "fr": { "stringUnit": { "state": "translated", "value": "README en anglais" } },
+          "de": { "stringUnit": { "state": "translated", "value": "Englisches README" } },
+          "pt-BR": { "stringUnit": { "state": "translated", "value": "README em inglês" } },
+          "ar": { "stringUnit": { "state": "translated", "value": "README باللغة الإنجليزية" } }
+        }
+      },
+      "TestFlight 使用说明": {
+        "localizations": {
+          "zh-Hans": { "stringUnit": { "state": "translated", "value": "TestFlight 使用说明" } },
+          "en": { "stringUnit": { "state": "translated", "value": "TestFlight Guide" } },
+          "zh-Hant": { "stringUnit": { "state": "translated", "value": "TestFlight 使用說明" } },
+          "ja": { "stringUnit": { "state": "translated", "value": "TestFlight ガイド" } },
+          "ko": { "stringUnit": { "state": "translated", "value": "TestFlight 사용 안내" } },
+          "ru": { "stringUnit": { "state": "translated", "value": "Руководство по TestFlight" } },
+          "es": { "stringUnit": { "state": "translated", "value": "Guía de TestFlight" } },
+          "fr": { "stringUnit": { "state": "translated", "value": "Guide TestFlight" } },
+          "de": { "stringUnit": { "state": "translated", "value": "TestFlight-Anleitung" } },
+          "pt-BR": { "stringUnit": { "state": "translated", "value": "Guia do TestFlight" } },
+          "ar": { "stringUnit": { "state": "translated", "value": "دليل TestFlight" } }
+        }
+      },
+      "安装下载的应用": {
+        "localizations": {
+          "zh-Hans": { "stringUnit": { "state": "translated", "value": "安装下载的应用" } },
+          "en": { "stringUnit": { "state": "translated", "value": "Install a Downloaded App" } },
+          "zh-Hant": { "stringUnit": { "state": "translated", "value": "安裝下載的應用程式" } },
+          "ja": { "stringUnit": { "state": "translated", "value": "ダウンロードしたアプリをインストール" } },
+          "ko": { "stringUnit": { "state": "translated", "value": "다운로드한 앱 설치" } },
+          "ru": { "stringUnit": { "state": "translated", "value": "Установка загруженного приложения" } },
+          "es": { "stringUnit": { "state": "translated", "value": "Instalar una app descargada" } },
+          "fr": { "stringUnit": { "state": "translated", "value": "Installer une app téléchargée" } },
+          "de": { "stringUnit": { "state": "translated", "value": "Eine geladene App installieren" } },
+          "pt-BR": { "stringUnit": { "state": "translated", "value": "Instalar um app baixado" } },
+          "ar": { "stringUnit": { "state": "translated", "value": "تثبيت تطبيق تم تنزيله" } }
+        }
+      },
+      "常见问题": {
+        "localizations": {
+          "zh-Hans": { "stringUnit": { "state": "translated", "value": "常见问题" } },
+          "en": { "stringUnit": { "state": "translated", "value": "FAQ" } },
+          "zh-Hant": { "stringUnit": { "state": "translated", "value": "常見問題" } },
+          "ja": { "stringUnit": { "state": "translated", "value": "よくある質問" } },
+          "ko": { "stringUnit": { "state": "translated", "value": "자주 묻는 질문" } },
+          "ru": { "stringUnit": { "state": "translated", "value": "Частые вопросы" } },
+          "es": { "stringUnit": { "state": "translated", "value": "Preguntas frecuentes" } },
+          "fr": { "stringUnit": { "state": "translated", "value": "FAQ" } },
+          "de": { "stringUnit": { "state": "translated", "value": "Häufige Fragen" } },
+          "pt-BR": { "stringUnit": { "state": "translated", "value": "Perguntas frequentes" } },
+          "ar": { "stringUnit": { "state": "translated", "value": "الأسئلة الشائعة" } }
+        }
+      },
+      "支持 ipazs": {
+        "localizations": {
+          "zh-Hans": { "stringUnit": { "state": "translated", "value": "支持 ipazs" } },
+          "en": { "stringUnit": { "state": "translated", "value": "Support ipazs" } },
+          "zh-Hant": { "stringUnit": { "state": "translated", "value": "支持 ipazs" } },
+          "ja": { "stringUnit": { "state": "translated", "value": "ipazs を応援" } },
+          "ko": { "stringUnit": { "state": "translated", "value": "ipazs 후원하기" } },
+          "ru": { "stringUnit": { "state": "translated", "value": "Поддержать ipazs" } },
+          "es": { "stringUnit": { "state": "translated", "value": "Apoyar ipazs" } },
+          "fr": { "stringUnit": { "state": "translated", "value": "Soutenir ipazs" } },
+          "de": { "stringUnit": { "state": "translated", "value": "ipazs unterstützen" } },
+          "pt-BR": { "stringUnit": { "state": "translated", "value": "Apoiar o ipazs" } },
+          "ar": { "stringUnit": { "state": "translated", "value": "ادعم ipazs" } }
+        }
+      },
+      "下载量暂时无法获取：%@": {
+        "localizations": {
+          "zh-Hans": { "stringUnit": { "state": "translated", "value": "下载量暂时无法获取：%@" } },
+          "en": { "stringUnit": { "state": "translated", "value": "Download count temporarily unavailable: %@" } },
+          "zh-Hant": { "stringUnit": { "state": "translated", "value": "暫時無法取得下載量：%@" } },
+          "ja": { "stringUnit": { "state": "translated", "value": "ダウンロード数を一時的に取得できません：%@" } },
+          "ko": { "stringUnit": { "state": "translated", "value": "다운로드 수를 일시적으로 가져올 수 없습니다: %@" } },
+          "ru": { "stringUnit": { "state": "translated", "value": "Не удалось временно получить число загрузок: %@" } },
+          "es": { "stringUnit": { "state": "translated", "value": "El recuento de descargas no está disponible temporalmente: %@" } },
+          "fr": { "stringUnit": { "state": "translated", "value": "Le nombre de téléchargements est temporairement indisponible : %@" } },
+          "de": { "stringUnit": { "state": "translated", "value": "Download-Zahl vorübergehend nicht verfügbar: %@" } },
+          "pt-BR": { "stringUnit": { "state": "translated", "value": "A contagem de downloads está temporariamente indisponível: %@" } },
+          "ar": { "stringUnit": { "state": "translated", "value": "عدد التنزيلات غير متاح مؤقتًا: %@" } }
+        }
+      },
     "验证码未通过 Apple 验证（可能输入有误、已过期或填入了旧短信验证码）。请重试并等待最新验证码送达后再输入。": {
       "localizations": {
         "zh-Hans": {
