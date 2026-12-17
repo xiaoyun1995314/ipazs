@@ -2487,6 +2487,13 @@ private struct ZIPPluginSelectionSheet: View {
 
     private func importSelected() {
         guard root != nil else { return }
+        let selectedCertificateCount = files.filter {
+            selected.contains($0.path) && ["p12", "pfx"].contains($0.pathExtension.lowercased())
+        }.count
+        guard selectedCertificateCount <= 1 else {
+            issue = "每个 ZIP 最多选择一个 p12 / pfx 证书，请分开导入。"
+            return
+        }
         importing = true
         issue = nil
         Task { @MainActor in
