@@ -151,6 +151,13 @@ private struct AccountsListContent: View {
                         }
                 }
             }
+            Section {
+                NavigationLink(value: AccountRoute.support) {
+                    Label("关于 ipazs", systemImage: "info.circle")
+                        .font(.body.weight(.bold))
+                }
+                .accessibilityIdentifier("accounts.about")
+            }
         }
         .animation(UX.motion(reduceMotion), value: apple.accounts.map(\.id))
         .toolPage().rootTabBar("账号", headerScrolledAway: headerAway)
