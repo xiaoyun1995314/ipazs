@@ -51,7 +51,7 @@ struct SupportView: View {
                         Text(downloadCount?.formatted() ?? "—").monospacedDigit()
                     }
                 }
-                LabeledContent("最低系统", value: "iOS / iPadOS \(minimumOSVersion)+")
+                LabeledContent("最低系统", value: "iOS / iPadOS 16.0+")
                 Link(destination: SupportLinks.license) {
                     Label("开源许可证 · GPL-2.0-or-later", systemImage: "scale.3d")
                 }
@@ -98,10 +98,6 @@ struct SupportView: View {
         }
     }
 
-    private var minimumOSVersion: String {
-        let version = Bundle.main.object(forInfoDictionaryKey: "MinimumOSVersion") as? String ?? "16.0"
-        return version.hasSuffix(".0") ? String(version.dropLast(2)) : version
-    }
 
     private var header: some View {
         VStack(spacing: 14) {
