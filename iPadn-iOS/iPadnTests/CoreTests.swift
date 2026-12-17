@@ -13,6 +13,37 @@ final class CoreTests: XCTestCase {
         AppText.locale = Locale(identifier: "zh-Hans")
     }
 
+    func testCredentialZIPRepairsMissingEndOfCentralDirectoryForP12AndProfile() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let zipURL = root.appendingPathComponent("credentials.zip")
+        let certificateURL = root.appendingPathComponent("certificate.p12")
+        try Data([0x30, 0x82, 0x01, 0x02]).write(to: certificateURL)
+        let profileURL = root.appendingPathComponent("profile.mobileprovision")
+        try Data([0x30, 0x82, 0x03, 0x04]).write(to: profileURL)
+        do {
+            let archive = try Archive(url: zipURL, accessMode: .create)
+            try archive.addEntry(with: "certificate.p12", relativeTo: root)
+            try archive.addEntry(with: "profile.mobileprovision", relativeTo: root)
+        }
+
+        var damaged = try Data(contentsOf: zipURL)
+        let eocd = Data([0x50, 0x4b, 0x05, 0x06])
+        guard let eocdRange = damaged.range(of: eocd) else {
+            XCTFail("Test ZIP has no EOCD")
+            return
+        }
+        damaged.removeSubrange(eocdRange.lowerBound..<damaged.count)
+
+        let repaired = SigningCertificatesView.repairMissingCredentialArchiveDirectory(damaged)
+        XCTAssertGreaterThan(repaired.count, damaged.count)
+        let recovered = try Archive(data: repaired, accessMode: .read)
+        XCTAssertNotNil(recovered["certificate.p12"])
+        XCTAssertNotNil(recovered["profile.mobileprovision"])
+    }
+
     func testPackageCompletionCannotOverwriteSharedIdentifierPrefixAndHandlesLongNames() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
