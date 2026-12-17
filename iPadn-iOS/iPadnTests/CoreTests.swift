@@ -13,6 +13,19 @@ final class CoreTests: XCTestCase {
         AppText.locale = Locale(identifier: "zh-Hans")
     }
 
+    func testGitHubDownloadStatsReadsLatestStableVersionAndTotalsAssets() throws {
+        let data = Data("""
+        [
+          {"tag_name":"v2.6.0-beta.1","prerelease":true,"assets":[{"download_count":5}]},
+          {"tag_name":"v2.5.2","prerelease":false,"assets":[{"download_count":180},{"download_count":11}]},
+          {"tag_name":"2.5.1","prerelease":false,"assets":[{"download_count":0}]}
+        ]
+        """.utf8)
+
+        XCTAssertEqual(try GitHubDownloadStats.summary(in: data),
+                       GitHubDownloadStats.Summary(latestVersion: "2.5.2", totalDownloads: 196))
+    }
+
     func testCredentialZIPRepairsMissingEndOfCentralDirectoryForP12AndProfile() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
