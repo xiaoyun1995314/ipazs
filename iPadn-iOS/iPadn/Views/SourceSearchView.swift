@@ -1,10 +1,10 @@
 import SwiftUI
+import UIKit
 
 /// 软件源聚合搜索：只搜索已添加及内置软件源中同步到的应用。
 struct SourceSearchView: View {
     @ObservedObject var sources: SourceManager
     @State private var searchText = ""
-    @State private var browsing: BrowserLink?
 
     private var filteredApps: [SourceApp] {
         let term = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -101,9 +101,6 @@ struct SourceSearchView: View {
         .toolPage()
         .navigationTitle("软件源搜索")
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(item: $browsing) { link in
-            WebBrowserView(url: link.url)
-        }
         .task {
             if sources.allApps.isEmpty && sources.syncing.isEmpty {
                 await sources.syncAll()
@@ -117,7 +114,7 @@ struct SourceSearchView: View {
             sources.enqueue(app)
         case .webpage:
             if let url = app.resolvedWebURL {
-                browsing = BrowserLink(url: url)
+                UIApplication.shared.open(url)
             }
         }
     }
