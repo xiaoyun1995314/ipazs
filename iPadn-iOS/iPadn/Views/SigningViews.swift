@@ -118,7 +118,7 @@ struct SigningCertificatesView: View {
                     }
                 }
             }) {
-                PackageDocumentPicker(asCopy: false) { result in
+                PackageDocumentPicker(contentTypes: [.data], allowsMultipleSelection: false) { result in
                     // 必须在 UIDocumentPicker 回调期间读取文件；等 sheet 关闭后，
                     // 第三方文件提供器可能已撤销临时 URL 的访问授权。
                     switch result {
