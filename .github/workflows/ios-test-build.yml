@@ -1,0 +1,73 @@
+name: Build ipazs (test only)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ipazs-test-build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-test:
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: iPadn-iOS
+        shell: bash
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Select Xcode & print version
+        run: |
+          sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+          xcodebuild -version
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+          cache: false
+
+      - name: Setup Rust
+        run: |
+          if ! command -v rustup >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+          fi
+          if [ -f "$HOME/.cargo/env" ]; then
+            source "$HOME/.cargo/env"
+          fi
+          rustup target add aarch64-apple-ios
+          rustc --version
+
+      - name: Build unsigned test IPA
+        run: |
+          set -o pipefail
+          mkdir -p build
+          bash scripts/build_unsigned_ipa.sh 2>&1 | tee build/test-build.log
+          test -s build/iPadn-unsigned.ipa
+        env:
+          CODE_SIGNING_ALLOWED: "NO"
+          CODE_SIGN_IDENTITY: ""
+
+      - name: Upload test IPA artifact
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ipazs-test-${{ github.sha }}
+          path: iPadn-iOS/build/iPadn-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ipazs-test-build-log-${{ github.sha }}
+          path: iPadn-iOS/build/test-build.log
+          if-no-files-found: ignore
+          retention-days: 14
