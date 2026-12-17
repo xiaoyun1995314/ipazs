@@ -296,10 +296,14 @@ enum SourceCatalog {
             let size = latest?.size ?? entry.size ?? 0
             let version = latest?.version ?? entry.version ?? ""
             let minOS = latest?.minOSVersion ?? entry.minOSVersion
-            let appID = entry.appID ?? bundleID
+            // 列表行标识必须区分同一 Bundle ID 下的不同独立条目。
+            // appID 有效时优先使用；未配置时退回下载地址，不能使用 Bundle ID，
+            // 否则同一 APP 的不同版本/不同改版包会被 SwiftUI 当成同一行复用。
+            let appID = entry.appID?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let stableAppID = appID.isEmpty ? dlURL.absoluteString : appID
             let iconURL = (entry.iconURL.flatMap { URL(string: $0, relativeTo: url) ?? URL(string: $0) })
             apps.append(SourceApp(
-                id: appID.isEmpty ? dlString : appID,
+                id: stableAppID,
                 name: entry.name ?? bundleID,
                 bundleID: bundleID,
                 version: version,
