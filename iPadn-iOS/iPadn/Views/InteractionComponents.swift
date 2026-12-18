@@ -67,13 +67,15 @@ extension View {
 
 struct PackageDocumentPicker: UIViewControllerRepresentable {
     var contentTypes: [UTType] = [.data, .archive, .folder, .package]
+    var asCopy = true
+    var allowsMultipleSelection = true
     let completion: (Result<[URL], Error>) -> Void
     func makeCoordinator() -> Coordinator { Coordinator(completion: completion) }
     func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
         // Providers disagree about the IPA UTI. Allow files here, then validate the
         // extension and archive contents in the import service instead of disabling IPAs.
-        let picker = UIDocumentPickerViewController(forOpeningContentTypes: contentTypes, asCopy: true)
-        picker.allowsMultipleSelection = true
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: contentTypes, asCopy: asCopy)
+        picker.allowsMultipleSelection = allowsMultipleSelection
         picker.delegate = context.coordinator
         return picker
     }

@@ -2362,22 +2362,26 @@ private struct ZIPPluginSelectionSheet: View {
     @State private var loading = true
     @State private var importing = false
     @State private var issue: String?
+    @State private var pendingCertificateData: Data?
+    @State private var pendingCertificateName = "证书.p12"
+    @State private var certificatePassword = ""
+    @State private var showingCertificatePassword = false
 
     var body: some View {
         NavigationStack {
             List {
                 Section {
                     Text(job.app.name).font(.headline)
-                    Text("只列出 ZIP 内可识别的插件。勾选后导入插件库，原 ZIP 会保留。")
+                    Text("列出 ZIP 内的插件、证书和描述文件。勾选插件可导入插件库；证书和描述文件会导入签名中心，原 ZIP 保留。")
                         .font(.caption).foregroundStyle(.secondary)
-                    Picker("保存到", selection: Binding(get: { destination ?? "" }, set: { destination = $0.isEmpty ? nil : $0 })) {
+                    Picker("插件保存到", selection: Binding(get: { destination ?? "" }, set: { destination = $0.isEmpty ? nil : $0 })) {
                         Text("默认插件库").tag("")
                         ForEach(folders, id: \.self) { Text($0).tag($0) }
                     }
                 }
-                Section("插件清单（\(files.count)）") {
+                Section("ZIP 文件清单（\(files.count)）") {
                     if loading { ProgressView("正在读取 ZIP…") }
-                    else if files.isEmpty { Text("没有找到可识别的插件").foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .center).padding(.vertical, 24) }
+                    else if files.isEmpty { Text("没有找到可识别的文件").foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .center).padding(.vertical, 24) }
                     else {
                         Button(selected.count == files.count ? "取消全选" : "全选") {
                             selected = selected.count == files.count ? [] : Set(files.map { $0.path })
@@ -2389,11 +2393,13 @@ private struct ZIPPluginSelectionSheet: View {
                                 HStack {
                                     Image(systemName: selected.contains(file.path) ? "checkmark.circle.fill" : "circle")
                                         .foregroundStyle(selected.contains(file.path) ? Color.accentColor : Color.secondary)
-                                    VStack(alignment: .leading) {
+                                    VStack(alignment: .leading, spacing: 3) {
                                         Text(file.lastPathComponent).lineLimit(1)
                                         Text(file.path.replacingOccurrences(of: root?.path ?? "", with: ""))
                                             .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                                     }
+                                    Spacer()
+                                    Text(Self.fileTypeLabel(file)).font(.caption2).foregroundStyle(.secondary)
                                 }
                             }.buttonStyle(.plain)
                         }
@@ -2401,14 +2407,44 @@ private struct ZIPPluginSelectionSheet: View {
                 }
                 if let issue { Section { Text(issue).foregroundStyle(.red) } }
             }
-            .navigationTitle("ZIP 插件清单")
+            .navigationTitle("ZIP 文件清单")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(importing ? "导入中…" : "解压所选（\(selected.count)）") { importSelected() }
+                    Button(importing ? "处理中…" : "解压/导入所选（\(selected.count)）") { importSelected() }
                         .disabled(importing || loading || selected.isEmpty)
                 }
+            }
+            .sheet(isPresented: $showingCertificatePassword) {
+                NavigationStack {
+                    Form {
+                        Section {
+                            SecureField("输入 p12 / pfx 密码", text: $certificatePassword)
+                        } header: {
+                            Text("证书密码")
+                        } footer: {
+                            Text("证书密码仅用于本机导入，不会上传。")
+                        }
+                        if let issue { Section { Text(issue).foregroundStyle(.red) } }
+                    }
+                    .navigationTitle("导入证书")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("取消") {
+                                pendingCertificateData = nil
+                                certificatePassword = ""
+                                showingCertificatePassword = false
+                            }
+                        }
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("导入") { importPendingCertificate() }
+                                .disabled(importing || pendingCertificateData == nil)
+                        }
+                    }
+                }
+                .presentationDetents([.medium, .large])
             }
             .task { loadArchive() }
             .onDisappear { if let root { try? FileManager.default.removeItem(at: root) } }
@@ -2430,6 +2466,15 @@ private struct ZIPPluginSelectionSheet: View {
         loading = false
     }
 
+    private static func fileTypeLabel(_ file: URL) -> String {
+        switch file.pathExtension.lowercased() {
+        case "p12", "pfx": return "证书"
+        case "mobileprovision": return "描述文件"
+        case "framework", "bundle", "dylib", "deb", "so": return "插件"
+        default: return "文件"
+        }
+    }
+
     private static func collectPlugins(in root: URL) -> [URL] {
         guard let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]) else { return [] }
         var result: [URL] = []
@@ -2437,25 +2482,84 @@ private struct ZIPPluginSelectionSheet: View {
             let ext = url.pathExtension.lowercased()
             let isDirectory = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
             if ["framework", "bundle"].contains(ext), isDirectory { result.append(url); enumerator.skipDescendants(); continue }
-            if ["deb", "dylib", "so"].contains(ext), !isDirectory { result.append(url) }
+            if ["deb", "dylib", "so", "p12", "pfx", "mobileprovision"].contains(ext), !isDirectory { result.append(url) }
         }
         return result
     }
 
     private func importSelected() {
-        guard let root else { return }
+        guard root != nil else { return }
+        let selectedCertificateCount = files.filter {
+            selected.contains($0.path) && ["p12", "pfx"].contains($0.pathExtension.lowercased())
+        }.count
+        guard selectedCertificateCount <= 1 else {
+            issue = "每个 ZIP 最多选择一个 p12 / pfx 证书，请分开导入。"
+            return
+        }
         importing = true
+        issue = nil
         Task { @MainActor in
-            var count = 0
+            var importedCount = 0
             for file in files where selected.contains(file.path) {
+                let ext = file.pathExtension.lowercased()
                 do {
-                    let importedID = try await manager.importFile(file)
-                    try manager.setPluginFolder(destination, for: importedID)
-                    count += 1
-                } catch { issue = file.lastPathComponent + "：" + error.localizedDescription }
+                    if ext == "mobileprovision" {
+                        do {
+                            try await SigningStore.shared.importProfile(data: Data(contentsOf: file),
+                                                                         originalFileName: file.lastPathComponent)
+                            importedCount += 1
+                        } catch SigningStoreError.profileAlreadyExists {
+                            issue = "描述文件已存在，已跳过：\(file.lastPathComponent)"
+                        }
+                    } else if ext == "p12" || ext == "pfx" {
+                        pendingCertificateData = try Data(contentsOf: file)
+                        pendingCertificateName = file.lastPathComponent
+                        certificatePassword = ""
+                        showingCertificatePassword = true
+                        break
+                    } else {
+                        let importedID = try await manager.importFile(file)
+                        try manager.setPluginFolder(destination, for: importedID)
+                        importedCount += 1
+                    }
+                } catch {
+                    issue = file.lastPathComponent + "：" + error.localizedDescription
+                }
             }
             importing = false
-            if count > 0 { onFolderSelected(destination); dismiss() }
+            if pendingCertificateData == nil && importedCount > 0 {
+                onFolderSelected(destination)
+                dismiss()
+            }
+        }
+    }
+
+    private func importPendingCertificate() {
+        guard let data = pendingCertificateData else { return }
+        importing = true
+        let password = certificatePassword
+        let fileName = pendingCertificateName
+        Task { @MainActor in
+            defer { importing = false }
+            do {
+                _ = try await SigningStore.shared.importCertificate(data: data,
+                                                                     originalFileName: fileName,
+                                                                     password: password,
+                                                                     displayName: "")
+                pendingCertificateData = nil
+                certificatePassword = ""
+                showingCertificatePassword = false
+                onFolderSelected(destination)
+                dismiss()
+            } catch SigningStoreError.certificateAlreadyExists {
+                issue = "证书已存在，无需重复导入。"
+                pendingCertificateData = nil
+                showingCertificatePassword = false
+                onFolderSelected(destination)
+                dismiss()
+            } catch {
+                issue = error.localizedDescription
+            }
         }
     }
 }

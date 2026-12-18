@@ -118,7 +118,7 @@ struct SigningCertificatesView: View {
                     }
                 }
             }) {
-                PackageDocumentPicker { result in
+                PackageDocumentPicker(contentTypes: [.data], allowsMultipleSelection: false) { result in
                     // 必须在 UIDocumentPicker 回调期间读取文件；等 sheet 关闭后，
                     // 第三方文件提供器可能已撤销临时 URL 的访问授权。
                     switch result {
@@ -521,17 +521,101 @@ struct SigningCertificatesView: View {
                 store.infoMessage = AppText.text("ZIP 导入完成：新增描述文件 \(addedProfiles) 个，重复跳过 \(duplicateProfiles) 个")
             }
         } catch {
-            issue = error.localizedDescription
-            store.errorMessage = error.localizedDescription
+            let message = Self.credentialArchiveErrorMessage(error)
+            issue = message
+            store.errorMessage = message
         }
     }
 
+    private static func credentialArchiveErrorMessage(_ error: Error) -> String {
+        guard let archiveError = error as? Archive.ArchiveError else {
+            return error.localizedDescription
+        }
+        switch archiveError {
+        case .missingEndOfCentralDirectoryRecord:
+            return "ZIP 文件缺少目录记录，可能下载不完整或不是标准 ZIP 文件"
+        case .invalidCRC32:
+            return "ZIP 内文件校验失败，可能下载不完整"
+        case .invalidCompressionMethod:
+            return "ZIP 使用了不支持的压缩方式"
+        case .invalidEntryPath:
+            return "ZIP 内包含无效文件路径"
+        case .uncontainedSymlink:
+            return "ZIP 内包含不安全的符号链接"
+        default:
+            return "无法读取 ZIP 文件：\(archiveError.localizedDescription)"
+        }
+    }
+
+    /// ZIPFoundation will reject archives whose End of Central Directory record is absent.
+    /// Rebuild only the small EOCD record when a complete central directory is still present.
+    internal static func repairMissingCredentialArchiveDirectory(_ data: Data) -> Data {
+        let centralDirectorySignature = Data([0x50, 0x4b, 0x01, 0x02])
+        let endOfCentralDirectorySignature = Data([0x50, 0x4b, 0x05, 0x06])
+        guard data.range(of: endOfCentralDirectorySignature) == nil,
+              let firstCentralRange = data.range(of: centralDirectorySignature) else {
+            return data
+        }
+
+        let centralOffset = firstCentralRange.lowerBound
+        var cursor = centralOffset
+        var entryCount = 0
+
+        func uint16(at index: Int) -> UInt16 {
+            guard index + 1 < data.count else { return 0 }
+            return UInt16(data[index]) | (UInt16(data[index + 1]) << 8)
+        }
+
+        while entryCount < 1_000, cursor + 46 <= data.count {
+            guard data[cursor] == 0x50,
+                  data[cursor + 1] == 0x4b,
+                  data[cursor + 2] == 0x01,
+                  data[cursor + 3] == 0x02 else {
+                break
+            }
+            let nameLength = Int(uint16(at: cursor + 28))
+            let extraLength = Int(uint16(at: cursor + 30))
+            let commentLength = Int(uint16(at: cursor + 32))
+            let recordLength = 46 + nameLength + extraLength + commentLength
+            guard recordLength >= 46, cursor + recordLength <= data.count else { break }
+            cursor += recordLength
+            entryCount += 1
+        }
+
+        guard entryCount > 0, cursor >= centralOffset,
+              let centralOffset32 = UInt32(exactly: centralOffset),
+              let centralSize32 = UInt32(exactly: cursor - centralOffset) else {
+            return data
+        }
+
+        let centralSize = centralSize32
+        let offset = centralOffset32
+        var repaired = data
+        repaired.append(contentsOf: [0x50, 0x4b, 0x05, 0x06])
+        repaired.append(contentsOf: Self.zipUInt16(0))
+        repaired.append(contentsOf: Self.zipUInt16(0))
+        repaired.append(contentsOf: Self.zipUInt16(UInt16(entryCount)))
+        repaired.append(contentsOf: Self.zipUInt16(UInt16(entryCount)))
+        repaired.append(contentsOf: Self.zipUInt32(centralSize))
+        repaired.append(contentsOf: Self.zipUInt32(offset))
+        repaired.append(contentsOf: Self.zipUInt16(0))
+        return repaired
+    }
+
+    private static func zipUInt16(_ value: UInt16) -> [UInt8] {
+        [UInt8(truncatingIfNeeded: value), UInt8(truncatingIfNeeded: value >> 8)]
+    }
+
+    private static func zipUInt32(_ value: UInt32) -> [UInt8] {
+        [UInt8(truncatingIfNeeded: value),
+         UInt8(truncatingIfNeeded: value >> 8),
+         UInt8(truncatingIfNeeded: value >> 16),
+         UInt8(truncatingIfNeeded: value >> 24)]
+    }
+
     private func extractCredentialArchive(data: Data) throws -> (profiles: [(data: Data, fileName: String)], certificate: (data: Data, fileName: String)?) {
-        let archiveURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("signing-credentials-\(UUID().uuidString).zip")
-        defer { try? FileManager.default.removeItem(at: archiveURL) }
-        try data.write(to: archiveURL, options: .atomic)
-        let archive = try Archive(url: archiveURL, accessMode: .read)
+        let archiveData = Self.repairMissingCredentialArchiveDirectory(data)
+        let archive = try Archive(data: archiveData, accessMode: .read)
 
         let maximumEntries = 1_000
         let maximumExpandedBytes: UInt64 = 100 * 1024 * 1024
