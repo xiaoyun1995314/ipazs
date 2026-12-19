@@ -1,3 +1,29 @@
+## ipazs 2.5.4 (Build 53)
+
+This release fixes the in-app updater getting stuck at 0% when a download server does not provide the total file size, and improves fallback timing for unresponsive routes.
+
+- Displays an indeterminate receiving state when the total download size is unknown.
+- Reduces the per-request timeout from 90 to 30 seconds so the updater can try a fallback route sooner.
+
+**Version:** 2.5.4 (Build 53)  
+**Requirements:** iOS / iPadOS 16.0 or later.  
+**Installation:** The IPA is unsigned. Sign it with your own signing tool before installing.
+
+---
+
+## ipazs 2.5.4（Build 53）
+
+本次版本修复 ipazs 内置更新下载卡在 0% 的问题，并优化异常线路的切换速度。
+
+- 下载服务器不提供文件总大小时，显示动态接收状态，不再一直停留在 0%。
+- 单次下载请求超时从 90 秒缩短至 30 秒，让异常线路更快尝试备用线路。
+
+**版本：** 2.5.4（Build 53）  
+**系统要求：** iOS / iPadOS 16.0 或更高版本。  
+**安装说明：** IPA 为未签名安装包，请使用自己的签名工具签名后安装。
+
+---
+
 ## ipazs 2.5.3 (Build 52)
 
 This release consolidates the signature-center improvements, IPA import handling, plugin extraction and software-source region display updates, with continued stability fixes.
