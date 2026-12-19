@@ -1,18 +1,20 @@
-## ipazs 2.5.2 (Build 51)
+## ipazs 2.5.3 (Build 52)
 
 This release consolidates the signature-center improvements, IPA import handling, plugin extraction and software-source region display updates, with continued stability fixes.
 
-**Version:** 2.5.2 (Build 51)  
+**Version:** 2.5.3 (Build 52)  
+- Clarified certificate and provisioning-profile import guidance in Signing Center.  
 **Requirements:** iOS / iPadOS 16.0 or later.  
 **Installation:** The IPA is unsigned. Sign it with your own signing tool before installing.
 
 ---
 
-## ipazs 2.5.2（Build 51）
+## ipazs 2.5.3（Build 52）
 
 本次正式版本整合签名中心、IPA 导入处理、插件提取及软件源地区展示等优化，并继续完善稳定性。
 
-**版本：** 2.5.2（Build 51）  
+**版本：** 2.5.3（Build 52）  
+- 优化签名中心证书与描述文件导入提示。  
 **系统要求：** iOS / iPadOS 16.0 或更高版本。  
 **安装说明：** IPA 为未签名安装包，请使用自己的签名工具签名后安装。
 
