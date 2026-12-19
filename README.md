@@ -7,7 +7,7 @@
 **在 iPhone 和 iPad 上搜索、下载、安装你拥有的 App。**
 支持 iPhone、iPad、Apple TV 与 Mac 应用，包括历史版本与已下架应用。
 
-✨ **v2.5.2 签名中心、插件提取与软件源优化** · 📢 **反馈与问题请在 GitHub Issues 提交**
+✨ **v2.5.3 签名中心导入说明优化** · 📢 **反馈与问题请在 GitHub Issues 提交**
 
 [![最新版本](https://img.shields.io/github/v/release/xiaoyun1995314/ipazs?label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC&logo=github&logoColor=white&labelColor=2E3136&color=3A6EA5)](https://github.com/xiaoyun1995314/ipazs/releases/latest)
 [![下载量](https://img.shields.io/github/downloads/xiaoyun1995314/ipazs/total?label=%E4%B8%8B%E8%BD%BD%E9%87%8F&logo=icloud&logoColor=white&labelColor=2E3136&color=2D8A68)](https://github.com/xiaoyun1995314/ipazs/releases)
@@ -40,7 +40,7 @@
 </p>
 ---
 
-## 2.5.2 签名中心、插件管理与软件源优化（Build 51）
+## 2.5.3 签名中心导入说明优化（Build 52）
 
 本次版本继续完善软件源展示、地区信息与签名中心稳定性。
 
@@ -68,7 +68,8 @@
 - APP 列表补充版本号、安装包大小、Bundle ID、开发者和软件源名称，并保留原有介绍内容。
 - 修复软件源同步期间来源列表变化造成的状态写错问题，并区分不同来源中相同应用的列表行。
 
-**版本：** 2.5.2（Build 51）  
+**版本：** 2.5.3（Build 52）  
+- 优化签名中心证书与描述文件导入提示，说明导入失败时可重新尝试。  
 **系统要求：** iOS / iPadOS 16.0 或更高版本。  
 **安装说明：** IPA 为未签名安装包，请使用自己的签名工具签名后安装。
 
