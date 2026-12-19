@@ -30,6 +30,15 @@
       ],
       "versions": [
         {
+          "version": "2.5.3",
+          "buildVersion": "51",
+          "date": "2026-12-19T09:04:51.087Z",
+          "localizedDescription": "## ipazs 2.5.3（Build 52）\n\n本次版本继续完善软件源展示、地区信息与签名中心稳定性。软件源 APP 介绍默认显示五行并支持展开；商店地区显示本地化名称与地区旗帜；移除导致签名高级设置闪退的液态玻璃强制修改逻辑；同时优化 IPA 导入、插件提取、ZIP 管理及包内图片预览。\n\n**系统要求：** iOS / iPadOS 16.0 或更高版本。\n**安装说明：** IPA 为未签名安装包，请使用自己的签名工具签名后安装。",
+          "downloadURL": "https://github.com/xiaoyun1995314/ipazs/releases/download/v2.5.3/ipazs-2.5.3.ipa",
+          "size": 53524135,
+          "minOSVersion": "16.0"
+        },
+        {
           "version": "2.5.2",
           "buildVersion": "51",
           "date": "2026-12-16T11:32:12.205Z",
@@ -207,18 +216,18 @@
           "NSLocalNetworkUsageDescription": "Loads signing resources and serves installation packages over this device's loopback address, and finds this device's installation service."
         }
       },
-      "version": "2.5.2",
-      "versionDate": "2026-12-16T11:32:12.205Z",
-      "versionDescription": "## ipazs 2.5.2（Build 51）\n\n本次版本继续完善软件源展示、地区信息与签名中心稳定性。软件源 APP 介绍默认显示五行并支持展开；商店地区显示本地化名称与地区旗帜；移除导致签名高级设置闪退的液态玻璃强制修改逻辑；同时优化 IPA 导入、插件提取、ZIP 管理及包内图片预览。\n\n**系统要求：** iOS / iPadOS 16.0 或更高版本。\n**安装说明：** IPA 为未签名安装包，请使用自己的签名工具签名后安装。",
+      "version": "2.5.3",
+      "versionDate": "2026-12-19T09:04:51.087Z",
+      "versionDescription": "## ipazs 2.5.3（Build 52）\n\n本次版本继续完善软件源展示、地区信息与签名中心稳定性。软件源 APP 介绍默认显示五行并支持展开；商店地区显示本地化名称与地区旗帜；移除导致签名高级设置闪退的液态玻璃强制修改逻辑；同时优化 IPA 导入、插件提取、ZIP 管理及包内图片预览。\n\n**系统要求：** iOS / iPadOS 16.0 或更高版本。\n**安装说明：** IPA 为未签名安装包，请使用自己的签名工具签名后安装。",
       "downloadURL": "https://github.com/xiaoyun1995314/ipazs/releases/download/v2.5.0/ipazs-2.5.0.ipa",
-      "size": 53460580,
+      "size": 53524135,
       "description": "ipazs 是一款面向 iPhone 和 iPad 的免费、开源、无广告应用管理与侧载工具，支持 App Store 应用搜索、已购记录与已下架应用找回、历史版本查询、多地区价格比较、第三方 AltStore / SideStore 软件源、TestFlight 测试应用下载，以及 IPA 下载、管理、解密、签名和安装。支持 iOS / iPadOS 16 及以上系统，提供 11 种界面语言。\n\n主要功能：\n• 搜索 App Store 应用、查看历史版本与多地区价格\n• 浏览购买历史，找回已下架或当前地区不可用的应用\n• 添加和管理 AltStore / SideStore 格式的第三方软件源\n• 独立管理 TestFlight 测试应用，支持下载与后台续传\n• 管理下载任务、导入 IPA，并通过本机配对进行原生安装\n• 在专业模式下检查、解密和签名 IPA，管理证书、描述文件及插件注入\n\nipazs 为免费开源项目，与 Apple Inc. 无关。部分 TestFlight、解密及安装功能受 Apple 服务端策略、账号资格和设备环境限制。安装包未签名，请使用自己的签名工具签名后安装。"
     }
   ],
   "news": [],
-  "version": "2.5.2",
-  "versionDate": "2026-12-16T11:32:12.205Z",
-  "versionDescription": "## ipazs 2.5.2（Build 51）\n\n本次版本继续完善软件源展示、地区信息与签名中心稳定性。软件源 APP 介绍默认显示五行并支持展开；商店地区显示本地化名称与地区旗帜；移除导致签名高级设置闪退的液态玻璃强制修改逻辑；同时优化 IPA 导入、插件提取、ZIP 管理及包内图片预览。\n\n**系统要求：** iOS / iPadOS 16.0 或更高版本。\n**安装说明：** IPA 为未签名安装包，请使用自己的签名工具签名后安装。",
-  "downloadURL": "https://github.com/xiaoyun1995314/ipazs/releases/download/v2.5.2/ipazs-2.5.2.ipa",
-  "size": 53460580
+  "version": "2.5.3",
+  "versionDate": "2026-12-19T09:04:51.087Z",
+  "versionDescription": "## ipazs 2.5.3（Build 52）\n\n本次版本继续完善软件源展示、地区信息与签名中心稳定性。软件源 APP 介绍默认显示五行并支持展开；商店地区显示本地化名称与地区旗帜；移除导致签名高级设置闪退的液态玻璃强制修改逻辑；同时优化 IPA 导入、插件提取、ZIP 管理及包内图片预览。\n\n**系统要求：** iOS / iPadOS 16.0 或更高版本。\n**安装说明：** IPA 为未签名安装包，请使用自己的签名工具签名后安装。",
+  "downloadURL": "https://github.com/xiaoyun1995314/ipazs/releases/download/v2.5.3/ipazs-2.5.3.ipa",
+  "size": 53524135
 }
