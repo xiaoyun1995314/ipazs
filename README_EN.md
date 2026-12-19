@@ -7,7 +7,7 @@
 **Search, download and install the apps you own, on iPhone and iPad.**
 Works with iPhone, iPad, Apple TV and Mac apps, including older versions and apps removed from sale.
 
-✨ **New in v2.5.2: Signature Center, plugin extraction and source improvements** · 📢 **Report feedback and issues on GitHub Issues**
+✨ **New in v2.5.4: update download stability fix** · 📢 **Report feedback and issues on GitHub Issues**
 
 [![Latest release](https://img.shields.io/github/v/release/xiaoyun1995314/ipazs?label=latest&logo=github&logoColor=white&labelColor=2E3136&color=3A6EA5)](https://github.com/xiaoyun1995314/ipazs/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/xiaoyun1995314/ipazs/total?label=downloads&logo=icloud&logoColor=white&labelColor=2E3136&color=2D8A68)](https://github.com/xiaoyun1995314/ipazs/releases)
@@ -45,7 +45,11 @@ Works with iPhone, iPad, Apple TV and Mac apps, including older versions and app
 ---
 
 
-## What’s new in 2.5.2 (Build 51)
+## What’s new in 2.5.4 (Build 53)
+
+- Shows an indeterminate receiving state when the server omits the download size, instead of remaining at 0%.
+- Reduces the per-request timeout to 30 seconds so failed routes can fall back sooner.
+
 
 This release brings together the refreshed Signature Center, safer IPA and plugin-file handling, and software-source and storefront improvements.
 
@@ -70,7 +74,7 @@ This release brings together the refreshed Signature Center, safer IPA and plugi
 - **Richer app rows**: Shows version, package size, Bundle ID, developer and source name while retaining the app description.
 - **Source synchronization fixes**: Improves state handling during source synchronization and distinguishes identical apps supplied by different sources.
 
-**Version**: 2.5.2 (Build 51) · **Minimum system**: iOS / iPadOS 16.0 or later.
+**Version**: 2.5.4 (Build 53) · **Minimum system**: iOS / iPadOS 16.0 or later.
 
 The published IPA is unsigned. Sign it with your own signing tool before installation.
 
