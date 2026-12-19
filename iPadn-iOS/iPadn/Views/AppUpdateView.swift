@@ -63,15 +63,24 @@ struct AppUpdateView: View {
                                 Label(progress == nil ? "下载安装包" : "正在下载…", systemImage: "arrow.down.circle")
                                 Spacer()
                                 if let progress {
-                                    Text("\(Int(progress * 100))%").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                                    if progress >= 0 {
+                                        Text("\(Int(progress * 100))%").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                                    } else {
+                                        Text("已连接，正在接收数据…").font(.subheadline).foregroundStyle(.secondary)
+                                    }
                                 }
                             }
                         }
                         .disabled(progress != nil)
                         .accessibilityIdentifier("update.download")
                         if let progress {
-                            ProgressView(value: progress)
-                                .transition(.opacity)
+                            if progress >= 0 {
+                                ProgressView(value: progress)
+                                    .transition(.opacity)
+                            } else {
+                                ProgressView()
+                                    .transition(.opacity)
+                            }
                         }
                     }
                     if AppUpdateService.installedByTrollStore,
