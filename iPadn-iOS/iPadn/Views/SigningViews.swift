@@ -218,7 +218,7 @@ struct SigningCertificatesView: View {
             }
             .disabled(credentialImporting)
         } header: {
-            Text("证书（p12）")
+            Text("证书（p12）——导入可能不成功，多试试")
         } footer: {
             Text("证书仅保存在这台设备上，不会上传。")
         }
@@ -279,7 +279,7 @@ struct SigningCertificatesView: View {
             }
             .disabled(credentialImporting)
         } header: {
-            Text("描述文件（mobileprovision）")
+            Text("描述文件（mobileprovision）——导入可能不成功，多试试")
         }
     }
 
