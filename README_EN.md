@@ -47,32 +47,11 @@ Works with iPhone, iPad, Apple TV and Mac apps, including older versions and app
 
 ## What’s new in 2.5.4 (Build 53)
 
-- Shows an indeterminate receiving state when the server omits the download size, instead of remaining at 0%.
-- Reduces the per-request timeout to 30 seconds so failed routes can fall back sooner.
+This release focuses on fixing the in-app updater getting stuck at 0%, without changing other app features.
 
-
-This release brings together the refreshed Signature Center, safer IPA and plugin-file handling, and software-source and storefront improvements.
-
-### Signature Center and signing
-- **Dedicated Signature Center**: Brings signing projects, signed apps, plugins, ZIP files, certificates and provisioning profiles into one organized area.
-- **More stable signing settings**: Removes the forced Liquid Glass appearance patch that could crash advanced signing settings, while keeping the existing signing workflow.
-- **Batch IPA signing**: Improves handling of multiple IPA files and identification of the main app and its extensions.
-- **Signed package management**: Signed IPAs remain available in the app-package area for browsing, management and export.
-
-### IPA, plugin and ZIP management
-- **Safer IPA imports**: Choose whether to replace an existing IPA with the same name; keeping the existing file automatically gives the new import a distinct filename.
-- **Clearer package details**: Lists show the app's actual name and icon, version, file size, Bundle ID, original IPA filename and encryption status.
-- **Plugin extraction**: Select the framework, dylib and deb items to extract from an IPA. Multiple selected items are automatically packed into a ZIP and saved to the chosen ZIP library.
-- **Plugin library organization**: Supports the default plugin library and user folders; ZIP imports let you choose a destination and select which contained plugins to import.
-- **No accidental overwrites**: Same-name plugin and ZIP imports preserve existing files.
-- **Package file browsing**: Improves directory and file-type recognition, including image previews.
-
-### Software sources and storefront regions
-- **Expandable app descriptions**: Source app descriptions show five lines by default and can be expanded.
-- **Localized storefront regions**: Displays region names and flags, including in the account page and region history.
-- **Source browsing**: Shows subscribed sources on the source home page, then lists apps inside the selected source in the order supplied by that source.
-- **Richer app rows**: Shows version, package size, Bundle ID, developer and source name while retaining the app description.
-- **Source synchronization fixes**: Improves state handling during source synchronization and distinguishes identical apps supplied by different sources.
+### Updater download fix
+- Shows an indeterminate receiving state when the server does not provide the total file size, instead of remaining at 0%.
+- Reduces the per-request timeout from 90 to 30 seconds so an unresponsive route can fall back sooner.
 
 **Version**: 2.5.4 (Build 53) · **Minimum system**: iOS / iPadOS 16.0 or later.
 
