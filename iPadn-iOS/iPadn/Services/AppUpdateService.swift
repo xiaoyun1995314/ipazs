@@ -278,7 +278,7 @@ enum AppUpdateService {
             try Task.checkCancellation()
             let downloader = Downloader(target: folder.appendingPathComponent("iPadn.ipa"), progress: progress)
             let configuration = URLSessionConfiguration.ephemeral
-            configuration.timeoutIntervalForRequest = 90
+            configuration.timeoutIntervalForRequest = 30
             configuration.timeoutIntervalForResource = 24 * 3600
             configuration.waitsForConnectivity = true
             let session = URLSession(configuration: configuration, delegate: downloader, delegateQueue: nil)
@@ -358,7 +358,17 @@ enum AppUpdateService {
         }
         func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
                         totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
-            guard totalBytesExpectedToWrite > 0 else { return }
+            guard totalBytesExpectedToWrite > 0 else {
+                // Some GitHub mirrors omit Content-Length. Keep the UI alive with
+                // an indeterminate progress state instead of leaving it at 0%.
+                let shouldReport = lock.withLock { () -> Bool in
+                    guard reported != -2 else { return false }
+                    reported = -2
+                    return true
+                }
+                if shouldReport { progress(-1) }
+                return
+            }
             let fraction = min(1, max(0, Double(totalBytesWritten) / Double(totalBytesExpectedToWrite)))
             // Whole percents only: the screen doesn't need thousands of updates.
             let percent = Int(fraction * 100)
