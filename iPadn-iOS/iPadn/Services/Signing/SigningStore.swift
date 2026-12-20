@@ -589,7 +589,15 @@ enum SigningParser {
 
         guard let der else {
             CertImportLog.add("both parsers failed")
-            if status == errSecAuthFailed {
+            let opensslMessage = openssl.error.lowercased()
+            let passwordFailureMarkers = [
+                "mac verify failure",
+                "pkcs12 cipherfinal error",
+                "bad decrypt"
+            ]
+            let likelyBadPassword = status == errSecAuthFailed
+                || passwordFailureMarkers.contains(where: { opensslMessage.contains($0) })
+            if likelyBadPassword {
                 throw SigningStoreError.badPassword
             }
             throw SigningStoreError.invalidCertificate
