@@ -166,7 +166,7 @@ struct DiscoverSection: View {
         case .tvOS: storePath = "appletv"
         case .macOS: storePath = "mac"
         }
-        let url = URL(string: "https://apps.apple.com/\\(country.lowercased())/\\(storePath)/\\(section)")!
+        let url = URL(string: "https://apps.apple.com/\(country.lowercased())/\(storePath)/\(section)")!
         NavigationLink {
             WebBrowserView(url: url, embedded: true)
         } label: {
