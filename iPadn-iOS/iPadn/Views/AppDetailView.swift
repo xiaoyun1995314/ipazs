@@ -993,9 +993,9 @@ private struct ScreenshotViewer: View {
                                 .id(shot.id)
                         }
                     }
-                    .scrollTargetLayout()
+                    .compatibleScrollTargetLayout()
                 }
-                .contentMargins(.horizontal, margin, for: .scrollContent)
+                .compatibleHorizontalScrollMargins(margin)
                 .compatibleAlwaysViewAlignedScrolling()
                                 .padding(.top, 72).padding(.bottom, 24)
                 .onAppear { reader.scrollTo(selection.id, anchor: .center) }
@@ -1050,11 +1050,11 @@ private struct DeveloperAppsStrip: View {
                     .buttonStyle(.plain)
                 }
             }
-            .scrollTargetLayout()
+            .compatibleScrollTargetLayout()
             .padding(.vertical, 16)
         }
-        .contentMargins(.horizontal, 20, for: .scrollContent)
-        .scrollTargetBehavior(.viewAligned)
+        .compatibleHorizontalScrollMargins(20)
+        .compatibleViewAlignedScrolling()
         .clipShape(RoundedRectangle(cornerRadius: CardSection<EmptyView, EmptyView>.cornerRadius, style: .continuous))
         .accessibilityIdentifier("detail.developer-apps")
     }
