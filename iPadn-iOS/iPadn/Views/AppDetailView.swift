@@ -765,6 +765,7 @@ private struct ScreenshotStrip: View {
                 .compatibleScrollTargetLayout()
             }
             .compatibleHorizontalScrollMargins(margin)
+            .legacyHorizontalPadding(margin)
             .compatibleViewAlignedScrolling()
             .scrollDisabled(placeholders)
             HStack(spacing: 8) {
@@ -996,8 +997,9 @@ private struct ScreenshotViewer: View {
                     .compatibleScrollTargetLayout()
                 }
                 .compatibleHorizontalScrollMargins(margin)
+                .legacyHorizontalPadding(margin)
                 .compatibleAlwaysViewAlignedScrolling()
-                                .padding(.top, 72).padding(.bottom, 24)
+                .padding(.top, 72).padding(.bottom, 24)
                 .onAppear { reader.scrollTo(selection.id, anchor: .center) }
             }
         }
@@ -1054,6 +1056,7 @@ private struct DeveloperAppsStrip: View {
             .padding(.vertical, 16)
         }
         .compatibleHorizontalScrollMargins(20)
+        .legacyHorizontalPadding(20)
         .compatibleViewAlignedScrolling()
         .clipShape(RoundedRectangle(cornerRadius: CardSection<EmptyView, EmptyView>.cornerRadius, style: .continuous))
         .accessibilityIdentifier("detail.developer-apps")
