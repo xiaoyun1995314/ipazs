@@ -20,7 +20,7 @@ struct DiscoverSection: View {
                         subtitle: "今日热门趋势",
                         symbol: "sparkles",
                         tint: Color(red: 0.98, green: 0.48, blue: 0.25),
-                        chart: .grossing,
+                        section: "today",
                         identifier: "today"
                     )
                     categoryCard(
@@ -28,7 +28,7 @@ struct DiscoverSection: View {
                         subtitle: "发现好应用",
                         symbol: "square.grid.2x2.fill",
                         tint: Color(red: 0.20, green: 0.55, blue: 0.92),
-                        chart: .free,
+                        section: "apps",
                         identifier: "apps"
                     )
                     categoryCard(
@@ -36,8 +36,7 @@ struct DiscoverSection: View {
                         subtitle: "畅玩精品游戏",
                         symbol: "gamecontroller.fill",
                         tint: Color(red: 0.48, green: 0.42, blue: 0.88),
-                        chart: .free,
-                        genre: .games,
+                        section: "games",
                         identifier: "games"
                     )
                 }
@@ -157,12 +156,19 @@ struct DiscoverSection: View {
         subtitle: String,
         symbol: String,
         tint: Color,
-        chart: AppChart,
-        genre: ChartGenre = .all,
+        section: String,
         identifier: String
     ) -> some View {
+        let storePath: String
+        switch platform {
+        case .iOS: storePath = "iphone"
+        case .iPadOS: storePath = "ipad"
+        case .tvOS: storePath = "appletv"
+        case .macOS: storePath = "mac"
+        }
+        let url = URL(string: "https://apps.apple.com/\\(country.lowercased())/\\(storePath)/\\(section)")!
         NavigationLink {
-            ChartView(chart: chart, initialGenre: genre)
+            WebBrowserView(url: url, embedded: true)
         } label: {
             VStack(alignment: .leading, spacing: 8) {
                 Image(systemName: symbol)
