@@ -1,24 +1,112 @@
 import SwiftUI
 
-/// The search page's Discover section: links to the top charts.
+/// App Store recommendations and chart shortcuts on the search landing page.
 struct DiscoverSection: View {
     @EnvironmentObject private var store: ToolStore
+
     var body: some View {
         if store.settings.showDiscover, AppChart.free.feed(store.settings.store.platform) != nil {
             Section {
-                ForEach(AppChart.allCases) { chart in
-                    NavigationLink { ChartView(chart: chart) } label: {
-                        Label(chart.title, systemImage: chart.symbol)
-                    }
-                    .accessibilityIdentifier("discover." + chart.rawValue)
+                HStack(spacing: 10) {
+                    categoryCard(
+                        title: "今日",
+                        subtitle: "今日热门趋势",
+                        symbol: "sparkles",
+                        chart: .grossing,
+                        identifier: "today"
+                    )
+                    categoryCard(
+                        title: "应用",
+                        subtitle: "发现好应用",
+                        symbol: "square.grid.2x2.fill",
+                        chart: .free,
+                        identifier: "apps"
+                    )
+                    categoryCard(
+                        title: "游戏",
+                        subtitle: "畅玩精品游戏",
+                        symbol: "gamecontroller.fill",
+                        chart: .free,
+                        genre: .games,
+                        identifier: "games"
+                    )
                 }
+                .padding(.vertical, 4)
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 8, trailing: 0))
             } header: {
-                HStack {
-                    Text("发现").font(.title3.weight(.bold)).foregroundStyle(.primary).textCase(nil)
-                    Spacer()
+                Text("App Store")
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(.primary)
+                    .textCase(nil)
+            }
+
+            Section {
+                HStack(spacing: 8) {
+                    ForEach(AppChart.allCases) { chart in
+                        NavigationLink {
+                            ChartView(chart: chart)
+                        } label: {
+                            VStack(spacing: 5) {
+                                Image(systemName: chart.symbol)
+                                    .font(.headline)
+                                Text(chart.title)
+                                    .font(.subheadline.weight(.semibold))
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 58)
+                            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(.separator).opacity(0.45), lineWidth: 0.5))
+                            .contentShape(RoundedRectangle(cornerRadius: 12))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("discover.chart." + chart.rawValue)
+                    }
                 }
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0))
+            } header: {
+                Text("排行榜")
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(.primary)
+                    .textCase(nil)
             }
         }
+    }
+
+    private func categoryCard(
+        title: String,
+        subtitle: String,
+        symbol: String,
+        chart: AppChart,
+        genre: ChartGenre = .all,
+        identifier: String
+    ) -> some View {
+        NavigationLink {
+            ChartView(chart: chart, initialGenre: genre)
+        } label: {
+            VStack(alignment: .leading, spacing: 7) {
+                Image(systemName: symbol)
+                    .font(.title2.weight(.semibold))
+                    .foregroundStyle(.tint)
+                Text(title)
+                    .font(.headline)
+                    .foregroundStyle(.primary)
+                Text(subtitle)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+            }
+            .frame(maxWidth: .infinity, minHeight: 88, alignment: .leading)
+            .padding(.horizontal, 10)
+            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color(.separator).opacity(0.45), lineWidth: 0.5))
+            .contentShape(RoundedRectangle(cornerRadius: 14))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("discover.category." + identifier)
     }
 }
 
@@ -26,10 +114,15 @@ struct DiscoverSection: View {
 struct ChartView: View {
     @EnvironmentObject private var store: ToolStore
     @State var chart: AppChart
-    @State private var genre = ChartGenre.all
+    @State private var genre: ChartGenre
     @State private var apps: [StoreApp] = []
     @State private var loading = true
     @State private var issue: String?
+
+    init(chart: AppChart, initialGenre: ChartGenre = .all) {
+        _chart = State(initialValue: chart)
+        _genre = State(initialValue: initialGenre)
+    }
 
     private var platform: AppPlatform { store.settings.store.platform }
     /// Another storefront picked on this page; nil follows the search page.
