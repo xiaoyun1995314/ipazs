@@ -18,6 +18,54 @@ enum SupportLinks {
     static let sponsor = URL(string: "https://afdian.com/a/ipazs")!
 }
 
+enum SupportPage: String, CaseIterable, Hashable, Codable, Identifiable {
+    case chineseReadme, englishReadme, testFlightGuide, installGuide, faq
+    case releases, repository, issues, license, sourceHome
+
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .chineseReadme: return "简体中文 README"
+        case .englishReadme: return "English README"
+        case .testFlightGuide: return "TestFlight 使用说明"
+        case .installGuide: return "安装下载的应用"
+        case .faq: return "常见问题"
+        case .releases: return "GitHub 版本发布页"
+        case .repository: return "GitHub 项目主页"
+        case .issues: return "问题反馈（GitHub Issues）"
+        case .license: return "开源许可证"
+        case .sourceHome: return "訫云软件源主页"
+        }
+    }
+    var url: URL {
+        switch self {
+        case .chineseReadme: return SupportLinks.chineseReadme
+        case .englishReadme: return SupportLinks.englishReadme
+        case .testFlightGuide: return SupportLinks.testFlightGuide
+        case .installGuide: return SupportLinks.installGuide
+        case .faq: return SupportLinks.faq
+        case .releases: return SupportLinks.latestRelease
+        case .repository: return SupportLinks.repository
+        case .issues: return SupportLinks.issues
+        case .license: return SupportLinks.license
+        case .sourceHome: return SupportLinks.sourceHome
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .chineseReadme, .englishReadme: return "doc.text"
+        case .testFlightGuide: return "airplane"
+        case .installGuide: return "arrow.down.app"
+        case .faq: return "questionmark.circle"
+        case .releases: return "shippingbox"
+        case .repository: return "star"
+        case .issues: return "bubble.left.and.bubble.right"
+        case .license: return "scale.3d"
+        case .sourceHome: return "globe"
+        }
+    }
+}
+
 struct SupportView: View {
     @EnvironmentObject private var store: ToolStore
     @Environment(\.openURL) private var openURL
@@ -35,44 +83,66 @@ struct SupportView: View {
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 0, trailing: 0))
 
-            Section("项目信息") {
-                LabeledContent("当前版本", value: "v\(AppUpdateService.currentVersion)")
-                LabeledContent("最新版本") {
-                    if loadingDownloadCount {
-                        ProgressView()
-                    } else {
-                        Text(latestVersion.map { "v\($0)" } ?? "—")
+            Section("更新") {
+                LabeledContent("当前版本", value: "v\\(AppUpdateService.currentVersion)")
+                if let update = store.appUpdate {
+                    NavigationLink(value: AccountRoute.appUpdate) {
+                        Label("发现新版本 v\\(update.version)", systemImage: "arrow.down.app.fill")
+                            .foregroundStyle(.tint).fontWeight(.semibold)
                     }
+                }
+                Button {
+                    Task {
+                        let reached = await store.checkAppUpdate(force: true)
+                        if !reached { store.errorMessage = AppText.text("暂时无法检查更新，请稍后重试。") }
+                        else if store.appUpdate != nil { store.accountNav.push(.appUpdate) }
+                        else { store.infoMessage = AppText.text("已是最新版本") }
+                    }
+                } label: {
+                    HStack {
+                        Text("检查更新")
+                        Spacer()
+                        if store.appUpdateChecking { ProgressView() }
+                    }
+                }
+                .disabled(store.appUpdateChecking)
+                Toggle("自动检查更新", isOn: $store.settings.appUpdateCheck)
+                    .compatibleOnChange(of: store.settings.appUpdateCheck) { on in
+                        if on {
+                            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+                            Task { await store.checkAppUpdate() }
+                        }
+                    }
+            }
+
+            Section("项目信息") {
+                LabeledContent("最新版本") {
+                    if loadingDownloadCount { ProgressView() }
+                    else { Text(latestVersion.map { "v\\($0)" } ?? "—") }
                 }
                 LabeledContent("下载量") {
-                    if loadingDownloadCount {
-                        ProgressView()
-                    } else {
-                        Text(downloadCount?.formatted() ?? "—").monospacedDigit()
-                    }
+                    if loadingDownloadCount { ProgressView() }
+                    else { Text(downloadCount?.formatted() ?? "—").monospacedDigit() }
                 }
                 LabeledContent("最低系统", value: "iOS / iPadOS 16.0+")
-                Link(destination: SupportLinks.license) {
-                    Label("开源许可证 · GPL-2.0-or-later", systemImage: "scale.3d")
-                }
                 if let downloadCountIssue {
-                    Text("下载量暂时无法获取：\(downloadCountIssue)")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    Text("下载量暂时无法获取：\\(downloadCountIssue)")
+                        .font(.footnote).foregroundStyle(.secondary)
                     Button("重试") { Task { await refreshDownloadCount() } }
                 }
             }
 
             Section("项目链接") {
-                Link(destination: SupportLinks.chineseReadme) { Label("简体中文 README", systemImage: "doc.text") }
-                Link(destination: SupportLinks.englishReadme) { Label("English README", systemImage: "doc.text") }
-                Link(destination: SupportLinks.testFlightGuide) { Label("TestFlight 使用说明", systemImage: "airplane") }
-                Link(destination: SupportLinks.installGuide) { Label("安装下载的应用", systemImage: "arrow.down.app") }
-                Link(destination: SupportLinks.faq) { Label("常见问题", systemImage: "questionmark.circle") }
-                Link(destination: SupportLinks.latestRelease) { Label("GitHub 版本发布页", systemImage: "shippingbox") }
-                Link(destination: SupportLinks.repository) { Label("在 GitHub 上点个 Star", systemImage: "star") }
-                Link(destination: SupportLinks.issues) { Label("GitHub Issues", systemImage: "bubble.left.and.bubble.right") }
-                Link(destination: SupportLinks.sponsor) { Label("支持 ipazs", systemImage: "heart") }
+                ForEach(SupportPage.allCases) { page in
+                    NavigationLink(value: AccountRoute.supportPage(page)) {
+                        Label(page.title, systemImage: page.symbol)
+                    }
+                }
+                Button {
+                    openURL(SupportLinks.sponsor)
+                } label: {
+                    Label("支持 ipazs", systemImage: "heart")
+                }
             }
         }
         .toolPage().navigationTitle("关于").navigationBarTitleDisplayMode(.inline)
@@ -98,11 +168,9 @@ struct SupportView: View {
         }
     }
 
-
     private var header: some View {
         VStack(spacing: 14) {
             ZStack {
-                // A few small hearts around the big one, like confetti.
                 ForEach(Self.confetti.indices, id: \.self) { index in
                     let item = Self.confetti[index]
                     Image(systemName: "heart.fill").font(.system(size: item.size))
@@ -118,16 +186,14 @@ struct SupportView: View {
                     .compatibleBounce(trigger: beat)
                     .onTapGesture { if !reduceMotion { beat += 1 } }
             }
-            .frame(height: 130)
-            .accessibilityHidden(true)
+            .frame(height: 130).accessibilityHidden(true)
             Text("感谢你使用 ipazs").font(.title3.weight(.bold))
             Text("ipazs 免费开源、没有广告，欢迎在 GitHub 关注并点 Star 支持开发。")
                 .font(.subheadline).foregroundStyle(.secondary)
                 .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 12)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.bottom, 4)
+        .frame(maxWidth: .infinity).padding(.bottom, 4)
     }
 
     private struct Confetti { let x: CGFloat; let y: CGFloat; let size: CGFloat; let angle: Double; let opacity: Double }
