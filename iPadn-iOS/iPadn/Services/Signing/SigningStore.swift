@@ -609,13 +609,22 @@ enum SigningParser {
     }
 
     static func profile(data: Data) throws -> ProfileMetadata {
-        guard let start = data.range(of: Data("<?xml".utf8)) ?? data.range(of: Data("<plist".utf8)),
-              let end = data.range(of: Data("</plist>".utf8), in: start.lowerBound..<data.endIndex) else {
-            throw SigningStoreError.invalidProfile
-        }
-        let xml = Data(data[start.lowerBound..<end.upperBound])
-        guard let plist = try? PropertyListSerialization.propertyList(from: xml, format: nil) as? [String: Any] else {
-            throw SigningStoreError.invalidProfile
+        // Some file providers deliver a raw plist (including binary plist); standard
+        // mobileprovision files usually wrap an XML plist in CMS data.
+        let directPlist = try? PropertyListSerialization.propertyList(from: data, format: nil)
+        let plist: [String: Any]
+        if let dictionary = directPlist as? [String: Any] {
+            plist = dictionary
+        } else {
+            guard let start = data.range(of: Data("<?xml".utf8)) ?? data.range(of: Data("<plist".utf8)),
+                  let end = data.range(of: Data("</plist>".utf8), in: start.lowerBound..<data.endIndex) else {
+                throw SigningStoreError.invalidProfile
+            }
+            let xml = Data(data[start.lowerBound..<end.upperBound])
+            guard let dictionary = try? PropertyListSerialization.propertyList(from: xml, format: nil) as? [String: Any] else {
+                throw SigningStoreError.invalidProfile
+            }
+            plist = dictionary
         }
 
         let name = (plist["Name"] as? String) ?? "Provisioning Profile"
@@ -623,6 +632,12 @@ enum SigningParser {
         let teamName = (plist["TeamName"] as? String) ?? ""
         let entitlements = plist["Entitlements"] as? [String: Any] ?? [:]
         let applicationIdentifier = (entitlements["application-identifier"] as? String) ?? ""
+        guard let uuid = plist["UUID"] as? String, !uuid.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              teamNames.contains(where: { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }),
+              !applicationIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              let expirationDate = dateValue(plist["ExpirationDate"]) else {
+            throw SigningStoreError.invalidProfile
+        }
         let bundleIDPattern: String
         if let dot = applicationIdentifier.firstIndex(of: ".") {
             bundleIDPattern = String(applicationIdentifier[applicationIdentifier.index(after: dot)...])
@@ -633,7 +648,7 @@ enum SigningParser {
         let provisionsAllDevices = (plist["ProvisionsAllDevices"] as? Bool) ?? false
         let isEnterprise = provisionsAllDevices
         let platforms = plist["Platform"] as? [String] ?? []
-        let expiresAt = plist["ExpirationDate"] as? Date
+        let expiresAt = expirationDate
         let developerCertificates = (plist["DeveloperCertificates"] as? [Data] ?? []).map { der -> ProfileCertificate in
             let parsed = SigningX509.parse(der)
             return ProfileCertificate(
@@ -657,7 +672,7 @@ enum SigningParser {
 
         return ProfileMetadata(
             name: name,
-            uuid: plist["UUID"] as? String,
+            uuid: uuid,
             applicationIdentifier: applicationIdentifier,
             bundleIDPattern: bundleIDPattern,
             teamID: teamNames.first ?? "",
