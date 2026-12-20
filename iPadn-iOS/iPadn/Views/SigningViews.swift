@@ -186,7 +186,7 @@ struct SigningCertificatesView: View {
                 store.infoMessage = AppText.text("描述文件已删除")
             }
             .packageFilePresenter($presentation)
-            .sheetNotice()
+            .sheetNotice(when: !embedded)
             .onAppear { refreshSigned() }
     }
 
