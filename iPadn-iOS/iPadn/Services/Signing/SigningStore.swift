@@ -579,7 +579,11 @@ enum SigningParser {
 
             if status == errSecSuccess,
                let list = items as? [[String: Any]],
-               let identity = list.first?[kSecImportItemIdentity as String] as! SecIdentity {
+               let identityValue = list.first?[kSecImportItemIdentity as String] {
+                // SecPKCS12Import guarantees this entry is a SecIdentity on success.
+                // Unwrap the dictionary value separately; a conditional cast to
+                // SecIdentity is diagnosed by Swift as an always-succeeding cast.
+                let identity = identityValue as! SecIdentity
                 var certificate: SecCertificate?
                 if SecIdentityCopyCertificate(identity, &certificate) == errSecSuccess, let certificate {
                     der = SecCertificateCopyData(certificate) as Data
