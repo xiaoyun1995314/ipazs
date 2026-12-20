@@ -177,6 +177,15 @@ struct SupportView: View {
                 .frame(width: 76, height: 76)
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                 .accessibilityHidden(true)
+            HStack(alignment: .firstTextBaseline, spacing: 7) {
+                Text(verbatim: "ipazs").font(.title2.weight(.bold))
+                Text(verbatim: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
+            Text("搜索、下载和管理你拥有许可的应用安装包，支持 iPhone、iPad、Apple TV 与 Mac。")
+                .font(.subheadline).foregroundStyle(.secondary)
+                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 12)
             ZStack {
                 ForEach(Self.confetti.indices, id: \.self) { index in
                     let item = Self.confetti[index]
