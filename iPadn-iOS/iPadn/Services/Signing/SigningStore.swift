@@ -579,8 +579,7 @@ enum SigningParser {
 
             if status == errSecSuccess,
                let list = items as? [[String: Any]],
-               let identityValue = list.first?[kSecImportItemIdentity as String] {
-                let identity = identityValue as! SecIdentity
+               let identity = list.first?[kSecImportItemIdentity as String] as? SecIdentity {
                 var certificate: SecCertificate?
                 if SecIdentityCopyCertificate(identity, &certificate) == errSecSuccess, let certificate {
                     der = SecCertificateCopyData(certificate) as Data
