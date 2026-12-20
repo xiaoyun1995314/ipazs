@@ -105,18 +105,19 @@ private struct AccountsListContent: View {
                          : "点按切换下载账号，侧滑移除。")
                 }
             }
-            TimelineView(.periodic(from: .now, by: 30)) { timeline in
-                if let announcement,
-                   announcement.on == true,
-                   announcement.isVisible(at: timeline.date),
-                   let text = announcement.text?.trimmingCharacters(in: .whitespacesAndNewlines),
-                   !text.isEmpty {
-                    Section {
-                        AccountAnnouncementCard(announcement: announcement, text: text)
-                            .listRowSeparator(.hidden)
+            if let announcement,
+               announcement.on == true,
+               let announcementText = announcement.text?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !announcementText.isEmpty {
+                Section {
+                    TimelineView(.periodic(from: .now, by: 30)) { timeline in
+                        if announcement.isVisible(at: timeline.date) {
+                            AccountAnnouncementCard(announcement: announcement, text: announcementText)
+                                .listRowSeparator(.hidden)
+                        }
                     }
-                    .listRowSeparator(.hidden)
                 }
+                .listRowSeparator(.hidden)
             }
             Section {
                 // 内置软件源开关：开=显示，关=隐藏，默认开启
