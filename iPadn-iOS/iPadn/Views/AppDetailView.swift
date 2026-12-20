@@ -170,7 +170,7 @@ struct AppDetailView: View {
                     if following { store.infoMessage = AppText.text("已关注，有新版本、降价或下架时会提醒你") }
                 } label: {
                     Image(systemName: store.isFavorite(app) ? "bell.fill" : "bell")
-                        .contentTransition(.symbolEffect(.replace))
+                        .compatibleSymbolReplacement()
                         .frame(minWidth: 44, minHeight: 44)
                 }
                 .accessibilityLabel(store.isFavorite(app) ? AppText.text("取消关注") : AppText.text("关注应用"))
@@ -737,33 +737,35 @@ private struct ScreenshotStrip: View {
                 HStack(spacing: 10) {
                     if placeholders {
                         ForEach(0..<3, id: \.self) { _ in
-                            ScreenshotTile(image: nil, failed: false, cornerRadius: placeholderAspect < 1 ? 22 : 14)
-                                .aspectRatio(placeholderAspect, contentMode: .fit)
-                                .containerRelativeFrame(.horizontal) { length, _ in
-                                    Self.tileWidth(length - margin * 2, aspect: placeholderAspect)
-                                }
+                            screenshotWidth(
+                                ScreenshotTile(image: nil, failed: false, cornerRadius: placeholderAspect < 1 ? 22 : 14)
+                                    .aspectRatio(placeholderAspect, contentMode: .fit),
+                                aspect: placeholderAspect,
+                                margin: margin
+                            )
                         }
                     }
                     ForEach(screenshots) { shot in
                         let ratio = aspect(shot)
                         let portrait = ratio < 1
                         Button { open(shot) } label: {
-                            ScreenshotTile(image: ready ? images[shot.url] : nil, failed: failed.contains(shot.url),
-                                           cornerRadius: portrait ? 22 : 14)
-                                .aspectRatio(ratio, contentMode: .fit)
-                                .containerRelativeFrame(.horizontal) { length, _ in
-                                    Self.tileWidth(length - margin * 2, aspect: ratio)
-                                }
+                            screenshotWidth(
+                                ScreenshotTile(image: ready ? images[shot.url] : nil, failed: failed.contains(shot.url),
+                                               cornerRadius: portrait ? 22 : 14)
+                                    .aspectRatio(ratio, contentMode: .fit),
+                                aspect: ratio,
+                                margin: margin
+                            )
                         }
                         .buttonStyle(.plain)
                         .zoomSource(shot.id, in: zoom)
                         .accessibilityLabel("截图")
                     }
                 }
-                .scrollTargetLayout()
+                .compatibleScrollTargetLayout()
             }
-            .contentMargins(.horizontal, margin, for: .scrollContent)
-            .scrollTargetBehavior(.viewAligned)
+            .compatibleHorizontalScrollMargins(margin)
+            .compatibleViewAlignedScrolling()
             .scrollDisabled(placeholders)
             HStack(spacing: 8) {
                 DeviceGlyph(platform: platform)
@@ -781,6 +783,17 @@ private struct ScreenshotStrip: View {
     nonisolated static func tileWidth(_ width: CGFloat, aspect: Double) -> CGFloat {
         let width = max(1, width) * (aspect < 1 ? 0.64 : 0.92)
         return min(width, CGFloat(560 * aspect))
+    }
+
+    @ViewBuilder
+    private func screenshotWidth<Content: View>(_ content: Content, aspect: Double, margin: CGFloat) -> some View {
+        if #available(iOS 17, *) {
+            content.containerRelativeFrame(.horizontal) { length, _ in
+                Self.tileWidth(length - margin * 2, aspect: aspect)
+            }
+        } else {
+            content.frame(width: Self.tileWidth(UIScreen.main.bounds.width - margin * 2, aspect: aspect))
+        }
     }
 
     private func load() async {
@@ -952,12 +965,10 @@ private struct ScreenshotTile: View {
 private struct ScreenshotViewer: View {
     let screenshots: [StoreService.Screenshot]
     let selection: StoreService.Screenshot
-    @State private var current: StoreService.Screenshot.ID?
     @State private var images: [URL: UIImage] = [:]
     @Environment(\.dismiss) private var dismiss
     init(screenshots: [StoreService.Screenshot], selection: StoreService.Screenshot) {
         self.screenshots = screenshots; self.selection = selection
-        _current = State(initialValue: selection.id)
     }
     private func aspect(_ shot: StoreService.Screenshot) -> Double {
         guard let image = images[shot.url] ?? ScreenshotCache.cached(shot.url), image.size.height > 0 else { return shot.aspect }
@@ -985,9 +996,8 @@ private struct ScreenshotViewer: View {
                     .scrollTargetLayout()
                 }
                 .contentMargins(.horizontal, margin, for: .scrollContent)
-                .scrollTargetBehavior(.viewAligned(limitBehavior: .always))
-                .scrollPosition(id: $current)
-                .padding(.top, 72).padding(.bottom, 24)
+                .compatibleAlwaysViewAlignedScrolling()
+                                .padding(.top, 72).padding(.bottom, 24)
                 .onAppear { reader.scrollTo(selection.id, anchor: .center) }
             }
         }
