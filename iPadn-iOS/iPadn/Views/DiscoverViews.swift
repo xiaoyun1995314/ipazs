@@ -1,17 +1,25 @@
 import SwiftUI
 
-/// App Store recommendations and chart shortcuts on the search landing page.
+/// App Store-style recommendations and a live chart preview on the search landing page.
 struct DiscoverSection: View {
     @EnvironmentObject private var store: ToolStore
+    @State private var selectedChart: AppChart = .free
+    @State private var apps: [StoreApp] = []
+    @State private var loading = true
+    @State private var issue: String?
+
+    private var platform: AppPlatform { store.settings.store.platform }
+    private var country: String { store.settings.store.country }
 
     var body: some View {
-        if store.settings.showDiscover, AppChart.free.feed(store.settings.store.platform) != nil {
+        if store.settings.showDiscover, AppChart.free.feed(platform) != nil {
             Section {
                 HStack(spacing: 10) {
                     categoryCard(
                         title: "今日",
                         subtitle: "今日热门趋势",
                         symbol: "sparkles",
+                        tint: Color(red: 0.98, green: 0.48, blue: 0.25),
                         chart: .grossing,
                         identifier: "today"
                     )
@@ -19,6 +27,7 @@ struct DiscoverSection: View {
                         title: "应用",
                         subtitle: "发现好应用",
                         symbol: "square.grid.2x2.fill",
+                        tint: Color(red: 0.20, green: 0.55, blue: 0.92),
                         chart: .free,
                         identifier: "apps"
                     )
@@ -26,14 +35,15 @@ struct DiscoverSection: View {
                         title: "游戏",
                         subtitle: "畅玩精品游戏",
                         symbol: "gamecontroller.fill",
+                        tint: Color(red: 0.48, green: 0.42, blue: 0.88),
                         chart: .free,
                         genre: .games,
                         identifier: "games"
                     )
                 }
-                .padding(.vertical, 4)
+                .padding(.vertical, 5)
                 .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 8, trailing: 0))
+                .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 12, trailing: 0))
             } header: {
                 Text("App Store")
                     .font(.title3.weight(.bold))
@@ -44,20 +54,27 @@ struct DiscoverSection: View {
             Section {
                 HStack(spacing: 8) {
                     ForEach(AppChart.allCases) { chart in
-                        NavigationLink {
-                            ChartView(chart: chart)
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.2)) { selectedChart = chart }
+                            UX.feedback()
                         } label: {
                             VStack(spacing: 5) {
-                                Image(systemName: chart.symbol)
-                                    .font(.headline)
+                                Image(systemName: chart.symbol).font(.subheadline.weight(.semibold))
                                 Text(chart.title)
                                     .font(.subheadline.weight(.semibold))
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.8)
                             }
-                            .frame(maxWidth: .infinity, minHeight: 58)
-                            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
-                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(.separator).opacity(0.45), lineWidth: 0.5))
+                            .foregroundStyle(selectedChart == chart ? Color.accentColor : Color.secondary)
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                            .background(
+                                selectedChart == chart ? Color.accentColor.opacity(0.11) : Color(.secondarySystemGroupedBackground),
+                                in: RoundedRectangle(cornerRadius: 12)
+                            )
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 12)
+                                    .stroke(selectedChart == chart ? Color.accentColor.opacity(0.45) : Color(.separator).opacity(0.35), lineWidth: 0.7)
+                            }
                             .contentShape(RoundedRectangle(cornerRadius: 12))
                         }
                         .buttonStyle(.plain)
@@ -66,11 +83,71 @@ struct DiscoverSection: View {
                 }
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0))
+
+                if loading && apps.isEmpty {
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text("正在读取排行榜…").font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    .listRowBackground(Color.clear)
+                } else if let issue, apps.isEmpty {
+                    InlineIssue(message: issue) { Task { await load() } }
+                        .listRowBackground(Color.clear)
+                } else if apps.isEmpty {
+                    Text("这个排行榜暂时没有内容。")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .listRowBackground(Color.clear)
+                } else {
+                    ForEach(Array(apps.prefix(6).enumerated()), id: \.element.id) { index, app in
+                        NavigationLink { AppDetailView(app: app) } label: {
+                            AppRow(app: app, subtitle: ["第\(index + 1)名", app.displayCategory].filter { !$0.isEmpty }.joined(separator: " · ")) {
+                                StoreDownloadActionButton(
+                                    app: app,
+                                    idleTitle: platform.supportsIPA ? (app.isFree ? "获取" : app.priceLabel) : "获取 PKG",
+                                    filled: false,
+                                    insideNavigationLink: true,
+                                    alignment: .center,
+                                    idleAccessibilityLabel: AppText.text("获取 \(app.name)")
+                                )
+                            }
+                        }
+                        .contextMenu {
+                            Button(store.isFavorite(app) ? "取消关注" : "关注", systemImage: store.isFavorite(app) ? "bell.slash" : "bell") {
+                                store.toggleFavorite(app)
+                                UX.feedback()
+                            }
+                        }
+                    }
+                    NavigationLink {
+                        ChartView(chart: selectedChart)
+                    } label: {
+                        HStack {
+                            Spacer()
+                            Text("查看全部").font(.subheadline.weight(.semibold))
+                            Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+                            Spacer()
+                        }
+                        .foregroundStyle(.tint)
+                        .frame(minHeight: 36)
+                    }
+                    .listRowBackground(Color.clear)
+                }
             } header: {
-                Text("排行榜")
-                    .font(.title3.weight(.bold))
-                    .foregroundStyle(.primary)
-                    .textCase(nil)
+                HStack(alignment: .firstTextBaseline) {
+                    Text("排行榜")
+                        .font(.title3.weight(.bold))
+                        .foregroundStyle(.primary)
+                        .textCase(nil)
+                    Spacer()
+                    Text("\(StoreRegions.flag(country.uppercased())) \(StoreRegions.name(country.uppercased())) · \(platform.title)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .textCase(nil)
+                }
+            }
+            .task(id: "\(selectedChart.rawValue)-\(country)-\(platform.rawValue)") {
+                await load()
             }
         }
     }
@@ -79,6 +156,7 @@ struct DiscoverSection: View {
         title: String,
         subtitle: String,
         symbol: String,
+        tint: Color,
         chart: AppChart,
         genre: ChartGenre = .all,
         identifier: String
@@ -86,10 +164,13 @@ struct DiscoverSection: View {
         NavigationLink {
             ChartView(chart: chart, initialGenre: genre)
         } label: {
-            VStack(alignment: .leading, spacing: 7) {
+            VStack(alignment: .leading, spacing: 8) {
                 Image(systemName: symbol)
-                    .font(.title2.weight(.semibold))
-                    .foregroundStyle(.tint)
+                    .font(.title2.weight(.bold))
+                    .foregroundStyle(tint)
+                    .frame(width: 34, height: 34)
+                    .background(tint.opacity(0.13), in: RoundedRectangle(cornerRadius: 10))
+                Spacer(minLength: 2)
                 Text(title)
                     .font(.headline)
                     .foregroundStyle(.primary)
@@ -97,16 +178,45 @@ struct DiscoverSection: View {
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.75)
+                    .minimumScaleFactor(0.72)
             }
-            .frame(maxWidth: .infinity, minHeight: 88, alignment: .leading)
-            .padding(.horizontal, 10)
-            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color(.separator).opacity(0.45), lineWidth: 0.5))
-            .contentShape(RoundedRectangle(cornerRadius: 14))
+            .frame(maxWidth: .infinity, minHeight: 112, alignment: .leading)
+            .padding(11)
+            .background(
+                LinearGradient(
+                    colors: [tint.opacity(0.10), Color(.secondarySystemGroupedBackground)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ),
+                in: RoundedRectangle(cornerRadius: 15)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: 15)
+                    .stroke(tint.opacity(0.22), lineWidth: 1)
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 15))
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("discover.category." + identifier)
+    }
+
+    @MainActor
+    private func load() async {
+        loading = true
+        issue = nil
+        apps = []
+        defer { loading = false }
+        do {
+            let result = try await ChartService.apps(selectedChart, platform: platform, country: country)
+            guard !Task.isCancelled else { return }
+            apps = result
+        } catch is CancellationError {
+        } catch {
+            if !Task.isCancelled {
+                issue = error.localizedDescription
+                apps = []
+            }
+        }
     }
 }
 
