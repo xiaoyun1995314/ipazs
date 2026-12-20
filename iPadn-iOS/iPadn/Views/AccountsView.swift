@@ -137,7 +137,7 @@ private struct AccountsListContent: View {
                 }
                 .accessibilityIdentifier("accounts.settings")
                 NavigationLink(value: AccountRoute.support) {
-                    Label("关于 ipazs", systemImage: "info.circle")
+                    AccountAboutRow(store: store)
                         .font(.body.weight(.bold))
                 }
                 .accessibilityIdentifier("accounts.about")
@@ -366,11 +366,18 @@ private struct AccountRowButtonStyle: ButtonStyle {
 }
 
 private struct AccountSettingsRow: View {
+    var body: some View {
+        Label("设置", systemImage: "gearshape")
+            .font(.body.weight(.bold))
+    }
+}
+
+private struct AccountAboutRow: View {
     @ObservedObject var store: ToolStore
 
     var body: some View {
         HStack {
-            Label("设置", systemImage: "gearshape")
+            Label("关于 ipazs", systemImage: "info.circle")
                 .font(.body.weight(.bold))
             if let update = store.appUpdate {
                 Spacer()
