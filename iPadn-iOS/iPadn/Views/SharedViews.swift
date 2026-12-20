@@ -782,10 +782,21 @@ private struct AccountNavigationDestinationsModifier: ViewModifier {
                     AppUpdateRouteDestination()
                 case .support:
                     SupportView()
+                case .supportPage(let page):
+                    SupportPageDestination(page: page)
                 }
             }
             .onAppear { store.accountNav.notePresented(route) }
         }
+    }
+}
+
+private struct SupportPageDestination: View {
+    let page: SupportPage
+    var body: some View {
+        WebBrowserView(url: page.url, embedded: true)
+            .navigationTitle(page.title)
+            .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -1601,4 +1612,15 @@ private struct SheetNoticeOverlay: View {
 extension View {
     /// Shows the app's top notice while this view is presented as a sheet.
     func sheetNotice() -> some View { modifier(SheetNotice()) }
+    func sheetNotice(when enabled: Bool) -> some View {
+        modifier(ConditionalSheetNotice(enabled: enabled))
+    }
+}
+
+private struct ConditionalSheetNotice: ViewModifier {
+    let enabled: Bool
+    func body(content: Content) -> some View {
+        if enabled { content.modifier(SheetNotice()) }
+        else { content }
+    }
 }
