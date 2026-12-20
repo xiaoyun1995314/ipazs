@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import UserNotifications
 import CoreImage.CIFilterBuiltins
 
 /// Ways to support iPadn. Everything here is optional: the app stays free.
@@ -84,10 +85,10 @@ struct SupportView: View {
                 .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 0, trailing: 0))
 
             Section("更新") {
-                LabeledContent("当前版本", value: "v\\(AppUpdateService.currentVersion)")
+                LabeledContent("当前版本", value: "v\(AppUpdateService.currentVersion)")
                 if let update = store.appUpdate {
                     NavigationLink(value: AccountRoute.appUpdate) {
-                        Label("发现新版本 v\\(update.version)", systemImage: "arrow.down.app.fill")
+                        Label("发现新版本 v\(update.version)", systemImage: "arrow.down.app.fill")
                             .foregroundStyle(.tint).fontWeight(.semibold)
                     }
                 }
@@ -118,7 +119,7 @@ struct SupportView: View {
             Section("项目信息") {
                 LabeledContent("最新版本") {
                     if loadingDownloadCount { ProgressView() }
-                    else { Text(latestVersion.map { "v\\($0)" } ?? "—") }
+                    else { Text(latestVersion.map { "v\($0)" } ?? "—") }
                 }
                 LabeledContent("下载量") {
                     if loadingDownloadCount { ProgressView() }
@@ -126,7 +127,7 @@ struct SupportView: View {
                 }
                 LabeledContent("最低系统", value: "iOS / iPadOS 16.0+")
                 if let downloadCountIssue {
-                    Text("下载量暂时无法获取：\\(downloadCountIssue)")
+                    Text("下载量暂时无法获取：\(downloadCountIssue)")
                         .font(.footnote).foregroundStyle(.secondary)
                     Button("重试") { Task { await refreshDownloadCount() } }
                 }
