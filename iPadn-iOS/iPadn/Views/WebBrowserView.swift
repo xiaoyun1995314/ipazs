@@ -6,6 +6,7 @@ import WebKit
 
 struct WebBrowserView: View {
     let url: URL
+    var embedded = false
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var store: ToolStore
     @State private var canGoBack = false
@@ -26,45 +27,42 @@ struct WebBrowserView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ZStack {
-                WebViewBridge(url: url, canGoBack: $canGoBack, loading: $loading,
-                              errorText: $errorText, title: $dynamicTitle,
-                              onFileDirectLink: enqueueIfFile)
-                if loading {
-                    ProgressView().controlSize(.large)
-                }
-                if let errorText, !loading {
-                    VStack(spacing: 12) {
-                        Image(systemName: "globe.badge.chevron.backward").font(.largeTitle)
-                        Text("页面加载失败").font(.headline)
-                        Text(errorText).font(.subheadline).foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal, 32)
-                        Button {
-                            openInSafari()
-                        } label: {
-                            Label("用 Safari 打开", systemImage: "safari")
-                                .padding(.horizontal, 16).padding(.vertical, 8)
-                        }
-                        .buttonStyle(.borderedProminent)
-                    }
+        Group {
+            if embedded { browserContent }
+            else { NavigationStack { browserContent } }
+        }
+    }
+
+    private var browserContent: some View {
+        ZStack {
+            WebViewBridge(url: url, canGoBack: $canGoBack, loading: $loading,
+                          errorText: $errorText, title: $dynamicTitle,
+                          onFileDirectLink: enqueueIfFile)
+            if loading { ProgressView().controlSize(.large) }
+            if let errorText, !loading {
+                VStack(spacing: 12) {
+                    Image(systemName: "globe.badge.chevron.backward").font(.largeTitle)
+                    Text("页面加载失败").font(.headline)
+                    Text(errorText).font(.subheadline).foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center).padding(.horizontal, 32)
+                    Button { openInSafari() } label: {
+                        Label("用 Safari 打开", systemImage: "safari")
+                            .padding(.horizontal, 16).padding(.vertical, 8)
+                    }.buttonStyle(.borderedProminent)
                 }
             }
-            .navigationTitle(dynamicTitle ?? "网页")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
+        }
+        .navigationTitle(dynamicTitle ?? "网页")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if !embedded {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("关闭") { dismiss() }
                 }
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button {
-                        openInSafari()
-                    } label: {
-                        Image(systemName: "safari")
-                    }
+            }
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button { openInSafari() } label: { Image(systemName: "safari") }
                     .help("用 Safari 打开")
-                }
             }
         }
     }
