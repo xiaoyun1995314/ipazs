@@ -18,7 +18,7 @@
 
 **简体中文** · [English](README_EN.md)
 
-[下载](https://github.com/xiaoyun1995314/ipazs/releases/latest) · ❤️ [**支持 ipazs**](#支持-ipadn) · [TestFlight 说明](#testflight-实验性新功能) · [安装下载的应用](#安装下载的应用) · [常见问题](#常见问题)
+[下载](https://github.com/xiaoyun1995314/ipazs/releases/latest) · ❤️ [**支持 ipazs**](#支持-ipazs) · [TestFlight 说明](#testflight-实验性新功能) · [安装下载的应用](#安装下载的应用) · [常见问题](#常见问题)
 
 </div>
 
