@@ -337,33 +337,6 @@ struct SettingsView: View {
                 Button("恢复默认设置", role: .destructive) { resetSettings = true }
             }
             }
-            if page == .root {
-            Section {
-                // One compact row: the icon as chosen in 应用图标 (in the appearance
-                // it currently shows), with the name, version and description beside it.
-                HStack(alignment: .center, spacing: 14) {
-                    Image("SettingsLogo").resizable().scaledToFit().frame(width: 52, height: 52)
-                        .clipShape(RoundedRectangle(cornerRadius: 52 * UX.iconCorner, style: .continuous))
-                        .environment(\.colorScheme, iconScheme)
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            Text(verbatim: "ipazs").font(.headline)
-                            Text(verbatim: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
-                                .font(.subheadline).foregroundStyle(.secondary)
-                        }
-                        Text("搜索、下载和管理你拥有许可的应用安装包，支持 iPhone、iPad、Apple TV 与 Mac。")
-                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .padding(.vertical, 2)
-                .accessibilityElement(children: .combine)
-                NavigationLink(value: AccountRoute.support) {
-                    Label("关于 ipazs", systemImage: "info.circle")
-                }
-                .accessibilityIdentifier("settings.about")
-            }
-            }
         }
         .compatibleOnChange(of: store.settings.directTranslation) { on in
             guard on, page == .appearance else { return }
