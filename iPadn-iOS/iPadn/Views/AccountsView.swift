@@ -110,12 +110,16 @@ private struct AccountsListContent: View {
                let announcementText = announcement.text?.trimmingCharacters(in: .whitespacesAndNewlines),
                !announcementText.isEmpty {
                 Section {
-                    TimelineView(.periodic(from: .now, by: 30)) { timeline in
-                        if announcement.isVisible(at: timeline.date) {
-                            AccountAnnouncementCard(announcement: announcement, text: announcementText)
-                                .listRowSeparator(.hidden)
+                    AnyView(
+                        TimelineView(.periodic(from: .now, by: 30)) { timeline in
+                            Group {
+                                if announcement.isVisible(at: timeline.date) {
+                                    AccountAnnouncementCard(announcement: announcement, text: announcementText)
+                                        .listRowSeparator(.hidden)
+                                }
+                            }
                         }
-                    }
+                    )
                 }
                 .listRowSeparator(.hidden)
             }
