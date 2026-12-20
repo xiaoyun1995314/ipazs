@@ -123,7 +123,7 @@ struct SettingsView: View {
                 Toggle("目标价提醒", isOn: $store.settings.targetPrices)
                     .accessibilityIdentifier("settings.target-prices")
             } header: { Text("关注") } footer: {
-                Text("关注的应用有新版本、降价、限免或下架时通知你。后台检查的时间由系统决定，打开 iPadn 时也会检查。")
+                Text("关注的应用有新版本、降价、限免或下架时通知你。后台检查的时间由系统决定，打开 ipazs 时也会检查。")
             }
             }
             if page == .lock {
