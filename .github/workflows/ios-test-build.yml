@@ -2,6 +2,11 @@ name: Build ipazs (test only)
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - "开发与优化"
+    paths:
+      - ".github/workflows/ios-test-build.yml"
 
 permissions:
   contents: read
