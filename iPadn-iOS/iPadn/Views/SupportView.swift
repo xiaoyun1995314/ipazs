@@ -171,6 +171,12 @@ struct SupportView: View {
 
     private var header: some View {
         VStack(spacing: 14) {
+            Image("SettingsLogo")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 76, height: 76)
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .accessibilityHidden(true)
             ZStack {
                 ForEach(Self.confetti.indices, id: \.self) { index in
                     let item = Self.confetti[index]
