@@ -13,6 +13,7 @@ struct WebBrowserView: View {
     @State private var loading = true
     @State private var errorText: String?
     @State private var dynamicTitle: String?
+    @State private var reloadToken = 0
 
     /// 识别到真实文件直链（.ipa/.zip/.deb/.dylib 或文件响应）时回调，由外层接入内部下载队列。
     private func enqueueIfFile(_ fileURL: URL) {
@@ -35,7 +36,7 @@ struct WebBrowserView: View {
 
     private var browserContent: some View {
         ZStack {
-            WebViewBridge(url: url, canGoBack: $canGoBack, loading: $loading,
+            WebViewBridge(url: url, reloadToken: reloadToken, canGoBack: $canGoBack, loading: $loading,
                           errorText: $errorText, title: $dynamicTitle,
                           onFileDirectLink: enqueueIfFile)
             if loading { ProgressView().controlSize(.large) }
@@ -55,12 +56,24 @@ struct WebBrowserView: View {
         .navigationTitle(dynamicTitle ?? "网页")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if !embedded {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("关闭") { dismiss() }
+            ToolbarItem(placement: .cancellationAction) {
+                Button {
+                    dismiss()
+                } label: {
+                    Label("返回", systemImage: "chevron.left")
                 }
+                .accessibilityIdentifier("store.web.back")
             }
-            ToolbarItem(placement: .navigationBarTrailing) {
+            ToolbarItemGroup(placement: .navigationBarTrailing) {
+                Button {
+                    reloadToken &+= 1
+                    loading = true
+                    errorText = nil
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                }
+                .accessibilityLabel("刷新")
+                .accessibilityIdentifier("store.web.refresh")
                 Button { openInSafari() } label: { Image(systemName: "safari") }
                     .help("用 Safari 打开")
             }
@@ -78,6 +91,7 @@ struct WebBrowserView: View {
 
 private struct WebViewBridge: UIViewRepresentable {
     let url: URL
+    let reloadToken: Int
     @Binding var canGoBack: Bool
     @Binding var loading: Bool
     @Binding var errorText: String?
@@ -112,11 +126,19 @@ private struct WebViewBridge: UIViewRepresentable {
 
     func updateUIView(_ uiView: WKWebView, context: Context) {
         context.coordinator.parent = self
+        if context.coordinator.lastReloadToken != reloadToken {
+            context.coordinator.lastReloadToken = reloadToken
+            uiView.reload()
+        }
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
         var parent: WebViewBridge
-        init(_ parent: WebViewBridge) { self.parent = parent }
+        var lastReloadToken: Int
+        init(_ parent: WebViewBridge) {
+            self.parent = parent
+            self.lastReloadToken = parent.reloadToken
+        }
 
         // target=_blank / window.open 的链接（蓝奏云文件行等）默认会被丢弃，
         // 这里把新窗口请求在当前 webview 内继续导航，否则点文件毫无反应。
