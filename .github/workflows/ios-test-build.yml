@@ -77,4 +77,4 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 # One-time test trigger for the account Section inference fix.
-# Re-run after replacing the ambiguous account Section wrapper.
+# Test trigger for isolated account list and login prompt views.
