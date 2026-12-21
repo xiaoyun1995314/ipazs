@@ -636,13 +636,15 @@ private enum TodayEditorialService {
         components.queryItems = [
             URLQueryItem(name: "l", value: country.uppercased() == "CN" ? "zh-Hans" : Locale.current.language.languageCode?.identifier ?? "en"),
             URLQueryItem(name: "platform", value: "iphone"),
-            URLQueryItem(name: "additionalPlatforms", value: "ipad"),
-            URLQueryItem(name: "sparseLimit", value: "42")
+            URLQueryItem(name: "additionalPlatforms", value: "appletv,ipad,mac,watch"),
+            URLQueryItem(name: "extend", value: "editorialArtwork,editorialVideo,minimumOSVersion"),
+            URLQueryItem(name: "include[editorial-items]", value: "upsell")
         ]
         let (data, _) = try await HTTPClient.shared.request(
             components.url!,
             headers: ["Origin": "https://www.apple.com", "Authorization": "Bearer " + token,
                       "Accept": "application/json",
+                      "User-Agent": "AppStore/3.0",
                       "X-Apple-Client-Application": "com.apple.AppStore"]
         )
         let root = try JSONSerialization.jsonObject(with: data)
