@@ -56,14 +56,6 @@ struct WebBrowserView: View {
         .navigationTitle(dynamicTitle ?? "网页")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button {
-                    dismiss()
-                } label: {
-                    Label("返回", systemImage: "chevron.left")
-                }
-                .accessibilityIdentifier("store.web.back")
-            }
             ToolbarItemGroup(placement: .navigationBarTrailing) {
                 Button {
                     reloadToken &+= 1
