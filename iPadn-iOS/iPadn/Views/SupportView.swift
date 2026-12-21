@@ -134,8 +134,24 @@ struct SupportView: View {
 
             Section("项目链接") {
                 ForEach(SupportPage.allCases) { page in
-                    NavigationLink(value: AccountRoute.supportPage(page)) {
-                        Label(page.title, systemImage: page.symbol)
+                    if page == .issues {
+                        Button {
+                            var components = URLComponents()
+                            components.scheme = "mailto"
+                            components.path = "450000318@qq.com"
+                            components.queryItems = [
+                                URLQueryItem(name: "subject", value: "ipazs 问题反馈")
+                            ]
+                            if let url = components.url {
+                                openURL(url)
+                            }
+                        } label: {
+                            Label("问题反馈（发送邮件）", systemImage: page.symbol)
+                        }
+                    } else {
+                        NavigationLink(value: AccountRoute.supportPage(page)) {
+                            Label(page.title, systemImage: page.symbol)
+                        }
                     }
                 }
                 Button {
