@@ -856,23 +856,19 @@ struct TodayEditorialView: View {
                         .padding(.bottom, 8)
 
                         ForEach(Array(apps.prefix(10).enumerated()), id: \.element.id) { index, app in
-                            HStack(spacing: 8) {
-                                Text("\(index + 1)")
-                                    .font(.subheadline.weight(.bold))
-                                    .foregroundStyle(index < 3 ? Color.accentColor : Color.secondary)
-                                    .frame(width: 22)
-                                Button {
-                                } label: {
+                            NavigationLink {
+                                AppDetailView(app: app)
+                            } label: {
+                                HStack(spacing: 8) {
+                                    Text("\(index + 1)")
+                                        .font(.subheadline.weight(.bold))
+                                        .foregroundStyle(index < 3 ? Color.accentColor : Color.secondary)
+                                        .frame(width: 22)
                                     AppRow(app: app, subtitle: app.displayCategory)
-                                        .contentShape(Rectangle())
                                 }
-                                .buttonStyle(.plain)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(
-                                    NavigationLink("", destination: AppDetailView(app: app))
-                                        .opacity(0)
-                                )
+                                .contentShape(Rectangle())
                             }
+                            .buttonStyle(.plain)
                             .padding(.vertical, 5)
                             if index != min(apps.count, 10) - 1 {
                                 Divider().padding(.leading, 30)
