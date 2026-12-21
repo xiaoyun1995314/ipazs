@@ -615,8 +615,8 @@ private enum TodayEditorialService {
             throw ToolError.message(AppText.text("暂不支持该地区的今日推荐"))
         }
         let (html, _) = try await HTTPClient.shared.request(
-            URL(string: "https://apple.com/app-store/")!,
-            headers: ["Origin": "https://apple.com"]
+            URL(string: "https://www.apple.com/app-store/")!,
+            headers: ["Origin": "https://www.apple.com"]
         )
         guard let page = String(data: html, encoding: .utf8),
               let tokenRange = page.range(of: #"(?<=<meta property="apple-app-token" content=")[A-Za-z0-9._-]+"#, options: .regularExpression) else {
