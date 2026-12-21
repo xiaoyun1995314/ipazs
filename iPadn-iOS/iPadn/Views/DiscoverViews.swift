@@ -1,9 +1,16 @@
 import SwiftUI
 
+private enum DiscoverCategory: Hashable {
+    case today
+    case apps
+    case games
+}
+
 /// App Store-style recommendations and a live chart preview on the search landing page.
 struct DiscoverSection: View {
     @EnvironmentObject private var store: ToolStore
     @State private var selectedChart: AppChart = .free
+    @State private var selectedCategory: DiscoverCategory?
     @State private var apps: [StoreApp] = []
     @State private var ranks: [String: Int] = [:]
     @State private var loading = true
@@ -23,13 +30,13 @@ struct DiscoverSection: View {
                     HStack(spacing: 10) {
                         categoryCard(title: "今日", subtitle: "提升生产力", symbol: "sparkles",
                                      tint: Color(red: 0.78, green: 0.25, blue: 0.88),
-                                     section: "today", identifier: "today")
+                                     identifier: "today") { selectedCategory = .today }
                         categoryCard(title: "应用", subtitle: "精选好应用", symbol: "square.grid.2x2.fill",
                                      tint: Color(red: 0.12, green: 0.52, blue: 0.98),
-                                     section: "apps", identifier: "apps")
+                                     identifier: "apps") { selectedCategory = .apps }
                         categoryCard(title: "游戏", subtitle: "畅玩精品大作", symbol: "gamecontroller.fill",
                                      tint: Color(red: 0.98, green: 0.27, blue: 0.42),
-                                     section: "games", identifier: "games")
+                                     identifier: "games") { selectedCategory = .games }
                     }
                 }
                 .padding(16)
@@ -37,6 +44,18 @@ struct DiscoverSection: View {
                             in: RoundedRectangle(cornerRadius: 24, style: .continuous))
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
+                .compatibleNavigationDestination(item: $selectedCategory) { category in
+                    switch category {
+                    case .today:
+                        TodayEditorialView(country: country)
+                    case .apps:
+                        StoreEditorialCollectionView(title: "应用", subtitle: "精选好应用",
+                                                     country: country, initialGenre: .all)
+                    case .games:
+                        StoreEditorialCollectionView(title: "游戏", subtitle: "畅玩精品大作",
+                                                     country: country, initialGenre: .games)
+                    }
+                }
             }
 
             Section {
@@ -160,19 +179,8 @@ struct DiscoverSection: View {
     }
 
     private func categoryCard(title: String, subtitle: String, symbol: String, tint: Color,
-                              section: String, identifier: String) -> some View {
-        NavigationLink {
-            switch section {
-            case "today":
-                TodayEditorialView(country: country)
-            case "games":
-                StoreEditorialCollectionView(title: "游戏", subtitle: "畅玩精品大作",
-                                             country: country, initialGenre: .games)
-            default:
-                StoreEditorialCollectionView(title: "应用", subtitle: "精选好应用",
-                                             country: country, initialGenre: .all)
-            }
-        } label: {
+                              identifier: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
             VStack(alignment: .leading, spacing: 8) {
                 Image(systemName: symbol)
                     .font(.title3.weight(.bold))
