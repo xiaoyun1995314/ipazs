@@ -63,24 +63,38 @@ enum PackageIconService {
         }), let infoData = try read(info, archive: archive, limit: 2_000_000),
               let plist = try PropertyListSerialization.propertyList(from: infoData, format: nil) as? [String: Any] else { return nil }
         let prefix = String(info.path.dropLast("Info.plist".count))
-        let phone = (plist["CFBundleIcons"] as? [String: Any])?["CFBundlePrimaryIcon"] as? [String: Any] ?? [:]
-        let pad = (plist["CFBundleIcons~ipad"] as? [String: Any])?["CFBundlePrimaryIcon"] as? [String: Any] ?? [:]
-        let declared = (phone["CFBundleIconFiles"] as? [String] ?? []) +
-            (pad["CFBundleIconFiles"] as? [String] ?? []) + (plist["CFBundleIconFiles"] as? [String] ?? []) +
+        func iconFiles(_ value: Any?) -> [String] {
+            (value as? [Any] ?? []).compactMap { $0 as? String }
+        }
+        func primaryIconFiles(_ value: Any?) -> [String] {
+            guard let dictionary = value as? [String: Any] else { return [] }
+            return iconFiles((dictionary["CFBundlePrimaryIcon"] as? [String: Any])?["CFBundleIconFiles"])
+        }
+        let declared = primaryIconFiles(plist["CFBundleIcons"]) +
+            primaryIconFiles(plist["CFBundleIcons~ipad"]) +
+            primaryIconFiles(plist["CFBundleIcons~iphone"]) +
+            iconFiles(plist["CFBundleIconFiles"]) +
             [plistString(plist["CFBundleIconFile"])]
-        let names = declared.filter { !$0.isEmpty }.map { ($0 as NSString).deletingPathExtension.lowercased() }
+        let names = Set(declared.filter { !$0.isEmpty }.map {
+            (($0 as NSString).lastPathComponent as NSString).deletingPathExtension.lowercased()
+        })
+        // Some vendors put declared icon PNGs in a Resources subdirectory instead
+        // of beside Info.plist. Search the whole main app bundle, never extensions.
         let mainPNGs = archive.filter { entry in
-            guard entry.type == .file, entry.path.hasPrefix(prefix) else { return false }
-            let relative = String(entry.path.dropFirst(prefix.count))
-            return !relative.contains("/") && relative.lowercased().hasSuffix(".png")
+            entry.type == .file && entry.path.hasPrefix(prefix) &&
+                entry.path.lowercased().hasSuffix(".png")
         }
-        let primary = mainPNGs.filter { entry in
-            let name = (entry.path as NSString).lastPathComponent.lowercased()
-            return names.contains { name == $0 + ".png" || name.hasPrefix($0 + "@") || name.hasPrefix($0 + "~") }
+        func matchesDeclaredIcon(_ entry: Entry) -> Bool {
+            let file = ((entry.path as NSString).lastPathComponent as NSString).deletingPathExtension.lowercased()
+            return names.contains { name in
+                file == name || file.hasPrefix(name + "@") || file.hasPrefix(name + "~")
+            }
         }
+        let primary = mainPNGs.filter(matchesDeclaredIcon)
         let conventional = mainPNGs.filter {
-            let name = ($0.path as NSString).lastPathComponent.lowercased()
-            return name.hasPrefix("appicon") || name.hasPrefix("icon.") || name.hasPrefix("icon@");
+            let name = (($0.path as NSString).lastPathComponent as NSString).deletingPathExtension.lowercased()
+            return name.hasPrefix("appicon") || name == "icon" ||
+                name.hasPrefix("icon@") || name.hasPrefix("icon~")
         }
         // A declared primary icon wins over alternate icons, extensions and store artwork.
         var smallFallback: Data?
