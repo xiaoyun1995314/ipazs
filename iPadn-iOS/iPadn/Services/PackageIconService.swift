@@ -55,6 +55,36 @@ enum PackageIconService {
         return true
     }
 
+    /// If an IPA keeps its primary icon only in Assets.car, use Apple's public
+    /// lookup artwork as a verified fallback. Match the bundle identifier exactly
+    /// so a similarly named app can never supply the wrong icon.
+    static func saveStoreArtwork(bundleID: String, countries: [String], id: UUID) async -> Bool {
+        let expected = bundleID.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !expected.isEmpty else { return false }
+        var seen = Set<String>()
+        for country in countries.map({ $0.uppercased() }) where seen.insert(country).inserted {
+            guard var components = URLComponents(string: "https://itunes.apple.com/lookup") else { continue }
+            components.queryItems = [
+                URLQueryItem(name: "bundleId", value: expected),
+                URLQueryItem(name: "country", value: country)
+            ]
+            guard let url = components.url,
+                  let (data, response) = try? await HTTPClient.shared.request(url),
+                  response.statusCode == 200,
+                  let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let results = root["results"] as? [[String: Any]],
+                  let match = results.first(where: {
+                      (($0["bundleId"] as? String)?.lowercased()) == expected
+                  }),
+                  let rawArtwork = (match["artworkUrl512"] as? String) ?? (match["artworkUrl100"] as? String),
+                  let artworkURL = URL(string: rawArtwork) else { continue }
+            if (try? await saveCatalogArtwork(from: artworkURL, id: id)) == true {
+                return true
+            }
+        }
+        return false
+    }
+
     static func png(from ipa: URL, minimumPixels: Int = 0) throws -> Data? {
         let archive = try Archive(url: ipa, accessMode: .read)
         guard let info = archive.first(where: {
