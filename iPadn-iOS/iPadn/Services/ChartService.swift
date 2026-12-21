@@ -113,11 +113,28 @@ enum ChartService {
         }
     }
 
+    /// Keeps Apple's original rank positions when a storefront lookup omits an app.
+    /// The missing listing is still omitted, but later apps must not be renumbered.
+    static func orderedResults(ids: [String], found: [String: StoreApp]) -> (apps: [StoreApp], ranks: [String: Int]) {
+        var apps: [StoreApp] = []
+        var ranks: [String: Int] = [:]
+        for (index, id) in ids.enumerated() {
+            guard let app = found[id] else { continue }
+            apps.append(app)
+            ranks[id] = index + 1
+        }
+        return (apps, ranks)
+    }
+
     /// The chart's apps with their full store listing, in chart order.
-    static func apps(_ chart: AppChart, platform: AppPlatform, country: String, genre: ChartGenre = .all) async throws -> [StoreApp] {
+    static func rankedApps(_ chart: AppChart, platform: AppPlatform, country: String, genre: ChartGenre = .all) async throws -> (apps: [StoreApp], ranks: [String: Int]) {
         let ids = try await ids(chart, platform: platform, country: country, genre: genre)
-        guard !ids.isEmpty else { return [] }
+        guard !ids.isEmpty else { return ([], [:]) }
         let found = try await StoreService.lookup(ids: ids, country: country).apps
-        return ids.compactMap { found[$0] }
+        return orderedResults(ids: ids, found: found)
+    }
+
+    static func apps(_ chart: AppChart, platform: AppPlatform, country: String, genre: ChartGenre = .all) async throws -> [StoreApp] {
+        try await rankedApps(chart, platform: platform, country: country, genre: genre).apps
     }
 }
