@@ -11,6 +11,7 @@ struct DiscoverSection: View {
     @EnvironmentObject private var store: ToolStore
     @Binding var selectedCategory: DiscoverCategory?
     @State private var selectedChart: AppChart = .free
+    @State private var selectedApp: StoreApp?
     @State private var apps: [StoreApp] = []
     @State private var ranks: [String: Int] = [:]
     @State private var loading = true
@@ -45,6 +46,7 @@ struct DiscoverSection: View {
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
             }
+            .compatibleNavigationDestination(item: $selectedApp) { app in AppDetailView(app: app) }
 
             Section {
                 VStack(alignment: .leading, spacing: 14) {
@@ -103,7 +105,7 @@ struct DiscoverSection: View {
                     } else {
                         VStack(spacing: 0) {
                             ForEach(Array(apps.prefix(3).enumerated()), id: \.element.id) { index, app in
-                                NavigationLink { AppDetailView(app: app) } label: {
+                                Button { selectedApp = app } label: {
                                     HStack(spacing: 12) {
                                         Image(systemName: "crown.fill")
                                             .font(.title3.weight(.semibold))
@@ -224,6 +226,7 @@ struct ChartView: View {
     @EnvironmentObject private var store: ToolStore
     @State var chart: AppChart
     @State private var genre: ChartGenre
+    @State private var selectedApp: StoreApp?
     @State private var apps: [StoreApp] = []
     @State private var ranks: [String: Int] = [:]
     @State private var loading = true
@@ -270,6 +273,7 @@ struct ChartView: View {
                 rankedAppRow(app, index: index)
             }
         }
+        .compatibleNavigationDestination(item: $selectedApp) { app in AppDetailView(app: app) }
         .toolPage().navigationTitle(chart.title).navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .compatibleTopBarTrailing) {
@@ -310,7 +314,7 @@ struct ChartView: View {
             : "\(rank) · \(app.displayCategory)"
 
         return Section {
-            NavigationLink { AppDetailView(app: app) } label: {
+            Button { selectedApp = app } label: {
                 AppRow(app: app, subtitle: subtitle) {
                     StoreDownloadActionButton(
                         app: app,
@@ -322,6 +326,7 @@ struct ChartView: View {
                     )
                 }
             }
+            .buttonStyle(.plain)
             .contextMenu {
                 Button(store.isFavorite(app) ? "取消关注" : "关注", systemImage: store.isFavorite(app) ? "bell.slash" : "bell") {
                     store.toggleFavorite(app)
