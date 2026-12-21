@@ -460,6 +460,7 @@ private struct AccountSettingsRow: View {
     }
 }
 
+// Keep the test-build workflow path trigger active for About-page verification.
 private struct AccountAboutRow: View {
     @ObservedObject var store: ToolStore
 
