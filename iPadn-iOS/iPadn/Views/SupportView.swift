@@ -132,6 +132,16 @@ struct SupportView: View {
                 }
             }
 
+            Section("开源信息") {
+                LabeledContent("项目源码") {
+                    Link("GitHub", destination: SupportLinks.repository)
+                }
+                LabeledContent("上游项目", value: "iPadn 原项目 · 感谢原作者")
+                LabeledContent("开源协议") {
+                    Link("GPL-2.0-or-later", destination: SupportLinks.license)
+                }
+            }
+
             Section("项目链接") {
                 ForEach(SupportPage.allCases) { page in
                     if page == .issues {
