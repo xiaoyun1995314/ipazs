@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// Bundled help pages. These pages are rendered natively and work without a network connection.
 struct OfflineSupportPageView: View {
