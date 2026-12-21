@@ -1306,14 +1306,10 @@ final class DownloadManager: NSObject, ObservableObject {
         var interrupted = Set(UserDefaults.standard.stringArray(forKey: Self.iconScanKey) ?? [])
         for job in jobs where job.status == .completed && job.rawFormat == nil {
             guard let file = fileURL(job), !Task.isCancelled else { continue }
-            if job.packageIconScanned != true, interrupted.remove(job.id.uuidString) != nil,
-               let index = jobs.firstIndex(where: { $0.id == job.id }) {
-                jobs[index].packageIconScanned = true
-                if jobs[index].app.iconURL == nil { jobs[index].app.iconURL = jobs[index].asset?.app.iconURL }
-                pendingPersistCount += 1
-                if pendingPersistCount >= 8 { persist(); pendingPersistCount = 0 }
+            if job.packageIconScanned != true, interrupted.remove(job.id.uuidString) != nil {
+                // The previous scan was interrupted, not completed. Clear the marker
+                // and retry instead of permanently hiding an icon that was never saved.
                 UserDefaults.standard.set(Array(interrupted), forKey: Self.iconScanKey)
-                continue
             }
             // Older versions scanned before they could keep a small icon get one more look.
             let rescan = job.packageIconScanned == true && job.isOlderVersion && packageIconURL(job) == nil
@@ -1325,22 +1321,33 @@ final class DownloadManager: NSObject, ObservableObject {
                 // sharp at list size (64 pt at 3x). An older version keeps its own
                 // icon at any size: the store shows today's, which may look different.
                 let minimum = job.displayApp(packageIcon: nil).iconURL == nil || job.isOlderVersion ? 0 : 180
-                _ = await Task.detached(priority: .utility) {
-                    try? PackageIconService.save(from: file, id: job.id, minimumPixels: minimum)
+                var iconSaved = await Task.detached(priority: .utility) {
+                    (try? PackageIconService.save(from: file, id: job.id, minimumPixels: minimum)) == true
                 }.value
+                // Newer apps often keep their icon only in Assets.car. If no
+                // standalone PNG was extractable, resolve artwork by exact bundle ID.
+                if !iconSaved && job.app.iconURL == nil {
+                    iconSaved = await PackageIconService.saveStoreArtwork(
+                        bundleID: job.app.bundleID,
+                        countries: [artworkCountry, "US", "CN", "HK"],
+                        id: job.id
+                    )
+                }
                 guard let index = jobs.firstIndex(where: { $0.id == job.id }) else {
                     try? FileManager.default.removeItem(at: PackageIconService.cacheURL(job.id))
                     packageIconCache.removeValue(forKey: job.id)
                     continue
                 }
                 packageIconCache.removeValue(forKey: job.id)
-                jobs[index].packageIconScanned = true
                 interrupted.remove(job.id.uuidString)
                 UserDefaults.standard.set(Array(interrupted), forKey: Self.iconScanKey)
                 // Never erase the catalog icon because IPA icon extraction failed.
                 if jobs[index].app.iconURL == nil {
                     jobs[index].app.iconURL = jobs[index].asset?.app.iconURL
                 }
+                // Keep failed local-only scans eligible for another attempt on
+                // the next load; a real package/store icon ends the retry cycle.
+                jobs[index].packageIconScanned = iconSaved || jobs[index].app.iconURL != nil
                 pendingPersistCount += 1
                 if pendingPersistCount >= 8 { persist(); pendingPersistCount = 0 }
             }
@@ -1482,7 +1489,6 @@ final class DownloadManager: NSObject, ObservableObject {
                     let isIPA = sourceExt == "ipa" || (sourceExt != "zip" && kind == .zip && (try? PackageService.inspect(staging)) != nil)
                     if isIPA {
                         let result = try PackageService.finish(staging: staging, id: id, asset: job.asset)
-                        _ = try? PackageIconService.save(from: LocalResources.packages.appendingPathComponent(result.0), id: id)
                         return result
                     }
                     let effectiveExt: String
@@ -1506,7 +1512,6 @@ final class DownloadManager: NSObject, ObservableObject {
                         return try Self.finishZipFile(staging: staging, id: id, job: job)
                     }
                     let result = try PackageService.finish(staging: LocalResources.stagingURL(id), id: id, asset: job.asset)
-                    _ = try? PackageIconService.save(from: LocalResources.packages.appendingPathComponent(result.0), id: id)
                     return result
                 }.value
                 guard let index = self.jobs.firstIndex(where: { $0.id == id }) else { return }
@@ -1522,7 +1527,7 @@ final class DownloadManager: NSObject, ObservableObject {
                         ?? result.0
                     self.jobs[index].originalFilename = self.uniqueArchiveFilename(sourceName, excluding: id)
                 }
-                self.jobs[index].packageIconScanned = true
+                self.jobs[index].packageIconScanned = false
                 self.jobs[index].status = .completed
                 self.jobs[index].downloaded = result.1.size; self.jobs[index].expected = result.1.size
                 self.jobs[index].error = nil
