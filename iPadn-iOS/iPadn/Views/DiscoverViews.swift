@@ -168,10 +168,13 @@ struct DiscoverSection: View {
         }
         let url = URL(string: "https://apps.apple.com/\(country.lowercased())/\(storePath)/\(section)")!
         return NavigationLink {
-            if section == "today" {
+            switch section {
+            case "today":
                 TodayEditorialView(country: country)
-            } else {
-                WebBrowserView(url: url, embedded: true)
+            case "games":
+                StoreEditorialCollectionView(title: "Games", subtitle: "探索精彩游戏", country: country, initialGenre: .games)
+            default:
+                StoreEditorialCollectionView(title: "Apps", subtitle: "发现好用的应用", country: country, initialGenre: .all)
             }
         } label: {
             VStack(alignment: .leading, spacing: 8) {
@@ -371,6 +374,213 @@ struct ChartView: View {
     }
 }
 
+
+// MARK: - Native Apps and Games collections
+
+/// Native App Store-style collection pages. They reuse the existing RSS chart
+/// service and the app detail/download/favorite flows instead of embedding
+/// Apple's website or creating a second app-detail implementation.
+private struct StoreEditorialCollectionView: View {
+    @EnvironmentObject private var store: ToolStore
+    let title: String
+    let subtitle: String
+    let country: String
+    let initialGenre: ChartGenre
+
+    @State private var chart: AppChart = .free
+    @State private var genre: ChartGenre
+    @State private var apps: [StoreApp] = []
+    @State private var loading = true
+    @State private var issue: String?
+
+    init(title: String, subtitle: String, country: String, initialGenre: ChartGenre) {
+        self.title = title
+        self.subtitle = subtitle
+        self.country = country
+        self.initialGenre = initialGenre
+        _genre = State(initialValue: initialGenre)
+    }
+
+    private var platform: AppPlatform { store.settings.store.platform }
+    private var isGames: Bool { initialGenre == .games }
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 22) {
+                VStack(alignment: .leading, spacing: 7) {
+                    Text(title)
+                        .font(.largeTitle.weight(.bold))
+                    Text(subtitle)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Text("\(StoreRegions.flag(country.uppercased())) \(StoreRegions.name(country.uppercased())) · \(platform.title)")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 20)
+                .padding(.top, 12)
+
+                if !isGames {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 9) {
+                            ForEach(ChartGenre.allCases.filter { $0 != .games }) { item in
+                                Button {
+                                    genre = item
+                                    UX.feedback()
+                                } label: {
+                                    Text(item.title)
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(genre == item ? Color.white : Color.primary)
+                                        .padding(.horizontal, 15)
+                                        .frame(height: 36)
+                                        .background(genre == item ? Color.accentColor : Color(.secondarySystemGroupedBackground), in: Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.horizontal, 20)
+                    }
+                } else {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("探索游戏")
+                            .font(.title2.weight(.bold))
+                        HStack(spacing: 10) {
+                            collectionTile("免费游戏", symbol: "gamecontroller.fill", chart: .free)
+                            collectionTile("付费游戏", symbol: "dollarsign.circle.fill", chart: .paid)
+                            collectionTile("畅销游戏", symbol: "chart.line.uptrend.xyaxis", chart: .grossing)
+                        }
+                    }
+                    .padding(.horizontal, 20)
+                }
+
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(isGames ? chart.title + "游戏" : (genre == .all ? "热门应用" : genre.title + "应用"))
+                            .font(.title2.weight(.bold))
+                        Spacer()
+                        Text("查看全部")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.tint)
+                    }
+                    .padding(.horizontal, 20)
+
+                    if loading && apps.isEmpty {
+                        VStack(spacing: 14) {
+                            ForEach(0..<4, id: \.self) { _ in AppSkeleton() }
+                        }
+                        .padding(.horizontal, 20)
+                    } else if let issue, apps.isEmpty {
+                        InlineIssue(message: issue) { Task { await load() } }
+                            .padding(.horizontal, 20)
+                    } else if apps.isEmpty {
+                        Text("暂时没有可显示的内容。")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 20)
+                    } else {
+                        LazyVStack(spacing: 0) {
+                            ForEach(Array(apps.enumerated()), id: \.element.id) { index, app in
+                                NavigationLink { AppDetailView(app: app) } label: {
+                                    AppRow(app: app, subtitle: ["第\(index + 1)名", app.displayCategory].filter { !$0.isEmpty }.joined(separator: " · ")) {
+                                        StoreDownloadActionButton(
+                                            app: app,
+                                            idleTitle: platform.supportsIPA ? (app.isFree ? "获取" : app.priceLabel) : "获取 PKG",
+                                            filled: false,
+                                            insideNavigationLink: true,
+                                            alignment: .center,
+                                            idleAccessibilityLabel: AppText.text("获取 \(app.name)")
+                                        )
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                                .contextMenu {
+                                    Button(store.isFavorite(app) ? "取消关注" : "关注", systemImage: store.isFavorite(app) ? "bell.slash" : "bell") {
+                                        store.toggleFavorite(app)
+                                        UX.feedback()
+                                    }
+                                }
+                                if index != apps.count - 1 {
+                                    Divider().padding(.leading, 92)
+                                }
+                            }
+                        }
+                        .padding(.horizontal, 20)
+                    }
+                }
+            }
+            .padding(.bottom, 28)
+        }
+        .background(Color(.systemGroupedBackground))
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .compatibleTopBarTrailing) {
+                Menu {
+                    ForEach(AppChart.allCases) { item in
+                        Button {
+                            chart = item
+                        } label: {
+                            if chart == item { Label(item.title, systemImage: "checkmark") }
+                            else { Text(item.title) }
+                        }
+                    }
+                } label: {
+                    Image(systemName: "slider.horizontal.3")
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+                .accessibilityLabel("选择榜单")
+            }
+        }
+        .task(id: "\(chart.rawValue)-\(genre.rawValue)-\(country)-\(platform.rawValue)") {
+            await load()
+        }
+    }
+
+    private func collectionTile(_ title: String, symbol: String, chart value: AppChart) -> some View {
+        Button {
+            chart = value
+            UX.feedback()
+        } label: {
+            VStack(alignment: .leading, spacing: 8) {
+                Image(systemName: symbol)
+                    .font(.title3.weight(.semibold))
+                Text(title)
+                    .font(.caption.weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .foregroundStyle(chart == value ? Color.accentColor : Color.primary)
+            .frame(maxWidth: .infinity, minHeight: 76, alignment: .leading)
+            .padding(12)
+            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .stroke(chart == value ? Color.accentColor.opacity(0.45) : Color(.separator).opacity(0.2), lineWidth: 1)
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    @MainActor
+    private func load() async {
+        loading = true
+        issue = nil
+        apps = []
+        defer { loading = false }
+        do {
+            let result = try await ChartService.apps(chart, platform: platform, country: country, genre: genre)
+            guard !Task.isCancelled else { return }
+            apps = result
+        } catch is CancellationError {
+        } catch {
+            if !Task.isCancelled {
+                issue = error.localizedDescription
+                apps = []
+            }
+        }
+    }
+}
 
 // MARK: - Native Today editorial feed
 
