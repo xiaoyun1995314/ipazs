@@ -49,8 +49,8 @@ if [ -n "$native_flags" ]; then
   # MIT idevice is linked into the executable.
   cp "$project_root/build/native/idevice-MIT.txt" "$package_root/Payload/ipazs.app/" 2>/dev/null || true
 fi
-ditto -c -k --keepParent "$package_root/Payload" "$project_root/build/iPadn-unsigned.ipa"
-echo "Created $project_root/build/iPadn-unsigned.ipa (requires your signing tool before installation)."
+ditto -c -k --keepParent "$package_root/Payload" "$project_root/build/ipazs-unsigned.ipa"
+echo "Created $project_root/build/ipazs-unsigned.ipa (requires your signing tool before installation)."
 # xcodebuild 在 BUILD SUCCEEDED 后可能因 appintents 训练处理器等辅助子进程返回非零，
 # 配合 set -o pipefail 会把整管道判失败；IPA 已成功产出，此处显式以 0 退出。
 exit 0
