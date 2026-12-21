@@ -1301,8 +1301,8 @@ final class DownloadManager: NSObject, ObservableObject {
             if pendingPersistCount > 0 { persist() }
             iconsLoading = false
         }
-        // A scan that ended the app last time is not tried again: the list
-        // would otherwise end the app on every launch.
+        // Clear stale in-progress markers and retry interrupted scans. A scan is
+        // marked complete only after a usable package or catalog icon is available.
         var interrupted = Set(UserDefaults.standard.stringArray(forKey: Self.iconScanKey) ?? [])
         for job in jobs where job.status == .completed && job.rawFormat == nil {
             guard let file = fileURL(job), !Task.isCancelled else { continue }
