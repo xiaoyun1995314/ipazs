@@ -372,6 +372,10 @@ struct StoreEditorialCollectionView: View {
     @State private var apps: [StoreApp] = []
     @State private var loading = true
     @State private var issue: String?
+    @State private var searchText = ""
+    @State private var searchResults: [StoreApp] = []
+    @State private var searchLoading = false
+    @State private var searchIssue: String?
 
     init(title: String, subtitle: String, country: String, initialGenre: ChartGenre) {
         self.title = title
@@ -401,7 +405,34 @@ struct StoreEditorialCollectionView: View {
                 .padding(.horizontal, 20)
                 .padding(.top, 12)
 
-                if !isGames {
+                HStack(spacing: 10) {
+                    Image(systemName: "magnifyingglass")
+                        .foregroundStyle(.secondary)
+                    TextField(isGames ? "搜索游戏" : "搜索应用", text: $searchText)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .submitLabel(.search)
+                    if !searchText.isEmpty {
+                        Button {
+                            searchText = ""
+                            UX.feedback()
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundStyle(.tertiary)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("清除搜索")
+                    }
+                }
+                .font(.body)
+                .padding(.horizontal, 14)
+                .frame(height: 46)
+                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .padding(.horizontal, 20)
+
+                if !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    collectionSearchContent
+                } else if !isGames {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 9) {
                             ForEach(ChartGenre.allCases.filter { $0 != .games }) { item in
@@ -556,6 +587,99 @@ struct StoreEditorialCollectionView: View {
         .task(id: "\(chart.rawValue)-\(genre.rawValue)-\(country)-\(platform.rawValue)") {
             await load()
         }
+        .task(id: searchText.trimmingCharacters(in: .whitespacesAndNewlines)) {
+            await searchCollection()
+        }
+    }
+
+    @ViewBuilder
+    private var collectionSearchContent: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(searchLoading ? "正在搜索…" : "搜索结果")
+                    .font(.title3.weight(.bold))
+                Spacer()
+                if searchLoading { ProgressView() }
+            }
+            if let searchIssue {
+                InlineIssue(message: searchIssue) { Task { await searchCollection() } }
+            } else if searchLoading && searchResults.isEmpty {
+                AppSkeleton()
+                AppSkeleton()
+            } else if searchResults.isEmpty {
+                Text("没有找到相关\(isGames ? "游戏" : "应用")。")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 18)
+            } else {
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(searchResults.enumerated()), id: \.element.id) { index, app in
+                        NavigationLink { AppDetailView(app: app) } label: {
+                            AppRow(app: app, subtitle: app.displayCategory) {
+                                StoreDownloadActionButton(
+                                    app: app,
+                                    idleTitle: platform.supportsIPA ? (app.isFree ? "获取" : app.priceLabel) : "获取 PKG",
+                                    filled: false,
+                                    insideNavigationLink: true,
+                                    alignment: .center,
+                                    idleAccessibilityLabel: AppText.text("获取 \\(app.name)")
+                                )
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .contextMenu {
+                            Button(store.isFavorite(app) ? "取消关注" : "关注",
+                                   systemImage: store.isFavorite(app) ? "bell.slash" : "bell") {
+                                store.toggleFavorite(app)
+                                UX.feedback()
+                            }
+                        }
+                        if index != searchResults.count - 1 {
+                            Divider().padding(.leading, 92)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 20)
+    }
+
+    @MainActor
+    private func searchCollection() async {
+        let term = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !term.isEmpty else {
+            searchResults = []
+            searchIssue = nil
+            searchLoading = false
+            return
+        }
+        do {
+            try await Task.sleep(for: .milliseconds(350))
+            try Task.checkCancellation()
+            searchLoading = true
+            searchIssue = nil
+            let results = try await StoreService.search(
+                .keyword(term),
+                store: StoreContext(country: country, platform: platform),
+                limit: 50,
+                genreID: isGames ? ChartGenre.games.rawValue : nil
+            )
+            try Task.checkCancellation()
+            searchResults = isGames
+                ? results
+                : results.filter { $0.displayCategory != "游戏" && $0.displayCategory.lowercased() != "games" }
+            if !isGames && searchResults.isEmpty && !results.isEmpty {
+                searchResults = results.filter { !$0.displayCategory.isEmpty }
+            }
+        } catch is CancellationError {
+        } catch {
+            if !Task.isCancelled {
+                searchIssue = AppErrorMessage.forSearch(error)
+                searchResults = []
+            }
+        }
+        if !Task.isCancelled { searchLoading = false }
     }
 
     private func collectionTile(_ title: String, symbol: String, chart value: AppChart) -> some View {
