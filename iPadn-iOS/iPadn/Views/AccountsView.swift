@@ -123,7 +123,7 @@ private struct AccountsListContent: View {
                 }
                 .listRowSeparator(.hidden)
             }
-            Section {
+            Group {
                 // 内置软件源开关：开=显示，关=隐藏，默认开启
                 BuiltinSourceToggleRow()
                 if InstalledAppsView.isSupported {
@@ -146,7 +146,7 @@ private struct AccountsListContent: View {
                         .font(.body.weight(.bold))
                 }
                 .accessibilityIdentifier("accounts.about")
-            } header: { EmptyView() }
+            }
             if let account = apple.active {
                 Section {
                     StorefrontRegionRow(account: account)
