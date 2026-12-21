@@ -57,8 +57,8 @@ jobs:
 
       - name: Prepare versioned IPA
         run: |
-          test -s build/iPadn-unsigned.ipa
-          mv build/iPadn-unsigned.ipa build/ipazs-2.5.2.ipa
+          test -s build/ipazs-unsigned.ipa
+          mv build/ipazs-unsigned.ipa build/ipazs-2.5.2.ipa
 
       - name: Upload IPA Artifact
         id: ipa
