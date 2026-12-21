@@ -159,14 +159,6 @@ struct DiscoverSection: View {
         section: String,
         identifier: String
     ) -> some View {
-        let storePath: String
-        switch platform {
-        case .iOS: storePath = "iphone"
-        case .iPadOS: storePath = "ipad"
-        case .tvOS: storePath = "appletv"
-        case .macOS: storePath = "mac"
-        }
-        let url = URL(string: "https://apps.apple.com/\(country.lowercased())/\(storePath)/\(section)")!
         return NavigationLink {
             switch section {
             case "today":
@@ -211,31 +203,6 @@ struct DiscoverSection: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("discover.category." + identifier)
-    }
-
-    @ViewBuilder
-    private func storyContent(_ story: TodayEditorialStory) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if let imageURL = story.artworkURL {
-                AsyncImage(url: imageURL) { phase in
-                    switch phase {
-                    case .success(let image): image.resizable().scaledToFill()
-                    case .empty: Rectangle().fill(Color(.tertiarySystemFill)).overlay(ProgressView())
-                    case .failure: Rectangle().fill(Color(.tertiarySystemFill))
-                    @unknown default: Rectangle().fill(Color(.tertiarySystemFill))
-                    }
-                }
-                .frame(maxWidth: .infinity)
-                .frame(height: 230)
-                .clipped()
-                .clipShape(RoundedRectangle(cornerRadius: 18))
-            }
-            Text(story.title).font(.title2.bold()).foregroundStyle(.primary)
-            if !story.summary.isEmpty {
-                Text(story.summary).font(.subheadline).foregroundStyle(.secondary)
-            }
-        }
-        .padding(.horizontal, 16)
     }
 
     @MainActor
@@ -696,6 +663,31 @@ private struct TodayEditorialView: View {
         .navigationTitle("今日")
         .navigationBarTitleDisplayMode(.inline)
         .task(id: country) { await load() }
+    }
+
+    @ViewBuilder
+    private func storyContent(_ story: TodayEditorialStory) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let imageURL = story.artworkURL {
+                AsyncImage(url: imageURL) { phase in
+                    switch phase {
+                    case .success(let image): image.resizable().scaledToFill()
+                    case .empty: Rectangle().fill(Color(.tertiarySystemFill)).overlay(ProgressView())
+                    case .failure: Rectangle().fill(Color(.tertiarySystemFill))
+                    @unknown default: Rectangle().fill(Color(.tertiarySystemFill))
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: 230)
+                .clipped()
+                .clipShape(RoundedRectangle(cornerRadius: 18))
+            }
+            Text(story.title).font(.title2.bold()).foregroundStyle(.primary)
+            if !story.summary.isEmpty {
+                Text(story.summary).font(.subheadline).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal, 16)
     }
 
     @MainActor
