@@ -6,7 +6,6 @@ on:
     branches:
       - "开发与优化"
     paths:
-      - ".github/workflows/ios-test-build.yml"
       - "iPadn-iOS/iPadn/Views/AccountsView.swift"
 
 permissions:
@@ -55,7 +54,7 @@ jobs:
           set -o pipefail
           mkdir -p build
           bash scripts/build_unsigned_ipa.sh 2>&1 | tee build/test-build.log
-          test -s build/iPadn-unsigned.ipa
+          test -s build/ipazs-unsigned.ipa
         env:
           CODE_SIGNING_ALLOWED: "NO"
           CODE_SIGN_IDENTITY: ""
@@ -65,7 +64,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ipazs-test-${{ github.sha }}
-          path: iPadn-iOS/build/iPadn-unsigned.ipa
+          path: iPadn-iOS/build/ipazs-unsigned.ipa
           if-no-files-found: error
           retention-days: 14
 
