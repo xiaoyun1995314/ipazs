@@ -632,15 +632,33 @@ private enum TodayEditorialService {
         guard storefront.count == 2, storefront.allSatisfy({ $0.isASCII && $0.isLetter }) else {
             throw ToolError.message(AppText.text("商店地区代码无效，无法加载今日推荐"))
         }
-        let (html, _) = try await HTTPClient.shared.request(
-            URL(string: "https://www.apple.com/app-store/")!,
-            headers: ["Origin": "https://www.apple.com"]
+        // Apple App Store issues public storefront API tokens independently of
+        // Apple ID sign-in. Do not scrape the website's short-lived HTML meta token:
+        // it is not the App Store client's API token and can be rejected with 401.
+        let os = ProcessInfo.processInfo.operatingSystemVersion
+        let osVersion = "\(os.majorVersion).\(os.minorVersion).\(os.patchVersion)"
+        var tokenComponents = URLComponents(string: "https://sf-api-token-service.itunes.apple.com/apiToken")!
+        tokenComponents.queryItems = [
+            URLQueryItem(name: "clientClass", value: "apple"),
+            URLQueryItem(name: "clientId", value: "appstore"),
+            URLQueryItem(name: "os", value: "iOS"),
+            URLQueryItem(name: "osVersion", value: osVersion),
+            URLQueryItem(name: "productVersion", value: "3.0"),
+            URLQueryItem(name: "version", value: "2")
+        ]
+        let tokenHeaders = [
+            "Accept": "application/json",
+            "User-Agent": "AppStore/3.0 iOS/\(osVersion) model/iPhone",
+            "X-Apple-Client-Application": "com.apple.AppStore"
+        ]
+        let (tokenData, _) = try await HTTPClient.shared.request(
+            tokenComponents.url!,
+            headers: tokenHeaders
         )
-        guard let page = String(data: html, encoding: .utf8),
-              let tokenRange = page.range(of: #"(?<=<meta property="apple-app-token" content=")[A-Za-z0-9._-]+"#, options: .regularExpression) else {
-            throw ToolError.message(AppText.text("无法获取 Apple 推荐内容授权"))
+        guard let tokenObject = try JSONSerialization.jsonObject(with: tokenData) as? [String: Any],
+              let token = tokenObject["token"] as? String, !token.isEmpty else {
+            throw ToolError.message(AppText.text("无法获取 Apple 今日推荐授权令牌"))
         }
-        let token = String(page[tokenRange])
         var components = URLComponents(string: "https://amp-api-edge.apps.apple.com/v1/editorial/\(storefront)/today")!
         components.queryItems = [
             URLQueryItem(name: "l", value: country.uppercased() == "CN" ? "zh-Hans" : Locale.current.language.languageCode?.identifier ?? "en"),
