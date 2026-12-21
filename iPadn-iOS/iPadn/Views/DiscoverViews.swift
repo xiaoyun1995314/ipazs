@@ -314,19 +314,23 @@ struct ChartView: View {
             : "\(rank) · \(app.displayCategory)"
 
         return Section {
-            Button { selectedApp = app } label: {
-                AppRow(app: app, subtitle: subtitle) {
-                    StoreDownloadActionButton(
-                        app: app,
-                        idleTitle: store.settings.store.platform.supportsIPA ? (app.isFree ? "获取" : app.priceLabel) : "获取 PKG",
-                        filled: false,
-                        insideNavigationLink: true,
-                        alignment: .center,
-                        idleAccessibilityLabel: AppText.text("获取 \(app.name)")
-                    )
+            HStack(spacing: 8) {
+                Button { selectedApp = app } label: {
+                    AppRow(app: app, subtitle: subtitle)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                StoreDownloadActionButton(
+                    app: app,
+                    idleTitle: store.settings.store.platform.supportsIPA ? (app.isFree ? "获取" : app.priceLabel) : "获取 PKG",
+                    filled: false,
+                    insideNavigationLink: false,
+                    alignment: .center,
+                    idleAccessibilityLabel: AppText.text("获取 \(app.name)")
+                )
             }
-            .buttonStyle(.plain)
             .contextMenu {
                 Button(store.isFavorite(app) ? "取消关注" : "关注", systemImage: store.isFavorite(app) ? "bell.slash" : "bell") {
                     store.toggleFavorite(app)
