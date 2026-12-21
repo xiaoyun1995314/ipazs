@@ -9,8 +9,8 @@ private enum DiscoverCategory: Hashable {
 /// App Store-style recommendations and a live chart preview on the search landing page.
 struct DiscoverSection: View {
     @EnvironmentObject private var store: ToolStore
+    @Binding var selectedCategory: DiscoverCategory?
     @State private var selectedChart: AppChart = .free
-    @State private var selectedCategory: DiscoverCategory?
     @State private var apps: [StoreApp] = []
     @State private var ranks: [String: Int] = [:]
     @State private var loading = true
@@ -44,18 +44,6 @@ struct DiscoverSection: View {
                             in: RoundedRectangle(cornerRadius: 24, style: .continuous))
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
-                .compatibleNavigationDestination(item: $selectedCategory) { category in
-                    switch category {
-                    case .today:
-                        TodayEditorialView(country: country)
-                    case .apps:
-                        StoreEditorialCollectionView(title: "应用", subtitle: "精选好应用",
-                                                     country: country, initialGenre: .all)
-                    case .games:
-                        StoreEditorialCollectionView(title: "游戏", subtitle: "畅玩精品大作",
-                                                     country: country, initialGenre: .games)
-                    }
-                }
             }
 
             Section {
