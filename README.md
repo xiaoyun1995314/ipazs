@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/images/icon.png" width="120" alt="ipazs">
+<img src="docs/images/%E5%8E%BB%E6%8E%89%E9%BB%91%E8%BE%B9.png" width="120" alt="ipazs">
 
 # ipazs
 
