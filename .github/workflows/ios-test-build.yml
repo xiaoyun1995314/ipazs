@@ -76,3 +76,4 @@ jobs:
           path: iPadn-iOS/build/test-build.log
           if-no-files-found: ignore
           retention-days: 14
+# One-time test trigger for the account Section inference fix.
