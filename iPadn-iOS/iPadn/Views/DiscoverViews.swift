@@ -423,12 +423,9 @@ private struct StoreEditorialCollectionView: View {
 
                 VStack(alignment: .leading, spacing: 14) {
                     HStack(alignment: .firstTextBaseline) {
-                        Text(isGames ? chart.title + "游戏" : (genre == .all ? "热门应用" : genre.title + "应用"))
+                        Text("精选推荐")
                             .font(.title2.weight(.bold))
                         Spacer()
-                        Text("查看全部")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.tint)
                     }
                     .padding(.horizontal, 20)
 
