@@ -929,7 +929,7 @@ private struct TodayEditorialView: View {
                 Spacer(minLength: 6)
                 Text("查看")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.accentColor)
+                    .foregroundStyle(Color.accentColor)
                     .padding(.horizontal, 18)
                     .frame(height: 38)
                     .background(Color.accentColor.opacity(0.10), in: Capsule())
