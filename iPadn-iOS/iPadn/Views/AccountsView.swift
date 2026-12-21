@@ -146,7 +146,7 @@ private struct AccountsListContent: View {
                         .font(.body.weight(.bold))
                 }
                 .accessibilityIdentifier("accounts.about")
-            }
+            } header: { EmptyView() }
             if let account = apple.active {
                 Section {
                     StorefrontRegionRow(account: account)
