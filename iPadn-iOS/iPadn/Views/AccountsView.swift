@@ -105,48 +105,10 @@ private struct AccountsListContent: View {
                          : "点按切换下载账号，侧滑移除。")
                 }
             }
-            if let announcement,
-               announcement.on == true,
-               let announcementText = announcement.text?.trimmingCharacters(in: .whitespacesAndNewlines),
-               !announcementText.isEmpty {
-                Section {
-                    AnyView(
-                        TimelineView(.periodic(from: .now, by: 30)) { timeline in
-                            Group {
-                                if announcement.isVisible(at: timeline.date) {
-                                    AccountAnnouncementCard(announcement: announcement, text: announcementText)
-                                        .listRowSeparator(.hidden)
-                                }
-                            }
-                        }
-                    )
-                }
-                .listRowSeparator(.hidden)
+            if let announcement {
+                AccountAnnouncementListRow(announcement: announcement)
             }
-            Group {
-                // 内置软件源开关：开=显示，关=隐藏，默认开启
-                BuiltinSourceToggleRow()
-                if InstalledAppsView.isSupported {
-                    NavigationLink(value: AccountRoute.installedApps) { Label("本机应用", systemImage: "iphone").font(.body.weight(.bold)) }
-                        .accessibilityIdentifier("accounts.installed-apps")
-                    NavigationLink(value: AccountRoute.wifiTransfer) { Label("Wi‑Fi 传输", systemImage: "laptopcomputer.and.arrow.down").font(.body.weight(.bold)) }
-                        .accessibilityIdentifier("account.wifi-transfer")
-                }
-#if canImport(TestFlightKit)
-                NavigationLink(value: AccountRoute.testFlight) { Label("TestFlight", systemImage: "airplane").font(.body.weight(.bold)) }
-                    .accessibilityIdentifier("account.testflight")
-#endif
-                NavigationLink(value: AccountRoute.settings(.root)) {
-                    AccountSettingsRow(store: store)
-                        .font(.body.weight(.bold))
-                }
-                .accessibilityIdentifier("accounts.settings")
-                NavigationLink(value: AccountRoute.support) {
-                    AccountAboutRow(store: store)
-                        .font(.body.weight(.bold))
-                }
-                .accessibilityIdentifier("accounts.about")
-            }
+            AccountUtilityRows(store: store)
             if let account = apple.active {
                 Section {
                     StorefrontRegionRow(account: account)
@@ -179,6 +141,65 @@ private struct AccountsListContent: View {
         return deleting?.id == apple.activeID
             ? "\(id)\n这是当前下载账号，移除后将退出登录。\n已下载的安装包会保留。"
             : "\(id)\n已下载的安装包会保留。"
+    }
+}
+
+/// 将公告的定时可见性与账号主页 List 隔离，避免 AnyView/TImelineView 增加父视图类型推断负担。
+private struct AccountAnnouncementListRow: View {
+    let announcement: SourceAnnouncement
+
+    private var announcementText: String? {
+        guard announcement.on == true,
+              let value = announcement.text?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !value.isEmpty else { return nil }
+        return value
+    }
+
+    @ViewBuilder
+    var body: some View {
+        if let announcementText {
+            Section {
+                TimelineView(.periodic(from: .now, by: 30)) { timeline in
+                    if announcement.isVisible(at: timeline.date) {
+                        AccountAnnouncementCard(announcement: announcement, text: announcementText)
+                            .listRowSeparator(.hidden)
+                    }
+                }
+            }
+            .listRowSeparator(.hidden)
+        }
+    }
+}
+
+/// 账号页工具入口单独成组，保留原有入口、顺序和 accessibility 标识。
+private struct AccountUtilityRows: View {
+    let store: ToolStore
+
+    var body: some View {
+        Group {
+            // 内置软件源开关：开=显示，关=隐藏，默认开启
+            BuiltinSourceToggleRow()
+            if InstalledAppsView.isSupported {
+                NavigationLink(value: AccountRoute.installedApps) { Label("本机应用", systemImage: "iphone").font(.body.weight(.bold)) }
+                    .accessibilityIdentifier("accounts.installed-apps")
+                NavigationLink(value: AccountRoute.wifiTransfer) { Label("Wi‑Fi 传输", systemImage: "laptopcomputer.and.arrow.down").font(.body.weight(.bold)) }
+                    .accessibilityIdentifier("account.wifi-transfer")
+            }
+#if canImport(TestFlightKit)
+            NavigationLink(value: AccountRoute.testFlight) { Label("TestFlight", systemImage: "airplane").font(.body.weight(.bold)) }
+                .accessibilityIdentifier("account.testflight")
+#endif
+            NavigationLink(value: AccountRoute.settings(.root)) {
+                AccountSettingsRow(store: store)
+                    .font(.body.weight(.bold))
+            }
+            .accessibilityIdentifier("accounts.settings")
+            NavigationLink(value: AccountRoute.support) {
+                AccountAboutRow(store: store)
+                    .font(.body.weight(.bold))
+            }
+            .accessibilityIdentifier("accounts.about")
+        }
     }
 }
 
