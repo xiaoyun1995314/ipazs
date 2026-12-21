@@ -23,7 +23,7 @@ struct DiscoverSection: View {
     var body: some View {
         if store.settings.showDiscover, AppChart.free.feed(platform) != nil {
             Section {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 12) {
                     Text("App Store")
                         .font(.title2.weight(.bold))
                         .foregroundStyle(.primary)
@@ -40,11 +40,11 @@ struct DiscoverSection: View {
                                      identifier: "games") { selectedCategory = .games }
                     }
                 }
-                .padding(16)
+                .padding(12)
                 .background(Color(.secondarySystemGroupedBackground),
-                            in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                            in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                 .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
+                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
             }
             .compatibleNavigationDestination(item: $selectedApp) { app in AppDetailView(app: app) }
 
@@ -171,11 +171,11 @@ struct DiscoverSection: View {
     private func categoryCard(title: String, subtitle: String, symbol: String, tint: Color,
                               identifier: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 5) {
                 Image(systemName: symbol)
-                    .font(.title3.weight(.bold))
+                    .font(.subheadline.weight(.bold))
                     .foregroundStyle(tint)
-                    .frame(width: 40, height: 40)
+                    .frame(width: 32, height: 32)
                     .background(tint.opacity(0.13), in: RoundedRectangle(cornerRadius: 14))
                 Spacer(minLength: 0)
                 Text(title)
@@ -187,15 +187,15 @@ struct DiscoverSection: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
             }
-            .frame(maxWidth: .infinity, minHeight: 112, alignment: .leading)
-            .padding(10)
+            .frame(maxWidth: .infinity, minHeight: 82, alignment: .leading)
+            .padding(8)
             .background(Color(.systemBackground),
-                        in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                        in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .stroke(tint.opacity(0.35), lineWidth: 1)
             }
-            .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("discover.category." + identifier)
@@ -793,43 +793,102 @@ private struct EditorialAppDetailView: View {
 }
 
 struct TodayEditorialView: View {
+    @EnvironmentObject private var store: ToolStore
     let country: String
-    @State private var stories: [TodayEditorialStory] = []
+    @State private var apps: [StoreApp] = []
     @State private var loading = true
     @State private var issue: String?
 
+    private var platform: AppPlatform { store.settings.store.platform }
+
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 20) {
-                Text("Today")
-                    .font(.largeTitle.weight(.bold))
-                    .padding(.horizontal, 20)
-                    .padding(.top, 12)
+            LazyVStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("每日精选")
+                        .font(.largeTitle.weight(.bold))
+                    Text("根据当前地区 App Store 免费榜实时更新")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Text("\(StoreRegions.flag(country.uppercased())) \(StoreRegions.name(country.uppercased())) · 每日热门应用")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 20)
+                .padding(.top, 12)
 
-                if loading && stories.isEmpty {
-                    ProgressView("正在加载今日推荐…")
-                        .frame(maxWidth: .infinity)
-                        .padding(.top, 48)
-                } else if let issue, stories.isEmpty {
+                if loading && apps.isEmpty {
                     VStack(spacing: 12) {
-                        Image(systemName: "wifi.exclamationmark").font(.largeTitle).foregroundStyle(.secondary)
-                        Text("暂时无法加载").font(.headline)
-                        Text(issue).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                        ProgressView()
+                        Text("正在加载每日精选…")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 44)
+                } else if let issue, apps.isEmpty {
+                    VStack(spacing: 12) {
+                        Image(systemName: "wifi.exclamationmark")
+                            .font(.largeTitle)
+                            .foregroundStyle(.secondary)
+                        Text("暂时无法加载")
+                            .font(.headline)
+                        Text(issue)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
                         Button("重试") { Task { await load() } }
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.horizontal, 24)
                     .padding(.top, 40)
-                }
+                } else {
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack {
+                            Text("今日热门应用")
+                                .font(.title2.weight(.bold))
+                            Spacer()
+                            Text("免费榜 TOP 10")
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.bottom, 8)
 
-                ForEach(stories) { story in
-                    storyContent(story)
+                        ForEach(Array(apps.prefix(10).enumerated()), id: \.element.id) { index, app in
+                            HStack(spacing: 8) {
+                                Text("\(index + 1)")
+                                    .font(.subheadline.weight(.bold))
+                                    .foregroundStyle(index < 3 ? Color.accentColor : Color.secondary)
+                                    .frame(width: 22)
+                                Button {
+                                } label: {
+                                    AppRow(app: app, subtitle: app.displayCategory)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(
+                                    NavigationLink("", destination: AppDetailView(app: app))
+                                        .opacity(0)
+                                )
+                            }
+                            .padding(.vertical, 5)
+                            if index != min(apps.count, 10) - 1 {
+                                Divider().padding(.leading, 30)
+                            }
+                        }
+                    }
+                    .padding(16)
+                    .background(Color(.secondarySystemGroupedBackground),
+                                in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .padding(.horizontal, 20)
                 }
             }
             .padding(.bottom, 28)
         }
         .background(Color(.systemGroupedBackground))
-        .navigationTitle("App Store")
+        .navigationTitle("每日精选")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .compatibleTopBarTrailing) {
@@ -844,179 +903,7 @@ struct TodayEditorialView: View {
                 }
             }
         }
-        .task(id: country) { await load() }
-    }
-
-    @ViewBuilder
-    private func storyContent(_ story: TodayEditorialStory) -> some View {
-        if story.kind == "App", let app = story.apps.first {
-            appStoryContent(story, app: app)
-        } else if !story.apps.isEmpty {
-            appListStoryContent(story)
-        } else {
-            editorialCollectionContent(story)
-        }
-    }
-
-    private func appStoryContent(_ story: TodayEditorialStory, app: TodayEditorialApp) -> some View {
-        VStack(spacing: 0) {
-            appStoryArtwork(story)
-            editorialAppSummaryRow(app)
-                .padding(16)
-                .background(Color(.secondarySystemGroupedBackground))
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .padding(.horizontal, 20)
-    }
-
-    private func appStoryArtwork(_ story: TodayEditorialStory) -> some View {
-        ZStack(alignment: .bottomLeading) {
-            editorialArtwork(story.artworkURL)
-                .frame(height: 420)
-            LinearGradient(colors: [.clear, .black.opacity(0.72)],
-                           startPoint: .center, endPoint: .bottom)
-            VStack(alignment: .leading, spacing: 10) {
-                if !story.label.isEmpty {
-                    Text(story.label)
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(.white.opacity(0.78))
-                }
-                Text(story.title)
-                    .font(.system(size: 30, weight: .bold))
-                    .foregroundStyle(.white)
-                    .fixedSize(horizontal: false, vertical: true)
-                if !story.summary.isEmpty {
-                    Text(story.summary)
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.white.opacity(0.82))
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .padding(22)
-        }
-    }
-
-    private func editorialAppSummaryRow(_ app: TodayEditorialApp) -> some View {
-        HStack(spacing: 14) {
-            AppIcon(url: app.iconURL, size: 58)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(app.name)
-                    .font(.headline)
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                Text(app.subtitle.isEmpty ? app.developer : app.subtitle)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-            }
-            Spacer(minLength: 8)
-            NavigationLink {
-                EditorialAppDetailView(appID: app.id, country: country)
-            } label: {
-                Text("查看")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 22)
-                    .frame(height: 42)
-                    .background(Color.accentColor, in: Capsule())
-            }
-            .buttonStyle(.plain)
-        }
-    }
-
-    private func appListStoryContent(_ story: TodayEditorialStory) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            if !story.label.isEmpty {
-                Text(story.label)
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(.secondary)
-            }
-            Text(story.title)
-                .font(.title.weight(.bold))
-                .foregroundStyle(.primary)
-            if !story.summary.isEmpty {
-                Text(story.summary)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
-            ForEach(story.apps.prefix(6)) { app in
-                editorialAppListRow(app)
-            }
-        }
-        .padding(18)
-        .background(Color(.secondarySystemGroupedBackground),
-                    in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .padding(.horizontal, 20)
-    }
-
-    private func editorialAppListRow(_ app: TodayEditorialApp) -> some View {
-        NavigationLink {
-            EditorialAppDetailView(appID: app.id, country: country)
-        } label: {
-            HStack(spacing: 14) {
-                AppIcon(url: app.iconURL, size: 76)
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(app.name)
-                        .font(.headline)
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                    Text(app.subtitle.isEmpty ? app.developer : app.subtitle)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                }
-                Spacer(minLength: 6)
-                Text("查看")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Color.accentColor)
-                    .padding(.horizontal, 18)
-                    .frame(height: 38)
-                    .background(Color.accentColor.opacity(0.10), in: Capsule())
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func editorialCollectionContent(_ story: TodayEditorialStory) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            editorialArtwork(story.artworkURL)
-                .frame(height: 260)
-            Text(story.title)
-                .font(.title2.weight(.bold))
-            if !story.summary.isEmpty {
-                Text(story.summary)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
-            if let url = story.destinationURL {
-                Link("查看专题", destination: url)
-                    .font(.subheadline.weight(.semibold))
-            }
-        }
-        .padding(16)
-        .background(Color(.secondarySystemGroupedBackground),
-                    in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .padding(.horizontal, 20)
-    }
-
-    @ViewBuilder
-    private func editorialArtwork(_ url: URL?) -> some View {
-        if let url {
-            AsyncImage(url: url) { phase in
-                switch phase {
-                case .success(let image): image.resizable().scaledToFill()
-                case .empty: Rectangle().fill(Color(.tertiarySystemFill)).overlay(ProgressView())
-                case .failure: Rectangle().fill(Color(.tertiarySystemFill))
-                @unknown default: Rectangle().fill(Color(.tertiarySystemFill))
-                }
-            }
-            .frame(maxWidth: .infinity)
-            .clipped()
-        } else {
-            Rectangle().fill(Color(.tertiarySystemFill))
-                .overlay(Image(systemName: "sparkles").font(.largeTitle).foregroundStyle(.secondary))
-        }
+        .task(id: "\(country)-\(platform.rawValue)") { await load() }
     }
 
     @MainActor
@@ -1025,49 +912,17 @@ struct TodayEditorialView: View {
         issue = nil
         defer { loading = false }
         do {
-            let result = try await TodayEditorialService.load(country: country)
+            let result = try await ChartService.apps(.free, platform: platform, country: country)
             guard !Task.isCancelled else { return }
-            stories = result
+            apps = Array(result.prefix(10))
+            if apps.isEmpty {
+                issue = "当前地区暂时没有可显示的免费应用榜单。"
+            }
         } catch is CancellationError {
         } catch {
-            guard !Task.isCancelled else { return }
-            let editorialError = error.localizedDescription
-            do {
-                // The editorial AMP endpoint can reject unsigned token requests
-                // with 401. Keep Today usable with Apple's public RSS chart.
-                let fallback = try await ChartService.apps(.free, platform: .iOS, country: country)
-                guard !Task.isCancelled else { return }
-                let cards = fallback.prefix(6).map { app in
-                    TodayEditorialApp(
-                        id: app.id,
-                        name: app.name,
-                        subtitle: app.displayCategory,
-                        developer: "",
-                        iconURL: app.iconURL,
-                        appURL: nil
-                    )
-                }
-                guard !cards.isEmpty else {
-                    issue = editorialError
-                    stories = []
-                    return
-                }
-                stories = [TodayEditorialStory(
-                    id: "today-fallback-\(country.lowercased())",
-                    title: "当前地区热门免费应用",
-                    summary: "Apple 今日专题暂时无法连接（\(editorialError)），以下内容暂时来自当前地区 App Store 免费榜。",
-                    label: "免费榜 · 备用内容",
-                    kind: "Collection",
-                    artworkURL: nil,
-                    destinationURL: nil,
-                    apps: cards
-                )]
-                issue = nil
-            } catch {
-                if !Task.isCancelled {
-                    issue = "今日专题：\(editorialError)\n免费榜备用数据：\(error.localizedDescription)"
-                    stories = []
-                }
+            if !Task.isCancelled {
+                issue = error.localizedDescription
+                apps = []
             }
         }
     }
