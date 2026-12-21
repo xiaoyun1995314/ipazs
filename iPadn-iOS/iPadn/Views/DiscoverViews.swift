@@ -423,7 +423,7 @@ private struct StoreEditorialCollectionView: View {
 
                 VStack(alignment: .leading, spacing: 14) {
                     HStack(alignment: .firstTextBaseline) {
-                        Text("精选推荐")
+                        Text(isGames ? "热门游戏" : "热门应用")
                             .font(.title2.weight(.bold))
                         Spacer()
                     }
@@ -467,10 +467,24 @@ private struct StoreEditorialCollectionView: View {
                             .padding(.horizontal, 20)
                         }
 
-                        Text("热门排行榜")
-                            .font(.title3.weight(.bold))
-                            .padding(.horizontal, 20)
-                            .padding(.top, 2)
+                        HStack(alignment: .firstTextBaseline) {
+                            Text("排行榜")
+                                .font(.title3.weight(.bold))
+                            Spacer()
+                            NavigationLink {
+                                ChartView(chart: chart, initialGenre: genre)
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Text("查看全部")
+                                    Image(systemName: "chevron.right")
+                                        .font(.caption.weight(.semibold))
+                                }
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.tint)
+                            }
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.top, 2)
 
                         LazyVStack(spacing: 0) {
                             ForEach(Array(apps.dropFirst(4).enumerated()), id: \.element.id) { offset, app in
