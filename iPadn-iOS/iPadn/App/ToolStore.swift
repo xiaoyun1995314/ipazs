@@ -163,6 +163,7 @@ enum AccountRoute: Hashable, Codable {
     case versionSource(UUID)
     case appUpdate
     case support
+    case supportPage(SupportPage)
 }
 
 struct ExternalDownloadPrompt: Identifiable, Equatable {

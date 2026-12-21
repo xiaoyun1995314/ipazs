@@ -1579,6 +1579,12 @@ extension View {
         else { self }
     }
 
+
+    @ViewBuilder func compatibleAlwaysViewAlignedScrolling() -> some View {
+        if #available(iOS 17, *) { scrollTargetBehavior(.viewAligned(limitBehavior: .always)) }
+        else { self }
+    }
+
     @ViewBuilder func legacyHorizontalPadding(_ margin: CGFloat) -> some View {
         if #available(iOS 17, *) { self }
         else { padding(.horizontal, margin) }

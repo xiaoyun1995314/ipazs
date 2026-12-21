@@ -32,6 +32,8 @@ struct SigningCertificatesView: View {
     @State private var installingSigned: URL?
     @State private var deletingSigned: URL?
     @State private var importKind: ImportKind = .p12
+    /// 在打开系统选择器前固定本次导入类型，避免 sheet 延迟关闭期间状态变化导致证书/描述文件走错解析器。
+    @State private var pendingImportKind: ImportKind = .p12
     @State private var importing = false
     /// 文件选择器仍持有授权时先读入 Data，避免 sheet 关闭后再访问临时/安全作用域 URL。
     @State private var pendingImportResult: Result<(data: Data, fileName: String), Error>?
@@ -110,11 +112,12 @@ struct SigningCertificatesView: View {
                 // 先让系统文件选择器完全退出，再读取文件/弹出 p12 密码页，
                 // 避免两个 sheet 在同一轮状态更新中抢占展示。
                 let result = pendingImportResult
+                let kind = pendingImportKind
                 pendingImportResult = nil
                 if let result {
                     Task { @MainActor in
                         await Task.yield()
-                        await handleImportResult(result)
+                        await handleImportResult(result, kind: kind)
                     }
                 }
             }) {
@@ -186,7 +189,6 @@ struct SigningCertificatesView: View {
                 store.infoMessage = AppText.text("描述文件已删除")
             }
             .packageFilePresenter($presentation)
-            .sheetNotice()
             .onAppear { refreshSigned() }
     }
 
@@ -205,6 +207,7 @@ struct SigningCertificatesView: View {
             }
             Button {
                 importKind = .p12
+                pendingImportKind = .p12
                 importing = true
             } label: {
                 Label("导入 p12 证书", systemImage: "square.and.arrow.down")
@@ -212,6 +215,7 @@ struct SigningCertificatesView: View {
             .disabled(credentialImporting)
             Button {
                 importKind = .zip
+                pendingImportKind = .zip
                 importing = true
             } label: {
                 Label("导入证书 ZIP（可包含描述文件）", systemImage: "archivebox")
@@ -273,6 +277,7 @@ struct SigningCertificatesView: View {
             }
             Button {
                 importKind = .profile
+                pendingImportKind = .profile
                 importing = true
             } label: {
                 Label("导入 mobileprovision", systemImage: "square.and.arrow.down")
@@ -425,12 +430,12 @@ struct SigningCertificatesView: View {
 
     // MARK: 导入处理
 
-    private func handleImportResult(_ result: Result<(data: Data, fileName: String), Error>) async {
+    private func handleImportResult(_ result: Result<(data: Data, fileName: String), Error>, kind: ImportKind) async {
         credentialImporting = true
         defer { credentialImporting = false }
         do {
             let imported = try result.get()
-            switch importKind {
+            switch kind {
             case .p12:
                 pendingP12Data = imported.data
                 p12OriginalFileName = imported.fileName
@@ -1680,7 +1685,7 @@ struct SigningSignView: View {
                     for output in outputs {
                         signingLog.append("签名完成：\(output.lastPathComponent)")
                     }
-                    store.infoMessage = AppText.text(batchSigningEnabled ? "批量签名完成（\(outputs.count) 个）" : "签名完成")
+                    // 结果页已显示签名完成状态；不再额外弹出全局成功提示，避免重复显示。
                     if !batchSigningEnabled, let output = outputs.last {
                         if autoInstallAfterSign {
                             install(output)

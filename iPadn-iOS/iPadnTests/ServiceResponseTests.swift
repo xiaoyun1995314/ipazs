@@ -158,10 +158,12 @@ final class ServiceResponseTests: XCTestCase {
         let original = try XCTUnwrap(URL(string: "https://github.com/xiaoyun1995314/ipazs/releases/download/v1.7.4/iPadn-1.7.4-unsigned.ipa"))
         let digest = String(repeating: "a", count: 64)
         let candidates = AppUpdateService.downloadCandidates(for: original, expectedSHA256: digest)
-        XCTAssertEqual(candidates.count, 3)
+        XCTAssertEqual(candidates.count, 5)
         XCTAssertTrue(candidates.contains(original))
-        XCTAssertTrue(candidates.contains { $0.host == "ghfast.top" })
-        XCTAssertTrue(candidates.contains { $0.host == "ghproxy.net" })
+        XCTAssertTrue(candidates.contains { $0.host == "edgeone.gh-proxy.org" })
+        XCTAssertTrue(candidates.contains { $0.host == "hk.gh-proxy.org" })
+        XCTAssertTrue(candidates.contains { $0.host == "gh-proxy.org" })
+        XCTAssertTrue(candidates.contains { $0.host == "cdn.gh-proxy.org" })
         XCTAssertTrue(candidates.allSatisfy { $0.scheme == "https" })
     }
 

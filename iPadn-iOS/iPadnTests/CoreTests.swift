@@ -1263,6 +1263,18 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(WiFiTransferView.publicName("Other.ipa", id: id), "Other.ipa")
     }
 
+    func testChartRankingKeepsOriginalPositionsWhenLookupOmitsApps() {
+        let ids = ["111", "222", "333", "444"]
+        let found = [
+            "111": StoreApp(id: "111", name: "First"),
+            "333": StoreApp(id: "333", name: "Third"),
+            "444": StoreApp(id: "444", name: "Fourth")
+        ]
+        let result = ChartService.orderedResults(ids: ids, found: found)
+        XCTAssertEqual(result.apps.map(\.id), ["111", "333", "444"])
+        XCTAssertEqual(result.ranks, ["111": 1, "333": 3, "444": 4])
+    }
+
     func testChartFeedParses() {
         let entry = { (id: String) in #"{"im:name":{"label":"App"},"id":{"label":"https://apps.apple.com/app/id\#(id)","attributes":{"im:id":"\#(id)","im:bundleId":"a.b"}},"category":{"attributes":{"im:id":"6014"}}}"# }
         let list = Data(#"{"feed":{"entry":[\#(entry("111")),\#(entry("222")),\#(entry("111"))]}}"#.utf8)
