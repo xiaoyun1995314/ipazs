@@ -619,8 +619,9 @@ private struct TodayEditorialStory: Identifiable {
 
 private enum TodayEditorialService {
     static func load(country: String) async throws -> [TodayEditorialStory] {
-        guard let storefront = StoreService.storefrontID(forCountry: country) else {
-            throw ToolError.message(AppText.text("暂不支持该地区的今日推荐"))
+        let storefront = country.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard storefront.count == 2, storefront.allSatisfy({ $0.isASCII && $0.isLetter }) else {
+            throw ToolError.message(AppText.text("商店地区代码无效，无法加载今日推荐"))
         }
         let (html, _) = try await HTTPClient.shared.request(
             URL(string: "https://www.apple.com/app-store/")!,
@@ -631,7 +632,7 @@ private enum TodayEditorialService {
             throw ToolError.message(AppText.text("无法获取 Apple 推荐内容授权"))
         }
         let token = String(page[tokenRange])
-        var components = URLComponents(string: "https://amp-api.apps.apple.com/v1/editorial/\(storefront)/today")!
+        var components = URLComponents(string: "https://amp-api-edge.apps.apple.com/v1/editorial/\(storefront)/today")!
         components.queryItems = [
             URLQueryItem(name: "l", value: country.uppercased() == "CN" ? "zh-Hans" : Locale.current.language.languageCode?.identifier ?? "en"),
             URLQueryItem(name: "platform", value: "iphone"),
@@ -640,8 +641,9 @@ private enum TodayEditorialService {
         ]
         let (data, _) = try await HTTPClient.shared.request(
             components.url!,
-            headers: ["Origin": "https://apple.com", "Authorization": "Bearer " + token,
-                      "Accept": "application/json"]
+            headers: ["Origin": "https://www.apple.com", "Authorization": "Bearer " + token,
+                      "Accept": "application/json",
+                      "X-Apple-Client-Application": "com.apple.AppStore"]
         )
         let root = try JSONSerialization.jsonObject(with: data)
         guard let rootObject = root as? [String: Any],
