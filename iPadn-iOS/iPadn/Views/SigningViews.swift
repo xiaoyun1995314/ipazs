@@ -1685,7 +1685,7 @@ struct SigningSignView: View {
                     for output in outputs {
                         signingLog.append("签名完成：\(output.lastPathComponent)")
                     }
-                    store.infoMessage = AppText.text(batchSigningEnabled ? "批量签名完成（\(outputs.count) 个）" : "签名完成")
+                    // 结果页已显示签名完成状态；不再额外弹出全局成功提示，避免重复显示。
                     if !batchSigningEnabled, let output = outputs.last {
                         if autoInstallAfterSign {
                             install(output)
