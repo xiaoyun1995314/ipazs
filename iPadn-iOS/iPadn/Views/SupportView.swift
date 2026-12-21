@@ -71,7 +71,6 @@ struct SupportView: View {
     @EnvironmentObject private var store: ToolStore
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var beat = 0
     @State private var latestVersion: String?
     @State private var downloadCount: Int?
     @State private var downloadCountIssue: String?
@@ -147,7 +146,6 @@ struct SupportView: View {
             }
         }
         .toolPage().navigationTitle("关于").navigationBarTitleDisplayMode(.inline)
-        .task { if !reduceMotion { try? await Task.sleep(for: .milliseconds(350)); beat += 1 } }
         .task { await refreshDownloadCount() }
         .refreshable { await refreshDownloadCount() }
     }
@@ -169,58 +167,49 @@ struct SupportView: View {
         }
     }
 
+    /// A single compact brand block combines the app identity and thank-you message.
     private var header: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 12) {
             Image("SettingsLogo")
                 .resizable()
                 .scaledToFit()
-                .frame(width: 76, height: 76)
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .frame(width: 82, height: 82)
+                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                 .accessibilityHidden(true)
-            HStack(alignment: .firstTextBaseline, spacing: 7) {
-                Text(verbatim: "ipazs").font(.title2.weight(.bold))
-                Text(verbatim: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
-                    .font(.subheadline).foregroundStyle(.secondary)
+
+            Text(verbatim: "ipazs")
+                .font(.system(size: 30, weight: .bold, design: .rounded))
+
+            HStack(spacing: 5) {
+                Text("感谢你使用 ipazs")
+                    .font(.title3.weight(.semibold))
+                Image(systemName: "heart.fill")
+                    .font(.title3)
+                    .foregroundStyle(.blue)
             }
+            .accessibilityElement(children: .combine)
+
+            Text(verbatim: "版本号：\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.tint)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 7)
+                .background(Color.accentColor.opacity(0.10), in: Capsule())
+
             Text("搜索、下载和管理你拥有许可的应用安装包，支持 iPhone、iPad、Apple TV 与 Mac。")
                 .font(.subheadline).foregroundStyle(.secondary)
                 .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 12)
-            ZStack {
-                ForEach(Self.confetti.indices, id: \.self) { index in
-                    let item = Self.confetti[index]
-                    Image(systemName: "heart.fill").font(.system(size: item.size))
-                        .foregroundStyle(Self.pink.opacity(item.opacity))
-                        .rotationEffect(.degrees(item.angle))
-                        .offset(x: item.x, y: item.y)
-                }
-                Circle().fill(Self.pink.opacity(0.12)).frame(width: 104, height: 104)
-                Image(systemName: "heart.fill")
-                    .font(.system(size: 52, weight: .semibold))
-                    .foregroundStyle(LinearGradient(colors: [Color(red: 1, green: 0.45, blue: 0.58), Color(red: 0.94, green: 0.2, blue: 0.36)],
-                                                    startPoint: .top, endPoint: .bottom))
-                    .compatibleBounce(trigger: beat)
-                    .onTapGesture { if !reduceMotion { beat += 1 } }
-            }
-            .frame(height: 130).accessibilityHidden(true)
-            Text("感谢你使用 ipazs").font(.title3.weight(.bold))
+
             Text("ipazs 免费开源、没有广告，欢迎在 GitHub 关注并点 Star 支持开发。")
                 .font(.subheadline).foregroundStyle(.secondary)
                 .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 12)
         }
-        .frame(maxWidth: .infinity).padding(.bottom, 4)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 14)
+        .padding(.bottom, 4)
     }
-
-    private struct Confetti { let x: CGFloat; let y: CGFloat; let size: CGFloat; let angle: Double; let opacity: Double }
-    private static let confetti = [
-        Confetti(x: -88, y: -30, size: 16, angle: -18, opacity: 0.55),
-        Confetti(x: -66, y: 34, size: 11, angle: 12, opacity: 0.35),
-        Confetti(x: -112, y: 18, size: 8, angle: -6, opacity: 0.3),
-        Confetti(x: 86, y: -36, size: 12, angle: 16, opacity: 0.4),
-        Confetti(x: 102, y: 20, size: 17, angle: 22, opacity: 0.55),
-        Confetti(x: 64, y: 44, size: 9, angle: -10, opacity: 0.3),
-    ]
 }
 
 enum GitHubDownloadStats {
