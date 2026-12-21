@@ -794,9 +794,16 @@ private struct AccountNavigationDestinationsModifier: ViewModifier {
 private struct SupportPageDestination: View {
     let page: SupportPage
     var body: some View {
-        WebBrowserView(url: page.url, embedded: true)
-            .navigationTitle(page.title)
-            .navigationBarTitleDisplayMode(.inline)
+        Group {
+            switch page {
+            case .chineseReadme, .englishReadme, .testFlightGuide, .installGuide, .faq:
+                OfflineSupportPageView(page: page)
+            default:
+                WebBrowserView(url: page.url, embedded: true)
+                    .navigationTitle(page.title)
+                    .navigationBarTitleDisplayMode(.inline)
+            }
+        }
     }
 }
 
