@@ -45,7 +45,21 @@ Works with iPhone, iPad, Apple TV and Mac apps, including older versions and app
 ---
 
 
-## What's new in 2.5.5 — App Store browsing improvements (Build 54)\n\n- **App Store layout**: Refines the page and category browsing layout, including spacing between icons and labels.\n- **In-category search**: Search directly within app and game categories.\n- **Today area**: Adjusts the Today content area to keep loading issues from disrupting normal browsing.\n- **About page**: Adds a source-code origin note.\n- **Package management**: Improves importing and managing IPA files, plugins, certificates, provisioning profiles and ZIP archives.\n\n**Version**: 2.5.5 (Build 54) · **Minimum system**: iOS / iPadOS 16.0 or later.\n\nThe published IPA is unsigned. Sign it with your own signing tool before installation.\n\n---\n\n## What’s new in 2.5.4 (Build 53)
+## What's new in 2.5.5 — App Store browsing improvements (Build 54)
+
+- **App Store layout**: Refines the page and category browsing layout, including spacing between icons and labels.
+- **In-category search**: Search directly within app and game categories.
+- **Today area**: Adjusts the Today content area to keep loading issues from disrupting normal browsing.
+- **About page**: Adds a source-code origin note.
+- **Package management**: Improves importing and managing IPA files, plugins, certificates, provisioning profiles and ZIP archives.
+
+**Version**: 2.5.5 (Build 54) · **Minimum system**: iOS / iPadOS 16.0 or later.
+
+The published IPA is unsigned. Sign it with your own signing tool before installation.
+
+---
+
+## What’s new in 2.5.4 (Build 53)
 
 This release combines the refreshed Signature Center, safer IPA and plugin-file handling, software-source improvements, and updater stability fixes.
 

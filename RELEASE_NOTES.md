@@ -1,4 +1,36 @@
-## ipazs 2.5.5 (Build 54)\n\nThis release improves App Store browsing, category search, the Today content area and package-import management.\n\n- Refines the App Store page and category layout, including icon-to-label spacing.\n- Adds search within app and game categories.\n- Adjusts the Today content area to avoid disrupting normal browsing.\n- Adds a source-code origin note to the About page.\n- Improves import management for IPA files, plugins, certificates, provisioning profiles and ZIP archives.\n\n**Version:** 2.5.5 (Build 54)  \n**Requirements:** iOS / iPadOS 16.0 or later.  \n**Installation:** The IPA is unsigned. Sign it with your own signing tool before installing.\n\n---\n\n## ipazs 2.5.5（Build 54）\n\n本次版本优化 App Store 页面与分类浏览体验，并完善安装包导入管理。\n\n- 优化 App Store 页面结构与类目浏览布局，调整图标和文字之间的间距。\n- 增加应用、游戏类目内搜索。\n- 调整 Today 内容区，避免异常加载影响正常浏览。\n- 关于页增加项目源码来源标注。\n- 完善 IPA、插件、证书、描述文件及 ZIP 压缩包导入管理体验。\n\n**版本：** 2.5.5（Build 54）  \n**系统要求：** iOS / iPadOS 16.0 或更高版本。  \n**安装说明：** IPA 为未签名安装包，请使用自己的签名工具签名后安装。\n\n---\n\n## ipazs 2.5.4 (Build 53)
+## ipazs 2.5.5 (Build 54)
+
+This release improves App Store browsing, category search, the Today content area and package-import management.
+
+- Refines the App Store page and category layout, including icon-to-label spacing.
+- Adds search within app and game categories.
+- Adjusts the Today content area to avoid disrupting normal browsing.
+- Adds a source-code origin note to the About page.
+- Improves import management for IPA files, plugins, certificates, provisioning profiles and ZIP archives.
+
+**Version:** 2.5.5 (Build 54)  
+**Requirements:** iOS / iPadOS 16.0 or later.  
+**Installation:** The IPA is unsigned. Sign it with your own signing tool before installing.
+
+---
+
+## ipazs 2.5.5（Build 54）
+
+本次版本优化 App Store 页面与分类浏览体验，并完善安装包导入管理。
+
+- 优化 App Store 页面结构与类目浏览布局，调整图标和文字之间的间距。
+- 增加应用、游戏类目内搜索。
+- 调整 Today 内容区，避免异常加载影响正常浏览。
+- 关于页增加项目源码来源标注。
+- 完善 IPA、插件、证书、描述文件及 ZIP 压缩包导入管理体验。
+
+**版本：** 2.5.5（Build 54）  
+**系统要求：** iOS / iPadOS 16.0 或更高版本。  
+**安装说明：** IPA 为未签名安装包，请使用自己的签名工具签名后安装。
+
+---
+
+## ipazs 2.5.4 (Build 53)
 
 This release fixes the in-app updater getting stuck at 0% when a download server does not provide the total file size, and improves fallback timing for unresponsive routes.
 
