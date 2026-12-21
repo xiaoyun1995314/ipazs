@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180" viewBox="0 0 180 180">
+  <defs>
+    <clipPath id="icon-shape">
+      <rect x="0" y="0" width="180" height="180" rx="25" ry="25"/>
+    </clipPath>
+  </defs>
+  <image href="icon.png" x="0" y="0" width="180" height="180" clip-path="url(#icon-shape)"/>
+</svg>
