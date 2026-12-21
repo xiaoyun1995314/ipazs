@@ -210,6 +210,31 @@ struct DiscoverSection: View {
         .accessibilityIdentifier("discover.category." + identifier)
     }
 
+    @ViewBuilder
+    private func storyContent(_ story: TodayEditorialStory) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let imageURL = story.artworkURL {
+                AsyncImage(url: imageURL) { phase in
+                    switch phase {
+                    case .success(let image): image.resizable().scaledToFill()
+                    case .empty: Rectangle().fill(Color(.tertiarySystemFill)).overlay(ProgressView())
+                    case .failure: Rectangle().fill(Color(.tertiarySystemFill))
+                    @unknown default: Rectangle().fill(Color(.tertiarySystemFill))
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: 230)
+                .clipped()
+                .clipShape(RoundedRectangle(cornerRadius: 18))
+            }
+            Text(story.title).font(.title2.bold()).foregroundStyle(.primary)
+            if !story.summary.isEmpty {
+                Text(story.summary).font(.subheadline).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal, 16)
+    }
+
     @MainActor
     private func load() async {
         loading = true
@@ -442,33 +467,16 @@ private struct TodayEditorialView: View {
                     .padding(.top, 32)
                 }
                 ForEach(stories) { story in
-                    VStack(alignment: .leading, spacing: 8) {
-                        if let imageURL = story.artworkURL {
-                            AsyncImage(url: imageURL) { phase in
-                                switch phase {
-                                case .success(let image): image.resizable().scaledToFill()
-                                case .empty: Rectangle().fill(Color(.tertiarySystemFill)).overlay(ProgressView())
-                                case .failure: Rectangle().fill(Color(.tertiarySystemFill))
-                                @unknown default: Rectangle().fill(Color(.tertiarySystemFill))
-                                }
-                            }
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 230)
-                            .clipped()
-                            .clipShape(RoundedRectangle(cornerRadius: 18))
+                    if let url = story.destinationURL {
+                        NavigationLink {
+                            WebBrowserView(url: url, embedded: true)
+                        } label: {
+                            storyContent(story)
                         }
-                        Text(story.title).font(.title2.bold()).foregroundStyle(.primary)
-                        if !story.summary.isEmpty {
-                            Text(story.summary).font(.subheadline).foregroundStyle(.secondary)
-                        }
+                        .buttonStyle(.plain)
+                    } else {
+                        storyContent(story)
                     }
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        if let url = story.destinationURL {
-                            NotificationCenter.default.post(name: .openURL, object: url)
-                        }
-                    }
-                    .padding(.horizontal, 16)
                 }
             }
             .padding(.vertical, 16)
