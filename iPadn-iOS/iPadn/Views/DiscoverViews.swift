@@ -1,6 +1,6 @@
 import SwiftUI
 
-private enum DiscoverCategory: Hashable {
+enum DiscoverCategory: Hashable {
     case today
     case apps
     case games
@@ -342,7 +342,7 @@ struct ChartView: View {
 /// Native App Store-style collection pages. They reuse the existing RSS chart
 /// service and the app detail/download/favorite flows instead of embedding
 /// Apple's website or creating a second app-detail implementation.
-private struct StoreEditorialCollectionView: View {
+struct StoreEditorialCollectionView: View {
     @EnvironmentObject private var store: ToolStore
     let title: String
     let subtitle: String
@@ -751,7 +751,7 @@ private struct EditorialAppDetailView: View {
     }
 }
 
-private struct TodayEditorialView: View {
+struct TodayEditorialView: View {
     let country: String
     @State private var stories: [TodayEditorialStory] = []
     @State private var loading = true
