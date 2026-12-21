@@ -55,6 +55,36 @@ enum PackageIconService {
         return true
     }
 
+    /// If an IPA keeps its primary icon only in Assets.car, use Apple's public
+    /// lookup artwork as a verified fallback. Match the bundle identifier exactly
+    /// so a similarly named app can never supply the wrong icon.
+    static func saveStoreArtwork(bundleID: String, countries: [String], id: UUID) async -> Bool {
+        let expected = bundleID.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !expected.isEmpty else { return false }
+        var seen = Set<String>()
+        for country in countries.map({ $0.uppercased() }) where seen.insert(country).inserted {
+            guard var components = URLComponents(string: "https://itunes.apple.com/lookup") else { continue }
+            components.queryItems = [
+                URLQueryItem(name: "bundleId", value: expected),
+                URLQueryItem(name: "country", value: country)
+            ]
+            guard let url = components.url,
+                  let (data, response) = try? await HTTPClient.shared.request(url),
+                  response.statusCode == 200,
+                  let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let results = root["results"] as? [[String: Any]],
+                  let match = results.first(where: {
+                      (($0["bundleId"] as? String)?.lowercased()) == expected
+                  }),
+                  let rawArtwork = (match["artworkUrl512"] as? String) ?? (match["artworkUrl100"] as? String),
+                  let artworkURL = URL(string: rawArtwork) else { continue }
+            if (try? await saveCatalogArtwork(from: artworkURL, id: id)) == true {
+                return true
+            }
+        }
+        return false
+    }
+
     static func png(from ipa: URL, minimumPixels: Int = 0) throws -> Data? {
         let archive = try Archive(url: ipa, accessMode: .read)
         guard let info = archive.first(where: {
@@ -63,24 +93,38 @@ enum PackageIconService {
         }), let infoData = try read(info, archive: archive, limit: 2_000_000),
               let plist = try PropertyListSerialization.propertyList(from: infoData, format: nil) as? [String: Any] else { return nil }
         let prefix = String(info.path.dropLast("Info.plist".count))
-        let phone = (plist["CFBundleIcons"] as? [String: Any])?["CFBundlePrimaryIcon"] as? [String: Any] ?? [:]
-        let pad = (plist["CFBundleIcons~ipad"] as? [String: Any])?["CFBundlePrimaryIcon"] as? [String: Any] ?? [:]
-        let declared = (phone["CFBundleIconFiles"] as? [String] ?? []) +
-            (pad["CFBundleIconFiles"] as? [String] ?? []) + (plist["CFBundleIconFiles"] as? [String] ?? []) +
+        func iconFiles(_ value: Any?) -> [String] {
+            (value as? [Any] ?? []).compactMap { $0 as? String }
+        }
+        func primaryIconFiles(_ value: Any?) -> [String] {
+            guard let dictionary = value as? [String: Any] else { return [] }
+            return iconFiles((dictionary["CFBundlePrimaryIcon"] as? [String: Any])?["CFBundleIconFiles"])
+        }
+        let declared = primaryIconFiles(plist["CFBundleIcons"]) +
+            primaryIconFiles(plist["CFBundleIcons~ipad"]) +
+            primaryIconFiles(plist["CFBundleIcons~iphone"]) +
+            iconFiles(plist["CFBundleIconFiles"]) +
             [plistString(plist["CFBundleIconFile"])]
-        let names = declared.filter { !$0.isEmpty }.map { ($0 as NSString).deletingPathExtension.lowercased() }
+        let names = Set(declared.filter { !$0.isEmpty }.map {
+            (($0 as NSString).lastPathComponent as NSString).deletingPathExtension.lowercased()
+        })
+        // Some vendors put declared icon PNGs in a Resources subdirectory instead
+        // of beside Info.plist. Search the whole main app bundle, never extensions.
         let mainPNGs = archive.filter { entry in
-            guard entry.type == .file, entry.path.hasPrefix(prefix) else { return false }
-            let relative = String(entry.path.dropFirst(prefix.count))
-            return !relative.contains("/") && relative.lowercased().hasSuffix(".png")
+            entry.type == .file && entry.path.hasPrefix(prefix) &&
+                entry.path.lowercased().hasSuffix(".png")
         }
-        let primary = mainPNGs.filter { entry in
-            let name = (entry.path as NSString).lastPathComponent.lowercased()
-            return names.contains { name == $0 + ".png" || name.hasPrefix($0 + "@") || name.hasPrefix($0 + "~") }
+        func matchesDeclaredIcon(_ entry: Entry) -> Bool {
+            let file = ((entry.path as NSString).lastPathComponent as NSString).deletingPathExtension.lowercased()
+            return names.contains { name in
+                file == name || file.hasPrefix(name + "@") || file.hasPrefix(name + "~")
+            }
         }
+        let primary = mainPNGs.filter(matchesDeclaredIcon)
         let conventional = mainPNGs.filter {
-            let name = ($0.path as NSString).lastPathComponent.lowercased()
-            return name.hasPrefix("appicon") || name.hasPrefix("icon.") || name.hasPrefix("icon@");
+            let name = (($0.path as NSString).lastPathComponent as NSString).deletingPathExtension.lowercased()
+            return name.hasPrefix("appicon") || name == "icon" ||
+                name.hasPrefix("icon@") || name.hasPrefix("icon~")
         }
         // A declared primary icon wins over alternate icons, extensions and store artwork.
         var smallFallback: Data?
@@ -106,11 +150,38 @@ enum PackageIconService {
                 smallFallback = smallFallback ?? data
             }
         }
-        // A package's compiled asset catalog (Assets.car) is never handed to
-        // UIImage(named:in:): a catalog it can't decode (NetEase Cloud Music's,
-        // for one) raises an Objective-C assertion that ends the app, and the
-        // downloads list scans icons on every launch. Packages without PNG
-        // icons show the store artwork instead.
+        // Some apps (especially newer asset-catalog-only packages) declare an
+        // icon name that does not correspond to an extracted PNG. As a safe
+        // fallback, inspect only square-ish PNGs in the main .app bundle and
+        // choose the largest usable image. This avoids touching Assets.car
+        // (which can trigger an Objective-C assertion when decoded incorrectly)
+        // and avoids selecting ordinary wide screenshots or launch screens.
+        if smallFallback == nil {
+            var best: (pixels: Int, image: CGImage)?
+            for entry in mainPNGs {
+                guard let data = try read(entry, archive: archive, limit: 8_000_000),
+                      let source = CGImageSourceCreateWithData(data as CFData, nil),
+                      let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+                      let width = props[kCGImagePropertyPixelWidth] as? Int,
+                      let height = props[kCGImagePropertyPixelHeight] as? Int,
+                      width >= 120, height >= 120, width <= 2048, height <= 2048,
+                      Double(min(width, height)) / Double(max(width, height)) >= 0.88,
+                      let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                        kCGImageSourceCreateThumbnailFromImageAlways: true,
+                        kCGImageSourceCreateThumbnailWithTransform: true,
+                        kCGImageSourceThumbnailMaxPixelSize: 512
+                      ] as CFDictionary) else { continue }
+                if width * height > (best?.pixels ?? 0) { best = (width * height, image) }
+            }
+            if let best {
+                let data = UIImage(cgImage: best.image).pngData()
+                if best.image.width >= minimumPixels { return data }
+                smallFallback = data
+            }
+        }
+        // Never decode Assets.car through UIImage(named:in:): unsupported
+        // catalogs can terminate the app. Store artwork remains the final
+        // fallback when the IPA contains no suitable standalone PNG.
         return minimumPixels > 0 ? nil : smallFallback
     }
 

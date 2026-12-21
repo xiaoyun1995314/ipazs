@@ -57,8 +57,8 @@ jobs:
 
       - name: Prepare versioned IPA
         run: |
-          test -s build/iPadn-unsigned.ipa
-          mv build/iPadn-unsigned.ipa build/ipazs-2.5.4.ipa
+          test -s build/ipazs-unsigned.ipa
+          mv build/ipazs-unsigned.ipa build/ipazs-2.5.4.ipa
 
       - name: Upload IPA Artifact
         id: ipa
@@ -92,6 +92,7 @@ jobs:
             - 软件源 APP 介绍默认显示五行，支持展开查看完整内容。
             - 商店地区显示本地化名称与地区旗帜；账号页同步显示地区信息。
             - 修复软件源同步竞态与应用列表行标识问题。
+            - 修复更新下载缺少 Content-Length 时进度停留在 0% 的问题，并缩短无响应线路的等待时间。
 
             ### 版本信息
             - 版本：2.5.4（Build 53）
@@ -130,7 +131,7 @@ jobs:
               '**系统要求：** iOS / iPadOS 16.0 或更高版本。',
               '**安装说明：** IPA 为未签名安装包，请使用自己的签名工具签名后安装。'
             ].join('\n');
-            version.buildVersion = '53';
+            version.buildVersion = '51';
             version.downloadURL = 'https://github.com/xiaoyun1995314/ipazs/releases/download/v2.5.4/ipazs-2.5.4.ipa';
             version.size = packageSize;
             version.date = versionDate;
@@ -191,6 +192,7 @@ jobs:
               '• 改进包内文件识别与图片预览。',
               '• 优化软件源主页、APP 平铺列表和 APP 元信息展示。',
               '• 修复软件源同步竞态与应用列表行标识问题。',
+              '• 修复更新下载缺少 Content-Length 时进度停留在 0% 的问题，并缩短无响应线路的等待时间。',
               '',
               '版本：2.5.4（Build 53）',
               '系统要求：iOS / iPadOS 16.0 或更高版本。',

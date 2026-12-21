@@ -20,6 +20,12 @@ enum StoreService {
         return storefrontCountries[identifier]
     }
 
+    /// Resolve the Apple numeric storefront used by the editorial AMP API.
+    static func storefrontID(forCountry country: String) -> String? {
+        let code = country.uppercased()
+        return storefrontCountries.first(where: { $0.value == code })?.key
+    }
+
     /// Localized storefront name for display; keep the ISO code for clarity.
     static func countryDisplayName(_ code: String) -> String {
         let code = code.uppercased()
@@ -127,7 +133,7 @@ enum StoreService {
     static let fallbackCountries = ["US", "CN", "HK", "TW", "JP", "GB", "SG", "CA", "AU", "KR", "DE", "FR"]
 
     static func search(_ query: SearchQuery, store: StoreContext, limit: Int,
-                       accountCountry: String? = nil) async throws -> [StoreApp] {
+                       accountCountry: String? = nil, genreID: Int? = nil) async throws -> [StoreApp] {
         if case .appID = query {
             var tried = Set<String>()
             var firstError: Error?
@@ -138,7 +144,7 @@ enum StoreService {
                 var regional = store
                 regional.country = country
                 do {
-                    let apps = try await searchInCountry(query, store: regional, limit: limit)
+                    let apps = try await searchInCountry(query, store: regional, limit: limit, genreID: genreID)
                     answered = true
                     if !apps.isEmpty { return apps }
                 } catch is CancellationError { throw CancellationError() }
@@ -153,13 +159,13 @@ enum StoreService {
             if !answered, let firstError { throw firstError }
             return []
         }
-        let primary = deduplicatingResults(try await searchInCountry(query, store: store, limit: limit), limit: limit)
+        let primary = deduplicatingResults(try await searchInCountry(query, store: store, limit: limit, genreID: genreID), limit: limit)
         let countries = searchCountries(selected: store.country, accountCountry: accountCountry)
         guard countries.count > 1 else { return primary }
         var accountStore = store
         accountStore.country = countries[1]
         do {
-            let alternate = try await searchInCountry(query, store: accountStore, limit: limit)
+            let alternate = try await searchInCountry(query, store: accountStore, limit: limit, genreID: genreID)
             return mergeResults(primary, alternate, limit: limit)
         } catch {
             // A secondary regional lookup must not hide otherwise valid results.
@@ -167,7 +173,7 @@ enum StoreService {
         }
     }
 
-    private static func searchInCountry(_ query: SearchQuery, store: StoreContext, limit: Int) async throws -> [StoreApp] {
+    private static func searchInCountry(_ query: SearchQuery, store: StoreContext, limit: Int, genreID: Int? = nil) async throws -> [StoreApp] {
         switch query {
         case .keyword(let text):
             func searchEntities(_ entities: String) async throws -> [[String: Any]] {
@@ -175,7 +181,8 @@ enum StoreService {
                     URLQueryItem(name: "term", value: text), URLQueryItem(name: "country", value: store.country),
                     URLQueryItem(name: "entity", value: entities),
                     URLQueryItem(name: "explicit", value: "no"), URLQueryItem(name: "limit", value: String(limit))
-                ])
+                ] + (genreID.map { [URLQueryItem(name: "genreId", value: String($0))] } ?? [])
+                )
                 let data = try await HTTPClient.shared.json(url) as? [String: Any]
                 return data?["results"] as? [[String: Any]] ?? []
             }

@@ -10,7 +10,7 @@ Usage: make_lite_ipa.py <standard.ipa> <lite.ipa>
 import sys
 import zipfile
 
-EXTENSION = 'Payload/iPadn.app/PlugIns/iPadnLiveActivity.appex/'
+EXTENSION = 'Payload/ipazs.app/PlugIns/iPadnLiveActivity.appex/'
 
 
 def make_lite(source_path: str, target_path: str) -> int:

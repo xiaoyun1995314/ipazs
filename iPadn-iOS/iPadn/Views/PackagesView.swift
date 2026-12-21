@@ -2372,7 +2372,7 @@ private struct ZIPPluginSelectionSheet: View {
             List {
                 Section {
                     Text(job.app.name).font(.headline)
-                    Text("列出 ZIP 内的插件、证书和描述文件。勾选插件可导入插件库；证书和描述文件会导入签名中心，原 ZIP 保留。")
+                    Text("自动扫描 ZIP 内的 IPA 安装包、插件、证书和描述文件。勾选后可分别导入应用包库、插件库或签名中心；原 ZIP 保留。")
                         .font(.caption).foregroundStyle(.secondary)
                     Picker("插件保存到", selection: Binding(get: { destination ?? "" }, set: { destination = $0.isEmpty ? nil : $0 })) {
                         Text("默认插件库").tag("")
@@ -2470,6 +2470,7 @@ private struct ZIPPluginSelectionSheet: View {
         switch file.pathExtension.lowercased() {
         case "p12", "pfx": return "证书"
         case "mobileprovision": return "描述文件"
+        case "ipa": return "安装包"
         case "framework", "bundle", "dylib", "deb", "so": return "插件"
         default: return "文件"
         }
@@ -2482,7 +2483,7 @@ private struct ZIPPluginSelectionSheet: View {
             let ext = url.pathExtension.lowercased()
             let isDirectory = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
             if ["framework", "bundle"].contains(ext), isDirectory { result.append(url); enumerator.skipDescendants(); continue }
-            if ["deb", "dylib", "so", "p12", "pfx", "mobileprovision"].contains(ext), !isDirectory { result.append(url) }
+            if ["ipa", "deb", "dylib", "so", "p12", "pfx", "mobileprovision"].contains(ext), !isDirectory { result.append(url) }
         }
         return result
     }
@@ -2519,7 +2520,9 @@ private struct ZIPPluginSelectionSheet: View {
                         break
                     } else {
                         let importedID = try await manager.importFile(file)
-                        try manager.setPluginFolder(destination, for: importedID)
+                        if ["deb", "dylib", "so", "framework", "bundle"].contains(ext) {
+                            try manager.setPluginFolder(destination, for: importedID)
+                        }
                         importedCount += 1
                     }
                 } catch {

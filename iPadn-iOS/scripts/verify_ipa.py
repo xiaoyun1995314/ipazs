@@ -92,7 +92,7 @@ for value in [*os.environ.get('IPADN_ALLOWED_BUNDLE_IDS', '').split(','), *args.
     if cleaned:
         allowed_bundle_ids.add(cleaned)
 ipa = Path(args.ipa)
-prefix = 'Payload/iPadn.app/'
+prefix = 'Payload/ipazs.app/'
 with zipfile.ZipFile(ipa) as archive:
     corrupt = archive.testzip()
     if corrupt is not None:
@@ -216,7 +216,7 @@ report = {
     'bundle_id': info['CFBundleIdentifier'],
     'macho_build_versions': macho_build_versions,
     'high_refresh_rate': bool(info.get('CADisableMinimumFrameDurationOnPhone')),
-    'checks': ['ZIP CRC integrity', 'iPadn identity', 'phone/pad primary and alternate icon metadata',
+    'checks': ['ZIP CRC integrity', 'ipazs identity', 'phone/pad primary and alternate icon metadata',
                'vendored runtime SHA-256 (bijective)', 'secret and binary scan clean',
                'third-party license notices (ZIPFoundation, RevealAnimations, SAPRuntime BSD/LGPL)',
                'FairPlayCore C core linked',

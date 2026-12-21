@@ -225,8 +225,11 @@ enum AppUpdateService {
     /// Public mirrors are untrusted transport only. Their bytes are accepted only
     /// when GitHub's release API supplied an expected SHA-256 digest.
     private static let publicGitHubMirrors = [
-        "https://ghfast.top/https://github.com/",
-        "https://ghproxy.net/https://github.com/"
+        // Refresh this small pool periodically: public GitHub proxies frequently disappear.
+        "https://edgeone.gh-proxy.org/https://github.com/",
+        "https://hk.gh-proxy.org/https://github.com/",
+        "https://gh-proxy.org/https://github.com/",
+        "https://cdn.gh-proxy.org/https://github.com/"
     ]
 
     /// Return direct and public-proxy candidates for this repository's own assets.
@@ -278,9 +281,11 @@ enum AppUpdateService {
             try Task.checkCancellation()
             let downloader = Downloader(target: folder.appendingPathComponent("iPadn.ipa"), progress: progress)
             let configuration = URLSessionConfiguration.ephemeral
+            // Fail over promptly when a public mirror is offline instead of waiting
+            // indefinitely for connectivity; the request timeout is an inactivity timeout.
             configuration.timeoutIntervalForRequest = 30
-            configuration.timeoutIntervalForResource = 24 * 3600
-            configuration.waitsForConnectivity = true
+            configuration.timeoutIntervalForResource = 15 * 60
+            configuration.waitsForConnectivity = false
             let session = URLSession(configuration: configuration, delegate: downloader, delegateQueue: nil)
             do {
                 let file = try await withTaskCancellationHandler {

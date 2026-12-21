@@ -35,113 +35,26 @@ private struct AccountsListContent: View {
             }
             .listRowBackground(Color.clear).listRowSeparator(.hidden)
             if let error = apple.accountStorageError { Section { InlineIssue(message: error) } }
-            Section {
-                if apple.active == nil {
-                    NavigationLink(value: AccountRoute.login) {
-                        HStack(spacing: 14) {
-                            AccountAvatar(account: nil, size: 60)
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text("登录 Apple 账户").font(.title2.weight(.bold))
-                                Text("同步已购项目并下载你拥有许可的应用").font(.subheadline).foregroundStyle(.secondary)
-                            }
-                        }.padding(.vertical, 6)
+            AccountLoginPromptSection(isLoggedIn: apple.active != nil)
+            AccountListSection(
+                accounts: apple.accounts,
+                activeID: apple.activeID,
+                onSelect: { account in
+                    if account.needsReauthentication {
+                        store.accountNav.push(.reauthenticate(account.id))
+                        UX.feedback()
+                    } else {
+                        guard apple.activeID != account.id else { return }
+                        apple.select(account.id)
+                        UX.feedback()
                     }
-                }
+                },
+                onDelete: { deleting = $0 }
+            )
+            if let announcement {
+                AccountAnnouncementListRow(announcement: announcement)
             }
-            if !apple.accounts.isEmpty {
-                Section {
-                    ForEach(apple.accounts) { account in
-                        let isActive = !account.needsReauthentication && account.id == apple.activeID
-                        Button {
-                            if account.needsReauthentication {
-                                store.accountNav.push(.reauthenticate(account.id))
-                                UX.feedback()
-                            } else {
-                                guard apple.activeID != account.id else { return }
-                                apple.select(account.id)
-                                UX.feedback()
-                            }
-                        } label: {
-                            HStack(spacing: 12) {
-                                AccountAvatar(account: account, size: 36)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(account.name.isEmpty ? account.id : account.name)
-                                        .font(.body.weight(.bold))
-                                        .foregroundStyle(.primary)
-                                        .lineLimit(1)
-                                    if !account.name.isEmpty { Text(account.id).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
-                                    if account.needsReauthentication {
-                                        Text("需重新登录以恢复下载凭据").font(.caption2).foregroundStyle(.orange).lineLimit(1)
-                                    }
-                                }
-                                Spacer(minLength: 8)
-                                if account.needsReauthentication {
-                                    TagBadge(text: "重新登录", tint: .orange)
-                                    Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-                                } else if isActive {
-                                    Image(systemName: "checkmark")
-                                        .font(.body.weight(.semibold))
-                                        .foregroundStyle(.tint)
-                                        .accessibilityLabel("当前账号")
-                                }
-                            }.contentShape(Rectangle())
-                        }
-                        .buttonStyle(AccountRowButtonStyle())
-                        .accessibilityHint(account.needsReauthentication
-                                           ? AppText.text("点按输入密码重新登录此账号")
-                                           : (isActive ? AppText.text("当前下载账号") : AppText.text("切换到此账号")))
-                        .accessibilityIdentifier("account." + account.id)
-                        .revealDelete(id: "account." + account.id, enabled: true,
-                                      grouping: account.id == apple.accounts.first?.id ? .first : .middle,
-                                      // Text starts after the 20pt margin, 36pt avatar and 12pt gap.
-                                      separatorInset: 68, title: "移除") { deleting = account }
-                    }
-                    NavigationLink(value: AccountRoute.login) {
-                        Label("添加账号", systemImage: "plus").font(.body.weight(.bold))
-                    }
-                } footer: {
-                    Text(apple.accounts.contains(where: \.needsReauthentication)
-                         ? "点按切换下载账号，点按带「重新登录」标记的账号可补全登录凭据，侧滑可移除。"
-                         : "点按切换下载账号，侧滑移除。")
-                }
-            }
-            TimelineView(.periodic(from: .now, by: 30)) { timeline in
-                if let announcement,
-                   announcement.on == true,
-                   announcement.isVisible(at: timeline.date),
-                   let text = announcement.text?.trimmingCharacters(in: .whitespacesAndNewlines),
-                   !text.isEmpty {
-                    Section {
-                        AccountAnnouncementCard(announcement: announcement, text: text)
-                            .listRowSeparator(.hidden)
-                    }
-                    .listRowSeparator(.hidden)
-                }
-            }
-            Section {
-                // 内置软件源开关：开=显示，关=隐藏，默认开启
-                BuiltinSourceToggleRow()
-                if InstalledAppsView.isSupported {
-                    NavigationLink(value: AccountRoute.installedApps) { Label("本机应用", systemImage: "iphone").font(.body.weight(.bold)) }
-                        .accessibilityIdentifier("accounts.installed-apps")
-                    NavigationLink(value: AccountRoute.wifiTransfer) { Label("Wi‑Fi 传输", systemImage: "laptopcomputer.and.arrow.down").font(.body.weight(.bold)) }
-                        .accessibilityIdentifier("account.wifi-transfer")
-                }
-#if canImport(TestFlightKit)
-                NavigationLink(value: AccountRoute.testFlight) { Label("TestFlight", systemImage: "airplane").font(.body.weight(.bold)) }
-                    .accessibilityIdentifier("account.testflight")
-#endif
-                NavigationLink(value: AccountRoute.settings(.root)) {
-                    AccountSettingsRow(store: store)
-                        .font(.body.weight(.bold))
-                }
-                .accessibilityIdentifier("accounts.settings")
-                NavigationLink(value: AccountRoute.support) {
-                    Label("关于 ipazs", systemImage: "info.circle")
-                        .font(.body.weight(.bold))
-                }
-                .accessibilityIdentifier("accounts.about")
-            }
+            AccountUtilityRows(store: store)
             if let account = apple.active {
                 Section {
                     StorefrontRegionRow(account: account)
@@ -174,6 +87,181 @@ private struct AccountsListContent: View {
         return deleting?.id == apple.activeID
             ? "\(id)\n这是当前下载账号，移除后将退出登录。\n已下载的安装包会保留。"
             : "\(id)\n已下载的安装包会保留。"
+    }
+}
+
+
+/// 登录入口独立成视图，避免账号页父级 List 承载过多条件分支。
+private struct AccountLoginPromptSection: View {
+    let isLoggedIn: Bool
+
+    var body: some View {
+        Section {
+            if !isLoggedIn {
+                NavigationLink(value: AccountRoute.login) {
+                    HStack(spacing: 14) {
+                        AccountAvatar(account: nil, size: 60)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("登录 Apple 账户").font(.title2.weight(.bold))
+                            Text("同步已购项目并下载你拥有许可的应用").font(.subheadline).foregroundStyle(.secondary)
+                        }
+                    }.padding(.vertical, 6)
+                }
+            }
+        }
+    }
+}
+
+/// 账号列表独立成视图；选择、侧滑删除仍由父视图管理状态。
+private struct AccountListSection: View {
+    let accounts: [AppleAccount]
+    let activeID: String?
+    let onSelect: (AppleAccount) -> Void
+    let onDelete: (AppleAccount) -> Void
+
+    var body: some View {
+        if !accounts.isEmpty {
+            Section {
+                ForEach(accounts) { account in
+                    let isActive = !account.needsReauthentication && account.id == activeID
+                    Button {
+                        onSelect(account)
+                    } label: {
+                        HStack(spacing: 12) {
+                            AccountAvatar(account: account, size: 36)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(account.name.isEmpty ? account.id : account.name)
+                                    .font(.body.weight(.bold))
+                                    .foregroundStyle(.primary)
+                                    .lineLimit(1)
+                                if !account.name.isEmpty {
+                                    Text(account.id).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                                }
+                                if account.needsReauthentication {
+                                    Text("需重新登录以恢复下载凭据").font(.caption2).foregroundStyle(.orange).lineLimit(1)
+                                }
+                            }
+                            Spacer(minLength: 8)
+                            if account.needsReauthentication {
+                                TagBadge(text: "重新登录", tint: .orange)
+                                Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                            } else if isActive {
+                                Image(systemName: "checkmark")
+                                    .font(.body.weight(.semibold))
+                                    .foregroundStyle(.tint)
+                                    .accessibilityLabel("当前账号")
+                            }
+                        }.contentShape(Rectangle())
+                    }
+                    .buttonStyle(AccountRowButtonStyle())
+                    .accessibilityHint(account.needsReauthentication
+                                       ? AppText.text("点按输入密码重新登录此账号")
+                                       : (isActive ? AppText.text("当前下载账号") : AppText.text("切换到此账号")))
+                    .accessibilityIdentifier("account." + account.id)
+                    .revealDelete(id: "account." + account.id, enabled: true,
+                                  grouping: account.id == accounts.first?.id ? .first : .middle,
+                                  separatorInset: 68, title: "移除") { onDelete(account) }
+                }
+                NavigationLink(value: AccountRoute.login) {
+                    Label("添加账号", systemImage: "plus").font(.body.weight(.bold))
+                }
+            } footer: {
+                Text(accounts.contains(where: \.needsReauthentication)
+                     ? "点按切换下载账号，点按带「重新登录」标记的账号可补全登录凭据，侧滑可移除。"
+                     : "点按切换下载账号，侧滑移除。")
+            }
+        }
+    }
+}
+
+/// 将公告的定时可见性与账号主页 List 隔离，避免 AnyView/TImelineView 增加父视图类型推断负担。
+private struct AccountAnnouncementListRow: View {
+    let announcement: SourceAnnouncement
+
+    private var announcementText: String? {
+        guard announcement.on == true,
+              let value = announcement.text?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !value.isEmpty else { return nil }
+        return value
+    }
+
+    @ViewBuilder
+    var body: some View {
+        if let announcementText {
+            Section {
+                TimelineView(.periodic(from: .now, by: 30)) { timeline in
+                    if announcement.isVisible(at: timeline.date) {
+                        AccountAnnouncementCard(announcement: announcement, text: announcementText)
+                            .listRowSeparator(.hidden)
+                    }
+                }
+            }
+            .listRowSeparator(.hidden)
+        }
+    }
+}
+
+/// 账号页工具入口保留原有顺序；每个导航行独立成视图，降低 SwiftUI 泛型推断负担。
+private struct AccountUtilityRows: View {
+    let store: ToolStore
+
+    var body: some View {
+        BuiltinSourceToggleRow()
+        AccountInstalledUtilityRows()
+#if canImport(TestFlightKit)
+        AccountTestFlightUtilityRow()
+#endif
+        AccountSettingsNavigationRow(store: store)
+        AccountAboutNavigationRow(store: store)
+    }
+}
+
+private struct AccountInstalledUtilityRows: View {
+    @ViewBuilder
+    var body: some View {
+        if InstalledAppsView.isSupported {
+            NavigationLink(value: AccountRoute.installedApps) {
+                Label("本机应用", systemImage: "iphone").font(.body.weight(.bold))
+            }
+            .accessibilityIdentifier("accounts.installed-apps")
+            NavigationLink(value: AccountRoute.wifiTransfer) {
+                Label("Wi‑Fi 传输", systemImage: "laptopcomputer.and.arrow.down").font(.body.weight(.bold))
+            }
+            .accessibilityIdentifier("account.wifi-transfer")
+        }
+    }
+}
+
+#if canImport(TestFlightKit)
+private struct AccountTestFlightUtilityRow: View {
+    var body: some View {
+        NavigationLink(value: AccountRoute.testFlight) {
+            Label("TestFlight", systemImage: "airplane").font(.body.weight(.bold))
+        }
+        .accessibilityIdentifier("account.testflight")
+    }
+}
+#endif
+
+private struct AccountSettingsNavigationRow: View {
+    let store: ToolStore
+
+    var body: some View {
+        NavigationLink(value: AccountRoute.settings(.root)) {
+            AccountSettingsRow().font(.body.weight(.bold))
+        }
+        .accessibilityIdentifier("accounts.settings")
+    }
+}
+
+private struct AccountAboutNavigationRow: View {
+    let store: ToolStore
+
+    var body: some View {
+        NavigationLink(value: AccountRoute.support) {
+            AccountAboutRow(store: store).font(.body.weight(.bold))
+        }
+        .accessibilityIdentifier("accounts.about")
     }
 }
 
@@ -366,11 +454,19 @@ private struct AccountRowButtonStyle: ButtonStyle {
 }
 
 private struct AccountSettingsRow: View {
+    var body: some View {
+        Label("设置", systemImage: "gearshape")
+            .font(.body.weight(.bold))
+    }
+}
+
+// Keep the test-build workflow path trigger active for About-page verification.
+private struct AccountAboutRow: View {
     @ObservedObject var store: ToolStore
 
     var body: some View {
         HStack {
-            Label("设置", systemImage: "gearshape")
+            Label("关于 ipazs", systemImage: "info.circle")
                 .font(.body.weight(.bold))
             if let update = store.appUpdate {
                 Spacer()

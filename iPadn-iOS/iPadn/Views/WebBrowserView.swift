@@ -6,12 +6,14 @@ import WebKit
 
 struct WebBrowserView: View {
     let url: URL
+    var embedded = false
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var store: ToolStore
     @State private var canGoBack = false
     @State private var loading = true
     @State private var errorText: String?
     @State private var dynamicTitle: String?
+    @State private var reloadToken = 0
 
     /// 识别到真实文件直链（.ipa/.zip/.deb/.dylib 或文件响应）时回调，由外层接入内部下载队列。
     private func enqueueIfFile(_ fileURL: URL) {
@@ -26,45 +28,46 @@ struct WebBrowserView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ZStack {
-                WebViewBridge(url: url, canGoBack: $canGoBack, loading: $loading,
-                              errorText: $errorText, title: $dynamicTitle,
-                              onFileDirectLink: enqueueIfFile)
-                if loading {
-                    ProgressView().controlSize(.large)
-                }
-                if let errorText, !loading {
-                    VStack(spacing: 12) {
-                        Image(systemName: "globe.badge.chevron.backward").font(.largeTitle)
-                        Text("页面加载失败").font(.headline)
-                        Text(errorText).font(.subheadline).foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal, 32)
-                        Button {
-                            openInSafari()
-                        } label: {
-                            Label("用 Safari 打开", systemImage: "safari")
-                                .padding(.horizontal, 16).padding(.vertical, 8)
-                        }
-                        .buttonStyle(.borderedProminent)
-                    }
+        Group {
+            if embedded { browserContent }
+            else { NavigationStack { browserContent } }
+        }
+    }
+
+    private var browserContent: some View {
+        ZStack {
+            WebViewBridge(url: url, reloadToken: reloadToken, canGoBack: $canGoBack, loading: $loading,
+                          errorText: $errorText, title: $dynamicTitle,
+                          onFileDirectLink: enqueueIfFile)
+            if loading { ProgressView().controlSize(.large) }
+            if let errorText, !loading {
+                VStack(spacing: 12) {
+                    Image(systemName: "globe.badge.chevron.backward").font(.largeTitle)
+                    Text("页面加载失败").font(.headline)
+                    Text(errorText).font(.subheadline).foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center).padding(.horizontal, 32)
+                    Button { openInSafari() } label: {
+                        Label("用 Safari 打开", systemImage: "safari")
+                            .padding(.horizontal, 16).padding(.vertical, 8)
+                    }.buttonStyle(.borderedProminent)
                 }
             }
-            .navigationTitle(dynamicTitle ?? "网页")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("关闭") { dismiss() }
+        }
+        .navigationTitle(dynamicTitle ?? "网页")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItemGroup(placement: .navigationBarTrailing) {
+                Button {
+                    reloadToken &+= 1
+                    loading = true
+                    errorText = nil
+                } label: {
+                    Image(systemName: "arrow.clockwise")
                 }
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button {
-                        openInSafari()
-                    } label: {
-                        Image(systemName: "safari")
-                    }
+                .accessibilityLabel("刷新")
+                .accessibilityIdentifier("store.web.refresh")
+                Button { openInSafari() } label: { Image(systemName: "safari") }
                     .help("用 Safari 打开")
-                }
             }
         }
     }
@@ -80,6 +83,7 @@ struct WebBrowserView: View {
 
 private struct WebViewBridge: UIViewRepresentable {
     let url: URL
+    let reloadToken: Int
     @Binding var canGoBack: Bool
     @Binding var loading: Bool
     @Binding var errorText: String?
@@ -114,11 +118,19 @@ private struct WebViewBridge: UIViewRepresentable {
 
     func updateUIView(_ uiView: WKWebView, context: Context) {
         context.coordinator.parent = self
+        if context.coordinator.lastReloadToken != reloadToken {
+            context.coordinator.lastReloadToken = reloadToken
+            uiView.reload()
+        }
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
         var parent: WebViewBridge
-        init(_ parent: WebViewBridge) { self.parent = parent }
+        var lastReloadToken: Int
+        init(_ parent: WebViewBridge) {
+            self.parent = parent
+            self.lastReloadToken = parent.reloadToken
+        }
 
         // target=_blank / window.open 的链接（蓝奏云文件行等）默认会被丢弃，
         // 这里把新窗口请求在当前 webview 内继续导航，否则点文件毫无反应。

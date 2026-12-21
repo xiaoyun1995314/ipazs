@@ -1,6 +1,6 @@
 # 第三方组件说明
 
-iPadn 本身以 GPL-2.0-or-later 发布（见仓库根目录 `LICENSE`）。应用及构建流程涉及以下第三方或内建组件：
+ipazs 本身以 GPL-2.0-or-later 发布（见仓库根目录 `LICENSE`）。应用及构建流程涉及以下第三方或内建组件：
 
 ## FairPlayCore C 解密核心
 
