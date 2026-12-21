@@ -7,7 +7,7 @@
 **在 iPhone 和 iPad 上搜索、下载、安装你拥有的 App。**
 支持 iPhone、iPad、Apple TV 与 Mac 应用，包括历史版本与已下架应用。
 
-✨ **v2.5.4 更新下载稳定性修复** · 📢 **反馈与问题请在 GitHub Issues 提交**
+✨ **v2.5.5 App Store 页面与分类体验优化** · 📢 **反馈与问题请在 GitHub Issues 提交**
 
 [![最新版本](https://img.shields.io/github/v/release/xiaoyun1995314/ipazs?label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC&logo=github&logoColor=white&labelColor=2E3136&color=3A6EA5)](https://github.com/xiaoyun1995314/ipazs/releases/latest)
 [![下载量](https://img.shields.io/github/downloads/xiaoyun1995314/ipazs/total?label=%E4%B8%8B%E8%BD%BD%E9%87%8F&logo=icloud&logoColor=white&labelColor=2E3136&color=2D8A68)](https://github.com/xiaoyun1995314/ipazs/releases)
@@ -40,7 +40,7 @@
 </p>
 ---
 
-## 2.5.4 签名中心、插件管理与软件源优化（Build 53）
+## 2.5.5 App Store 页面与分类体验优化（Build 54）\n\n- **App Store 页面布局**：优化页面结构与分类浏览布局，调整图标和文字之间的间距。\n- **类目内搜索**：支持在应用、游戏等分类中直接搜索。\n- **Today 内容区**：调整 Today 内容区的展示方式，避免异常加载影响正常浏览。\n- **关于页面**：增加项目源码来源标注。\n- **安装包管理**：完善 IPA、插件、证书、描述文件及 ZIP 压缩包导入管理体验。\n\n**版本：** 2.5.5（Build 54）  \n**系统要求：** iOS / iPadOS 16.0 或更高版本。  \n**安装说明：** IPA 为未签名安装包，请使用自己的签名工具签名后安装。\n\n---\n\n## 2.5.4 签名中心、插件管理与软件源优化（Build 53）
 
 本次版本合并签名中心、IPA / 插件管理、软件源优化，以及更新下载稳定性修复。
 
