@@ -173,12 +173,12 @@ struct DiscoverSection: View {
                                              country: country, initialGenre: .all)
             }
         } label: {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 8) {
                 Image(systemName: symbol)
-                    .font(.title2.weight(.bold))
+                    .font(.title3.weight(.bold))
                     .foregroundStyle(tint)
-                    .frame(width: 48, height: 48)
-                    .background(tint.opacity(0.13), in: RoundedRectangle(cornerRadius: 16))
+                    .frame(width: 40, height: 40)
+                    .background(tint.opacity(0.13), in: RoundedRectangle(cornerRadius: 14))
                 Spacer(minLength: 0)
                 Text(title)
                     .font(.headline.weight(.bold))
@@ -189,8 +189,8 @@ struct DiscoverSection: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
             }
-            .frame(maxWidth: .infinity, minHeight: 142, alignment: .leading)
-            .padding(12)
+            .frame(maxWidth: .infinity, minHeight: 112, alignment: .leading)
+            .padding(10)
             .background(Color(.systemBackground),
                         in: RoundedRectangle(cornerRadius: 22, style: .continuous))
             .overlay {
