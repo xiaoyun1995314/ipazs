@@ -225,6 +225,7 @@ struct ChartView: View {
     @State var chart: AppChart
     @State private var genre: ChartGenre
     @State private var apps: [StoreApp] = []
+    @State private var ranks: [String: Int] = [:]
     @State private var loading = true
     @State private var issue: String?
 
@@ -266,26 +267,7 @@ struct ChartView: View {
                 Section { Text("这个排行榜暂时没有内容。").foregroundStyle(.secondary) }
             }
             ForEach(Array(apps.enumerated()), id: \.element.id) { index, app in
-                Section {
-                    NavigationLink { AppDetailView(app: app) } label: {
-                        // The rank leads the category line, so the name keeps the full width.
-                        AppRow(app: app, subtitle: ["\(ranks[app.id] ?? (index + 1))", app.displayCategory].filter { !$0.isEmpty }.joined(separator: " · ")) {
-                            StoreDownloadActionButton(
-                                app: app,
-                                idleTitle: store.settings.store.platform.supportsIPA ? (app.isFree ? "获取" : app.priceLabel) : "获取 PKG",
-                                filled: false,
-                                insideNavigationLink: true,
-                                alignment: .center,
-                                idleAccessibilityLabel: AppText.text("获取 \(app.name)")
-                            )
-                        }
-                    }
-                    .contextMenu {
-                        Button(store.isFavorite(app) ? "取消关注" : "关注", systemImage: store.isFavorite(app) ? "bell.slash" : "bell") {
-                            store.toggleFavorite(app); UX.feedback()
-                        }
-                    }
-                }
+                rankedAppRow(app, index: index)
             }
         }
         .toolPage().navigationTitle(chart.title).navigationBarTitleDisplayMode(.inline)
@@ -319,6 +301,34 @@ struct ChartView: View {
             }
         }
         .task(id: "\(chart.rawValue)-\(genre.rawValue)-\(country)-\(platform.rawValue)") { await load() }
+    }
+
+    private func rankedAppRow(_ app: StoreApp, index: Int) -> some View {
+        let rank = ranks[app.id] ?? (index + 1)
+        let subtitle = app.displayCategory.isEmpty
+            ? "\(rank)"
+            : "\(rank) · \(app.displayCategory)"
+
+        return Section {
+            NavigationLink { AppDetailView(app: app) } label: {
+                AppRow(app: app, subtitle: subtitle) {
+                    StoreDownloadActionButton(
+                        app: app,
+                        idleTitle: store.settings.store.platform.supportsIPA ? (app.isFree ? "获取" : app.priceLabel) : "获取 PKG",
+                        filled: false,
+                        insideNavigationLink: true,
+                        alignment: .center,
+                        idleAccessibilityLabel: AppText.text("获取 \(app.name)")
+                    )
+                }
+            }
+            .contextMenu {
+                Button(store.isFavorite(app) ? "取消关注" : "关注", systemImage: store.isFavorite(app) ? "bell.slash" : "bell") {
+                    store.toggleFavorite(app)
+                    UX.feedback()
+                }
+            }
+        }
     }
 
     private func load() async {
