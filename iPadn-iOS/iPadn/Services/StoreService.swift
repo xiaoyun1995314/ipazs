@@ -182,7 +182,7 @@ enum StoreService {
                     URLQueryItem(name: "entity", value: entities),
                     URLQueryItem(name: "explicit", value: "no"), URLQueryItem(name: "limit", value: String(limit))
                 ] + (genreID.map { [URLQueryItem(name: "genreId", value: String($0))] } ?? [])
-                ])
+                )
                 let data = try await HTTPClient.shared.json(url) as? [String: Any]
                 return data?["results"] as? [[String: Any]] ?? []
             }
