@@ -5,6 +5,7 @@ struct DiscoverSection: View {
     @EnvironmentObject private var store: ToolStore
     @State private var selectedChart: AppChart = .free
     @State private var apps: [StoreApp] = []
+    @State private var ranks: [String: Int] = [:]
     @State private var loading = true
     @State private var issue: String?
 
@@ -272,7 +273,7 @@ struct ChartView: View {
                 Section {
                     NavigationLink { AppDetailView(app: app) } label: {
                         // The rank leads the category line, so the name keeps the full width.
-                        AppRow(app: app, subtitle: ["\(index + 1)", app.displayCategory].filter { !$0.isEmpty }.joined(separator: " · ")) {
+                        AppRow(app: app, subtitle: ["\(ranks[app.id] ?? (index + 1))", app.displayCategory].filter { !$0.isEmpty }.joined(separator: " · ")) {
                             StoreDownloadActionButton(
                                 app: app,
                                 idleTitle: store.settings.store.platform.supportsIPA ? (app.isFree ? "获取" : app.priceLabel) : "获取 PKG",
@@ -325,12 +326,13 @@ struct ChartView: View {
     }
 
     private func load() async {
-        loading = true; issue = nil; apps = []
+        loading = true; issue = nil; apps = []; ranks = [:]
         defer { loading = false }
         do {
-            let next = try await ChartService.apps(chart, platform: platform, country: country, genre: genre)
+            let next = try await ChartService.rankedApps(chart, platform: platform, country: country, genre: genre)
             guard !Task.isCancelled else { return }
-            apps = next
+            apps = next.apps
+            ranks = next.ranks
         } catch is CancellationError {
         } catch {
             if !Task.isCancelled { issue = error.localizedDescription; apps = [] }
