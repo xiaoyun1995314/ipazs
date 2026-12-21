@@ -457,14 +457,15 @@ private struct TodayEditorialView: View {
                 if loading && stories.isEmpty {
                     ProgressView("正在加载今日推荐…").frame(maxWidth: .infinity).padding(.top, 48)
                 } else if let issue, stories.isEmpty {
-                    ContentUnavailableView {
-                        Label("暂时无法加载", systemImage: "wifi.exclamationmark")
-                    } description: {
-                        Text(issue)
-                    } actions: {
+                    VStack(spacing: 12) {
+                        Image(systemName: "wifi.exclamationmark").font(.largeTitle).foregroundStyle(.secondary)
+                        Text("暂时无法加载").font(.headline)
+                        Text(issue).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
                         Button("重试") { Task { await load() } }
                     }
-                    .padding(.top, 32)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 24)
+                    .padding(.top, 40)
                 }
                 ForEach(stories) { story in
                     if let url = story.destinationURL {
