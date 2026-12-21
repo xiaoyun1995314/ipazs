@@ -206,6 +206,17 @@ The source is updated automatically after every release and only lists packages 
 
 ## Installing a downloaded app
 
+### Installing a pre-signed IPA
+
+If another signing tool has already signed the IPA, you generally don't need to sign it again in ipazs. You can import the signed `.ipa` into **Signature Center › IPA Projects** for management. To install it, use an installation action available in your current version, or share the file with an installation tool that supports IPA packages.
+
+Before installing, make sure the signature and provisioning profile are valid and that the device is eligible:
+- **Ad Hoc** profiles generally require the device's UDID to be included in the profile.
+- **Developer signing** may require trusting the developer on the device and meeting system requirements such as Developer Mode.
+- **Enterprise signing** is subject to certificate validity, revocation and Apple's trust policies.
+- An expired or revoked certificate/profile, or a device outside the permitted scope, can prevent installation or launch.
+- Replacing an existing app is also subject to its Bundle ID, signing identity and iOS rules. Data preservation is not guaranteed when the signatures do not match.
+
 For a manual install, tap “Install” on the download card and follow the selected method. Web installation methods require confirmation in the system prompt; keep ipazs open until they finish.
 
 With “Install When Downloaded” enabled and Native install selected, completed downloads install sequentially without another confirmation. Pair beforehand and keep LocalDevVPN connected. Silent audio keeps the app running from downloading through installation; Lock Screen and Dynamic Island activities can show downloading, processing and installation states (standard package, with Live Activities enabled). iOS still controls background execution, so work cannot be guaranteed after the system terminates the app; reopening ipazs resumes pending work. Other methods still need ipazs in the foreground and their installation page and system prompts.
