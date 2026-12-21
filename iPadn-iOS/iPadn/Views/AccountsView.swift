@@ -248,7 +248,7 @@ private struct AccountSettingsNavigationRow: View {
 
     var body: some View {
         NavigationLink(value: AccountRoute.settings(.root)) {
-            AccountSettingsRow(store: store).font(.body.weight(.bold))
+            AccountSettingsRow().font(.body.weight(.bold))
         }
         .accessibilityIdentifier("accounts.settings")
     }
