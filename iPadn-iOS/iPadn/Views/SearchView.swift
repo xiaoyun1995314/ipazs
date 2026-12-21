@@ -1,5 +1,8 @@
 import SwiftUI
 
+/// 搜索页 push「已购」的占位路由。
+struct PurchasedRoute: Hashable {}
+
 /// App Store-style search: title with the account avatar on one line, a
 /// capsule search bar under it, filter chips, recent
 /// searches as suggestions, and result rows with a "获取" capsule.
@@ -10,6 +13,7 @@ struct SearchView: View {
     @State private var confirmClear = false
     @State private var getting: StoreApp?
     @State private var viewingFavorite: StoreApp?
+    @State private var viewingPurchased: PurchasedRoute?
     @State private var headerAway = false
     /// The common storefronts, in this order; names follow the interface language.
     private static let regions = ["CN", "US", "HK", "TW", "JP", "GB", "SG", "CA", "AU", "KR", "DE", "FR"]
@@ -23,7 +27,7 @@ struct SearchView: View {
                             submit: { store.search() }, clear: { store.clearSearch() })
                     .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) { regionPicker; platformPicker }
+                    HStack(spacing: 8) { regionPicker; platformPicker; purchasedChip }
                 }
                 .listRowInsets(EdgeInsets(top: 2, leading: 0, bottom: 8, trailing: 0))
             }
@@ -66,6 +70,7 @@ struct SearchView: View {
         .rootTabBar("搜索", headerScrolledAway: headerAway)
         .compatibleNavigationDestination(item: $getting) { app in AppDetailView(app: app, autoStart: true) }
         .compatibleNavigationDestination(item: $viewingFavorite) { app in AppDetailView(app: app) }
+        .compatibleNavigationDestination(item: $viewingPurchased) { _ in PurchasedView() }
         .actionConfirmation(isPresented: $confirmClear, title: "清除最近搜索？", confirmTitle: "清除") { withAnimation { store.clearHistory() } }
         .task { await store.loadNameCatalog() }
         .task { await store.checkWatched() }
@@ -132,6 +137,8 @@ struct SearchView: View {
                 }
             }
         }
+        // App Store recommendations and charts follow search results and watched apps.
+        DiscoverSection()
     }
 
     private func chip(_ title: String, symbol: String) -> some View {
@@ -160,6 +167,21 @@ struct SearchView: View {
             }
         } label: { chip(store.settings.store.platform.title, symbol: store.settings.store.platform.symbol) }
         .accessibilityLabel("应用平台：\(store.settings.store.platform.title)")
+    }
+
+    private var purchasedChip: some View {
+        Button { viewingPurchased = PurchasedRoute() } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "bag.fill").font(.caption.weight(.semibold))
+                Text("已购").font(.subheadline.weight(.medium))
+            }
+            .foregroundStyle(.primary)
+            .padding(.horizontal, 12).frame(minHeight: 32)
+            .background(Color(.secondarySystemGroupedBackground), in: Capsule())
+            .overlay(Capsule().stroke(Color(.separator), lineWidth: 0.5))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("已购项目")
     }
 }
 
