@@ -654,11 +654,12 @@ struct StoreEditorialCollectionView: View {
             searchLoading = false
             return
         }
+        searchResults = []
+        searchLoading = true
+        searchIssue = nil
         do {
-            try await Task.sleep(for: .milliseconds(350))
+            try await Task.sleep(nanoseconds: 350_000_000)
             try Task.checkCancellation()
-            searchLoading = true
-            searchIssue = nil
             let results = try await StoreService.search(
                 .keyword(term),
                 store: StoreContext(country: country, platform: platform),
@@ -669,9 +670,6 @@ struct StoreEditorialCollectionView: View {
             searchResults = isGames
                 ? results
                 : results.filter { $0.displayCategory != "游戏" && $0.displayCategory.lowercased() != "games" }
-            if !isGames && searchResults.isEmpty && !results.isEmpty {
-                searchResults = results.filter { !$0.displayCategory.isEmpty }
-            }
         } catch is CancellationError {
         } catch {
             if !Task.isCancelled {
