@@ -21,8 +21,9 @@ struct HTTPStatusError: LocalizedError {
     var errorDescription: String? {
         switch code {
         case 404: return AppText.text("找不到相关内容")
-        // Apple refuses requests whose sign-in it no longer accepts.
-        case 401: return AppText.text("Apple 拒绝了这次请求（\(code)），登录可能已失效，请到「账号」中重新登录后再试。")
+        // A 401 can come from a public Apple storefront API token rejection;
+        // it does not prove that the user's Apple ID session has expired.
+        case 401: return AppText.text("Apple 暂时拒绝了这次请求（\(code)），请稍后重试。")
         default: return AppText.text("网络请求失败（\(code)），请稍后重试")
         }
     }
