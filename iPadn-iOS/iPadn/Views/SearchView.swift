@@ -14,6 +14,7 @@ struct SearchView: View {
     @State private var getting: StoreApp?
     @State private var viewingFavorite: StoreApp?
     @State private var viewingPurchased: PurchasedRoute?
+    @State private var viewingDiscoverCategory: DiscoverCategory?
     @State private var headerAway = false
     @State private var searchCardWidth: CGFloat = 0
     @State private var recentHeaderWidth: CGFloat = 0
@@ -82,6 +83,18 @@ struct SearchView: View {
         .animation(UX.motion(reduceMotion), value: store.favorites.map(\.id))
         .toolPage()
         .rootTabBar("搜索", headerScrolledAway: headerAway)
+        .compatibleNavigationDestination(item: $viewingDiscoverCategory) { category in
+            switch category {
+            case .today:
+                TodayEditorialView(country: store.settings.store.country)
+            case .apps:
+                StoreEditorialCollectionView(title: "应用", subtitle: "精选好应用",
+                                             country: store.settings.store.country, initialGenre: .all)
+            case .games:
+                StoreEditorialCollectionView(title: "游戏", subtitle: "畅玩精品大作",
+                                             country: store.settings.store.country, initialGenre: .games)
+            }
+        }
         .compatibleNavigationDestination(item: $getting) { app in AppDetailView(app: app, autoStart: true) }
         .compatibleNavigationDestination(item: $viewingFavorite) { app in AppDetailView(app: app) }
         .compatibleNavigationDestination(item: $viewingPurchased) { _ in PurchasedView() }
@@ -202,7 +215,7 @@ struct SearchView: View {
             }
         }
         // The charts come after what the user searched and follows.
-        DiscoverSection()
+        DiscoverSection(selectedCategory: $viewingDiscoverCategory)
     }
 
     private func chip(_ title: String, symbol: String) -> some View {
