@@ -168,7 +168,11 @@ struct DiscoverSection: View {
         }
         let url = URL(string: "https://apps.apple.com/\(country.lowercased())/\(storePath)/\(section)")!
         return NavigationLink {
-            WebBrowserView(url: url, embedded: true)
+            if section == "today" {
+                TodayEditorialView(country: country)
+            } else {
+                WebBrowserView(url: url, embedded: true)
+            }
         } label: {
             VStack(alignment: .leading, spacing: 8) {
                 Image(systemName: symbol)
@@ -338,6 +342,155 @@ struct ChartView: View {
         } catch is CancellationError {
         } catch {
             if !Task.isCancelled { issue = error.localizedDescription; apps = [] }
+        }
+    }
+}
+
+
+// MARK: - Native Today editorial feed
+
+private struct TodayEditorialStory: Identifiable {
+    let id: String
+    let title: String
+    let summary: String
+    let artworkURL: URL?
+    let destinationURL: URL?
+}
+
+private enum TodayEditorialService {
+    static func load(country: String) async throws -> [TodayEditorialStory] {
+        guard let storefront = StoreService.storefrontID(forCountry: country) else {
+            throw ToolError.message(AppText.text("暂不支持该地区的今日推荐"))
+        }
+        let (html, _) = try await HTTPClient.shared.request(
+            URL(string: "https://apple.com/app-store/")!,
+            headers: ["Origin": "https://apple.com"]
+        )
+        guard let page = String(data: html, encoding: .utf8),
+              let tokenRange = page.range(of: #"(?<=<meta property="apple-app-token" content=")[A-Za-z0-9._-]+"#, options: .regularExpression) else {
+            throw ToolError.message(AppText.text("无法获取 Apple 推荐内容授权"))
+        }
+        let token = String(page[tokenRange])
+        var components = URLComponents(string: "https://amp-api.apps.apple.com/v1/editorial/\(storefront)/today")!
+        components.queryItems = [
+            URLQueryItem(name: "l", value: country.uppercased() == "CN" ? "zh-Hans" : Locale.current.language.languageCode?.identifier ?? "en"),
+            URLQueryItem(name: "platform", value: "iphone"),
+            URLQueryItem(name: "additionalPlatforms", value: "ipad"),
+            URLQueryItem(name: "sparseLimit", value: "42")
+        ]
+        let (data, _) = try await HTTPClient.shared.request(
+            components.url!,
+            headers: ["Origin": "https://apple.com", "Authorization": "Bearer " + token, "Accept": "application/json"]
+        )
+        let root = try JSONSerialization.jsonObject(with: data)
+        let objects = collectContents(from: root)
+        var stories: [TodayEditorialStory] = []
+        for (index, item) in objects.enumerated() {
+            guard let attributes = item["attributes"] as? [String: Any] else { continue }
+            let notes = attributes["editorialNotes"] as? [String: Any] ?? [:]
+            let title = (notes["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            guard !title.isEmpty else { continue }
+            let summary = (notes["short"] as? String) ?? (notes["tagline"] as? String) ?? ""
+            let artwork = attributes["editorialArtwork"] as? [String: Any]
+            let card = (artwork?["generalCard"] as? [String: Any]) ?? (artwork?["dayCard"] as? [String: Any]) ?? (artwork?["storyCenteredStatic16x9"] as? [String: Any])
+            let template = card?["url"] as? String
+            let imageString = template?
+                .replacingOccurrences(of: "{w}", with: "960")
+                .replacingOccurrences(of: "{h}", with: "1266")
+                .replacingOccurrences(of: "{c}", with: "fn")
+                .replacingOccurrences(of: "{f}", with: "png")
+            let link = (attributes["url"] as? String) ?? (item["href"] as? String)
+            stories.append(TodayEditorialStory(
+                id: (item["id"] as? String) ?? "today-\(index)",
+                title: title,
+                summary: summary,
+                artworkURL: imageString.flatMap(URL.init(string:)),
+                destinationURL: link.flatMap(URL.init(string:))
+            ))
+        }
+        guard !stories.isEmpty else { throw ToolError.message(AppText.text("Apple 暂无今日推荐内容")) }
+        return stories
+    }
+
+    private static func collectContents(from value: Any) -> [[String: Any]] {
+        guard let root = value as? [String: Any],
+              let results = root["results"] as? [String: Any],
+              let days = results["data"] as? [[String: Any]] else { return [] }
+        return days.flatMap { ($0["contents"] as? [[String: Any]]) ?? [] }
+    }
+}
+
+private struct TodayEditorialView: View {
+    let country: String
+    @State private var stories: [TodayEditorialStory] = []
+    @State private var loading = true
+    @State private var issue: String?
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 18) {
+                if loading && stories.isEmpty {
+                    ProgressView("正在加载今日推荐…").frame(maxWidth: .infinity).padding(.top, 48)
+                } else if let issue, stories.isEmpty {
+                    ContentUnavailableView {
+                        Label("暂时无法加载", systemImage: "wifi.exclamationmark")
+                    } description: {
+                        Text(issue)
+                    } actions: {
+                        Button("重试") { Task { await load() } }
+                    }
+                    .padding(.top, 32)
+                }
+                ForEach(stories) { story in
+                    VStack(alignment: .leading, spacing: 8) {
+                        if let imageURL = story.artworkURL {
+                            AsyncImage(url: imageURL) { phase in
+                                switch phase {
+                                case .success(let image): image.resizable().scaledToFill()
+                                case .empty: Rectangle().fill(Color(.tertiarySystemFill)).overlay(ProgressView())
+                                case .failure: Rectangle().fill(Color(.tertiarySystemFill))
+                                @unknown default: Rectangle().fill(Color(.tertiarySystemFill))
+                                }
+                            }
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 230)
+                            .clipped()
+                            .clipShape(RoundedRectangle(cornerRadius: 18))
+                        }
+                        Text(story.title).font(.title2.bold()).foregroundStyle(.primary)
+                        if !story.summary.isEmpty {
+                            Text(story.summary).font(.subheadline).foregroundStyle(.secondary)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        if let url = story.destinationURL {
+                            NotificationCenter.default.post(name: .openURL, object: url)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                }
+            }
+            .padding(.vertical, 16)
+        }
+        .background(Color(.systemGroupedBackground))
+        .navigationTitle("今日")
+        .navigationBarTitleDisplayMode(.inline)
+        .task(id: country) { await load() }
+    }
+
+    @MainActor
+    private func load() async {
+        loading = true
+        issue = nil
+        defer { loading = false }
+        do {
+            let result = try await TodayEditorialService.load(country: country)
+            guard !Task.isCancelled else { return }
+            stories = result
+        } catch is CancellationError {
+        } catch {
+            if !Task.isCancelled { issue = error.localizedDescription }
         }
     }
 }
