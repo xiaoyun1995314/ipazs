@@ -811,112 +811,154 @@ private struct TodayEditorialView: View {
     @ViewBuilder
     private func storyContent(_ story: TodayEditorialStory) -> some View {
         if story.kind == "App", let app = story.apps.first {
-            VStack(spacing: 0) {
-                ZStack(alignment: .bottomLeading) {
-                    editorialArtwork(story.artworkURL)
-                        .frame(height: 420)
-                    LinearGradient(colors: [.clear, .black.opacity(0.72)],
-                                   startPoint: .center, endPoint: .bottom)
-                    VStack(alignment: .leading, spacing: 10) {
-                        if !story.label.isEmpty {
-                            Text(story.label)
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(.white.opacity(0.78))
-                        }
-                        Text(story.title)
-                            .font(.system(size: 30, weight: .bold))
-                            .foregroundStyle(.white)
-                            .fixedSize(horizontal: false, vertical: true)
-                        if !story.summary.isEmpty {
-                            Text(story.summary)
-                                .font(.subheadline.weight(.medium))
-                                .foregroundStyle(.white.opacity(0.82))
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                    .padding(22)
-                }
-                HStack(spacing: 14) {
-                    AppIcon(url: app.iconURL, size: 58)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(app.name).font(.headline).foregroundStyle(.primary).lineLimit(1)
-                        Text(app.subtitle.isEmpty ? app.developer : app.subtitle)
-                            .font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
-                    }
-                    Spacer(minLength: 8)
-                    NavigationLink {
-                        EditorialAppDetailView(appID: app.id, country: country)
-                    } label: {
-                        Text("查看")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 22)
-                            .frame(height: 42)
-                            .background(Color.accentColor, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                }
+            appStoryContent(story, app: app)
+        } else if !story.apps.isEmpty {
+            appListStoryContent(story)
+        } else {
+            editorialCollectionContent(story)
+        }
+    }
+
+    private func appStoryContent(_ story: TodayEditorialStory, app: TodayEditorialApp) -> some View {
+        VStack(spacing: 0) {
+            appStoryArtwork(story)
+            editorialAppSummaryRow(app)
                 .padding(16)
                 .background(Color(.secondarySystemGroupedBackground))
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .padding(.horizontal, 20)
-        } else if !story.apps.isEmpty {
-            VStack(alignment: .leading, spacing: 14) {
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .padding(.horizontal, 20)
+    }
+
+    private func appStoryArtwork(_ story: TodayEditorialStory) -> some View {
+        ZStack(alignment: .bottomLeading) {
+            editorialArtwork(story.artworkURL)
+                .frame(height: 420)
+            LinearGradient(colors: [.clear, .black.opacity(0.72)],
+                           startPoint: .center, endPoint: .bottom)
+            VStack(alignment: .leading, spacing: 10) {
                 if !story.label.isEmpty {
                     Text(story.label)
                         .font(.caption.weight(.bold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.white.opacity(0.78))
                 }
                 Text(story.title)
-                    .font(.title.weight(.bold))
-                    .foregroundStyle(.primary)
+                    .font(.system(size: 30, weight: .bold))
+                    .foregroundStyle(.white)
+                    .fixedSize(horizontal: false, vertical: true)
                 if !story.summary.isEmpty {
-                    Text(story.summary).font(.subheadline).foregroundStyle(.secondary)
-                }
-                ForEach(story.apps.prefix(6)) { app in
-                    NavigationLink {
-                        EditorialAppDetailView(appID: app.id, country: country)
-                    } label: {
-                        HStack(spacing: 14) {
-                            AppIcon(url: app.iconURL, size: 76)
-                            VStack(alignment: .leading, spacing: 5) {
-                                Text(app.name).font(.headline).foregroundStyle(.primary).lineLimit(1)
-                                Text(app.subtitle.isEmpty ? app.developer : app.subtitle)
-                                    .font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
-                            }
-                            Spacer(minLength: 6)
-                            Text("查看")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.accentColor)
-                                .padding(.horizontal, 18)
-                                .frame(height: 38)
-                                .background(Color.accentColor.opacity(0.10), in: Capsule())
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
+                    Text(story.summary)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.white.opacity(0.82))
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .padding(18)
-            .background(Color(.secondarySystemGroupedBackground),
-                        in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .padding(.horizontal, 20)
-        } else {
-            VStack(alignment: .leading, spacing: 10) {
-                editorialArtwork(story.artworkURL).frame(height: 260)
-                Text(story.title).font(.title2.weight(.bold))
-                if !story.summary.isEmpty { Text(story.summary).font(.subheadline).foregroundStyle(.secondary) }
-                if let url = story.destinationURL {
-                    Link("查看专题", destination: url)
-                        .font(.subheadline.weight(.semibold))
-                }
-            }
-            .padding(16)
-            .background(Color(.secondarySystemGroupedBackground),
-                        in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .padding(.horizontal, 20)
+            .padding(22)
         }
+    }
+
+    private func editorialAppSummaryRow(_ app: TodayEditorialApp) -> some View {
+        HStack(spacing: 14) {
+            AppIcon(url: app.iconURL, size: 58)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(app.name)
+                    .font(.headline)
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                Text(app.subtitle.isEmpty ? app.developer : app.subtitle)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+            Spacer(minLength: 8)
+            NavigationLink {
+                EditorialAppDetailView(appID: app.id, country: country)
+            } label: {
+                Text("查看")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 22)
+                    .frame(height: 42)
+                    .background(Color.accentColor, in: Capsule())
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func appListStoryContent(_ story: TodayEditorialStory) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if !story.label.isEmpty {
+                Text(story.label)
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.secondary)
+            }
+            Text(story.title)
+                .font(.title.weight(.bold))
+                .foregroundStyle(.primary)
+            if !story.summary.isEmpty {
+                Text(story.summary)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(story.apps.prefix(6)) { app in
+                editorialAppListRow(app)
+            }
+        }
+        .padding(18)
+        .background(Color(.secondarySystemGroupedBackground),
+                    in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .padding(.horizontal, 20)
+    }
+
+    private func editorialAppListRow(_ app: TodayEditorialApp) -> some View {
+        NavigationLink {
+            EditorialAppDetailView(appID: app.id, country: country)
+        } label: {
+            HStack(spacing: 14) {
+                AppIcon(url: app.iconURL, size: 76)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(app.name)
+                        .font(.headline)
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Text(app.subtitle.isEmpty ? app.developer : app.subtitle)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+                Spacer(minLength: 6)
+                Text("查看")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.accentColor)
+                    .padding(.horizontal, 18)
+                    .frame(height: 38)
+                    .background(Color.accentColor.opacity(0.10), in: Capsule())
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func editorialCollectionContent(_ story: TodayEditorialStory) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            editorialArtwork(story.artworkURL)
+                .frame(height: 260)
+            Text(story.title)
+                .font(.title2.weight(.bold))
+            if !story.summary.isEmpty {
+                Text(story.summary)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            if let url = story.destinationURL {
+                Link("查看专题", destination: url)
+                    .font(.subheadline.weight(.semibold))
+            }
+        }
+        .padding(16)
+        .background(Color(.secondarySystemGroupedBackground),
+                    in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .padding(.horizontal, 20)
     }
 
     @ViewBuilder
