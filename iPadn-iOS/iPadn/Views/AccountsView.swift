@@ -201,35 +201,67 @@ private struct AccountAnnouncementListRow: View {
     }
 }
 
-/// 账号页工具入口单独成组，保留原有入口、顺序和 accessibility 标识。
+/// 账号页工具入口保留原有顺序；每个导航行独立成视图，降低 SwiftUI 泛型推断负担。
 private struct AccountUtilityRows: View {
     let store: ToolStore
 
     var body: some View {
-        Group {
-            // 内置软件源开关：开=显示，关=隐藏，默认开启
-            BuiltinSourceToggleRow()
-            if InstalledAppsView.isSupported {
-                NavigationLink(value: AccountRoute.installedApps) { Label("本机应用", systemImage: "iphone").font(.body.weight(.bold)) }
-                    .accessibilityIdentifier("accounts.installed-apps")
-                NavigationLink(value: AccountRoute.wifiTransfer) { Label("Wi‑Fi 传输", systemImage: "laptopcomputer.and.arrow.down").font(.body.weight(.bold)) }
-                    .accessibilityIdentifier("account.wifi-transfer")
-            }
+        BuiltinSourceToggleRow()
+        AccountInstalledUtilityRows()
 #if canImport(TestFlightKit)
-            NavigationLink(value: AccountRoute.testFlight) { Label("TestFlight", systemImage: "airplane").font(.body.weight(.bold)) }
-                .accessibilityIdentifier("account.testflight")
+        AccountTestFlightUtilityRow()
 #endif
-            NavigationLink(value: AccountRoute.settings(.root)) {
-                AccountSettingsRow(store: store)
-                    .font(.body.weight(.bold))
+        AccountSettingsNavigationRow(store: store)
+        AccountAboutNavigationRow(store: store)
+    }
+}
+
+private struct AccountInstalledUtilityRows: View {
+    @ViewBuilder
+    var body: some View {
+        if InstalledAppsView.isSupported {
+            NavigationLink(value: AccountRoute.installedApps) {
+                Label("本机应用", systemImage: "iphone").font(.body.weight(.bold))
             }
-            .accessibilityIdentifier("accounts.settings")
-            NavigationLink(value: AccountRoute.support) {
-                AccountAboutRow(store: store)
-                    .font(.body.weight(.bold))
+            .accessibilityIdentifier("accounts.installed-apps")
+            NavigationLink(value: AccountRoute.wifiTransfer) {
+                Label("Wi‑Fi 传输", systemImage: "laptopcomputer.and.arrow.down").font(.body.weight(.bold))
             }
-            .accessibilityIdentifier("accounts.about")
+            .accessibilityIdentifier("account.wifi-transfer")
         }
+    }
+}
+
+#if canImport(TestFlightKit)
+private struct AccountTestFlightUtilityRow: View {
+    var body: some View {
+        NavigationLink(value: AccountRoute.testFlight) {
+            Label("TestFlight", systemImage: "airplane").font(.body.weight(.bold))
+        }
+        .accessibilityIdentifier("account.testflight")
+    }
+}
+#endif
+
+private struct AccountSettingsNavigationRow: View {
+    let store: ToolStore
+
+    var body: some View {
+        NavigationLink(value: AccountRoute.settings(.root)) {
+            AccountSettingsRow(store: store).font(.body.weight(.bold))
+        }
+        .accessibilityIdentifier("accounts.settings")
+    }
+}
+
+private struct AccountAboutNavigationRow: View {
+    let store: ToolStore
+
+    var body: some View {
+        NavigationLink(value: AccountRoute.support) {
+            AccountAboutRow(store: store).font(.body.weight(.bold))
+        }
+        .accessibilityIdentifier("accounts.about")
     }
 }
 
