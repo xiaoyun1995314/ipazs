@@ -173,11 +173,10 @@ struct DiscoverSection: View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 5) {
                 Image(systemName: symbol)
-                    .font(.subheadline.weight(.bold))
+                    .font(.title3.weight(.bold))
                     .foregroundStyle(tint)
-                    .frame(width: 32, height: 32)
+                    .frame(width: 40, height: 40)
                     .background(tint.opacity(0.13), in: RoundedRectangle(cornerRadius: 14))
-                Spacer(minLength: 0)
                 Text(title)
                     .font(.headline.weight(.bold))
                     .foregroundStyle(.primary)
@@ -187,8 +186,8 @@ struct DiscoverSection: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
             }
-            .frame(maxWidth: .infinity, minHeight: 82, alignment: .leading)
-            .padding(8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(10)
             .background(Color(.systemBackground),
                         in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             .overlay {
