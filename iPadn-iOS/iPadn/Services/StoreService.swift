@@ -20,6 +20,12 @@ enum StoreService {
         return storefrontCountries[identifier]
     }
 
+    /// Resolve the Apple numeric storefront used by the editorial AMP API.
+    static func storefrontID(forCountry country: String) -> String? {
+        let code = country.uppercased()
+        return storefrontCountries.first(where: { $0.value == code })?.key
+    }
+
     /// Localized storefront name for display; keep the ISO code for clarity.
     static func countryDisplayName(_ code: String) -> String {
         let code = code.uppercased()
