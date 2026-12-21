@@ -7,6 +7,7 @@ on:
       - "开发与优化"
     paths:
       - ".github/workflows/ios-test-build.yml"
+      - "iPadn-iOS/iPadn/Views/AccountsView.swift"
 
 permissions:
   contents: read
@@ -76,5 +77,3 @@ jobs:
           path: iPadn-iOS/build/test-build.log
           if-no-files-found: ignore
           retention-days: 14
-# One-time test trigger for the account Section inference fix.
-# Test trigger for isolated account list and login prompt views.
