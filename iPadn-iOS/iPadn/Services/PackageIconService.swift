@@ -120,11 +120,38 @@ enum PackageIconService {
                 smallFallback = smallFallback ?? data
             }
         }
-        // A package's compiled asset catalog (Assets.car) is never handed to
-        // UIImage(named:in:): a catalog it can't decode (NetEase Cloud Music's,
-        // for one) raises an Objective-C assertion that ends the app, and the
-        // downloads list scans icons on every launch. Packages without PNG
-        // icons show the store artwork instead.
+        // Some apps (especially newer asset-catalog-only packages) declare an
+        // icon name that does not correspond to an extracted PNG. As a safe
+        // fallback, inspect only square-ish PNGs in the main .app bundle and
+        // choose the largest usable image. This avoids touching Assets.car
+        // (which can trigger an Objective-C assertion when decoded incorrectly)
+        // and avoids selecting ordinary wide screenshots or launch screens.
+        if smallFallback == nil {
+            var best: (pixels: Int, image: CGImage)?
+            for entry in mainPNGs {
+                guard let data = try read(entry, archive: archive, limit: 8_000_000),
+                      let source = CGImageSourceCreateWithData(data as CFData, nil),
+                      let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+                      let width = props[kCGImagePropertyPixelWidth] as? Int,
+                      let height = props[kCGImagePropertyPixelHeight] as? Int,
+                      width >= 120, height >= 120, width <= 2048, height <= 2048,
+                      Double(min(width, height)) / Double(max(width, height)) >= 0.88,
+                      let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                        kCGImageSourceCreateThumbnailFromImageAlways: true,
+                        kCGImageSourceCreateThumbnailWithTransform: true,
+                        kCGImageSourceThumbnailMaxPixelSize: 512
+                      ] as CFDictionary) else { continue }
+                if width * height > (best?.pixels ?? 0) { best = (width * height, image) }
+            }
+            if let best {
+                let data = UIImage(cgImage: best.image).pngData()
+                if best.image.width >= minimumPixels { return data }
+                smallFallback = data
+            }
+        }
+        // Never decode Assets.car through UIImage(named:in:): unsupported
+        // catalogs can terminate the app. Store artwork remains the final
+        // fallback when the IPA contains no suitable standalone PNG.
         return minimumPixels > 0 ? nil : smallFallback
     }
 
