@@ -16,24 +16,24 @@ struct DiscoverSection: View {
             Section {
                 HStack(spacing: 10) {
                     categoryCard(
-                        title: "今日",
-                        subtitle: "今日热门趋势",
+                        title: "Today",
+                        subtitle: "每日精选与编辑推荐",
                         symbol: "sparkles",
                         tint: Color(red: 0.98, green: 0.48, blue: 0.25),
                         section: "today",
                         identifier: "today"
                     )
                     categoryCard(
-                        title: "应用",
-                        subtitle: "发现好应用",
+                        title: "Apps",
+                        subtitle: "发现值得使用的应用",
                         symbol: "square.grid.2x2.fill",
                         tint: Color(red: 0.20, green: 0.55, blue: 0.92),
                         section: "apps",
                         identifier: "apps"
                     )
                     categoryCard(
-                        title: "游戏",
-                        subtitle: "畅玩精品游戏",
+                        title: "Games",
+                        subtitle: "发现精彩游戏",
                         symbol: "gamecontroller.fill",
                         tint: Color(red: 0.48, green: 0.42, blue: 0.88),
                         section: "games",
@@ -446,8 +446,38 @@ private struct StoreEditorialCollectionView: View {
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 20)
                     } else {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(alignment: .top, spacing: 16) {
+                                ForEach(Array(apps.prefix(4))) { app in
+                                    NavigationLink { AppDetailView(app: app) } label: {
+                                        VStack(alignment: .leading, spacing: 7) {
+                                            AppIcon(url: app.iconURL, size: 88)
+                                            Text(app.name)
+                                                .font(.subheadline.weight(.semibold))
+                                                .foregroundStyle(.primary)
+                                                .lineLimit(2)
+                                                .multilineTextAlignment(.leading)
+                                            Text(app.displayCategory)
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                                .lineLimit(1)
+                                        }
+                                        .frame(width: 112, alignment: .leading)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            .padding(.horizontal, 20)
+                        }
+
+                        Text("热门排行榜")
+                            .font(.title3.weight(.bold))
+                            .padding(.horizontal, 20)
+                            .padding(.top, 2)
+
                         LazyVStack(spacing: 0) {
-                            ForEach(Array(apps.enumerated()), id: \.element.id) { index, app in
+                            ForEach(Array(apps.dropFirst(4).enumerated()), id: \.element.id) { offset, app in
+                                let index = offset + 4
                                 NavigationLink { AppDetailView(app: app) } label: {
                                     AppRow(app: app, subtitle: ["第\(index + 1)名", app.displayCategory].filter { !$0.isEmpty }.joined(separator: " · ")) {
                                         StoreDownloadActionButton(
@@ -660,7 +690,7 @@ private struct TodayEditorialView: View {
             .padding(.vertical, 16)
         }
         .background(Color(.systemGroupedBackground))
-        .navigationTitle("今日")
+        .navigationTitle("Today")
         .navigationBarTitleDisplayMode(.inline)
         .task(id: country) { await load() }
     }
