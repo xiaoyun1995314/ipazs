@@ -787,46 +787,7 @@ private struct EditorialAppDetailView: View {
             if app == nil { issue = AppText.text("该应用暂时无法从当前商店地区读取") }
         } catch is CancellationError {
         } catch {
-            guard !Task.isCancelled else { return }
-            let editorialError = error.localizedDescription
-            do {
-                // The editorial AMP endpoint currently rejects unsigned token
-                // requests on some devices (401). Keep Today usable with Apple's
-                // public RSS chart until the editorial service is available again.
-                let fallback = try await ChartService.apps(.free, platform: .iOS, country: country)
-                guard !Task.isCancelled else { return }
-                let cards = fallback.prefix(6).map { app in
-                    TodayEditorialApp(
-                        id: app.id,
-                        name: app.name,
-                        subtitle: app.displayCategory,
-                        developer: "",
-                        iconURL: app.iconURL,
-                        appURL: nil
-                    )
-                }
-                guard !cards.isEmpty else {
-                    issue = editorialError
-                    stories = []
-                    return
-                }
-                stories = [TodayEditorialStory(
-                    id: "today-fallback-\(country.lowercased())",
-                    title: "当前地区热门免费应用",
-                    summary: "Apple 今日专题暂时无法连接（\(editorialError)），以下内容暂时来自当前地区 App Store 免费榜。",
-                    label: "免费榜 · 备用内容",
-                    kind: "Collection",
-                    artworkURL: nil,
-                    destinationURL: nil,
-                    apps: cards
-                )]
-                issue = nil
-            } catch {
-                if !Task.isCancelled {
-                    issue = "今日专题：\(editorialError)\\n免费榜备用数据：\(error.localizedDescription)"
-                    stories = []
-                }
-            }
+            if !Task.isCancelled { issue = error.localizedDescription }
         }
     }
 }
@@ -1069,7 +1030,45 @@ struct TodayEditorialView: View {
             stories = result
         } catch is CancellationError {
         } catch {
-            if !Task.isCancelled { issue = error.localizedDescription }
+            guard !Task.isCancelled else { return }
+            let editorialError = error.localizedDescription
+            do {
+                // The editorial AMP endpoint can reject unsigned token requests
+                // with 401. Keep Today usable with Apple's public RSS chart.
+                let fallback = try await ChartService.apps(.free, platform: .iOS, country: country)
+                guard !Task.isCancelled else { return }
+                let cards = fallback.prefix(6).map { app in
+                    TodayEditorialApp(
+                        id: app.id,
+                        name: app.name,
+                        subtitle: app.displayCategory,
+                        developer: "",
+                        iconURL: app.iconURL,
+                        appURL: nil
+                    )
+                }
+                guard !cards.isEmpty else {
+                    issue = editorialError
+                    stories = []
+                    return
+                }
+                stories = [TodayEditorialStory(
+                    id: "today-fallback-\(country.lowercased())",
+                    title: "当前地区热门免费应用",
+                    summary: "Apple 今日专题暂时无法连接（\(editorialError)），以下内容暂时来自当前地区 App Store 免费榜。",
+                    label: "免费榜 · 备用内容",
+                    kind: "Collection",
+                    artworkURL: nil,
+                    destinationURL: nil,
+                    apps: cards
+                )]
+                issue = nil
+            } catch {
+                if !Task.isCancelled {
+                    issue = "今日专题：\(editorialError)\n免费榜备用数据：\(error.localizedDescription)"
+                    stories = []
+                }
+            }
         }
     }
 }
