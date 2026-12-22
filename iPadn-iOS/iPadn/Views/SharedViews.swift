@@ -853,7 +853,7 @@ private struct AdminPasswordGateView: View {
                         }
                     }
                 }
-                .navigationTitle("【后台-管理】")
+                .navigationTitle("登陆后台管理")
                 .navigationBarTitleDisplayMode(.inline)
             }
         }
