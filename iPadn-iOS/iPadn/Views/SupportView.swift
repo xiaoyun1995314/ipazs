@@ -50,6 +50,7 @@ enum SupportPage: String, CaseIterable, Hashable, Codable, Identifiable {
     }
     var symbol: String {
         switch self {
+        case .chineseReadme: return "book"
         case .testFlightGuide: return "airplane"
         case .installGuide: return "arrow.down.app"
         case .faq: return "questionmark.circle"
