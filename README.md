@@ -7,7 +7,7 @@
 **在 iPhone 和 iPad 上搜索、下载、安装你拥有的 App。**
 支持 iPhone、iPad、Apple TV 与 Mac 应用，包括历史版本与已下架应用。
 
-✨ **v2.5.5 App Store 浏览优化、签名中心与插件管理** · 📢 **反馈与问题请在 GitHub Issues 提交**
+✨ **v2.5.6 后台管理入口与关于页优化** · 📢 **反馈与问题请在 GitHub Issues 提交**
 
 [![最新版本](https://img.shields.io/github/v/release/xiaoyun1995314/ipazs?label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC&logo=github&logoColor=white&labelColor=2E3136&color=3A6EA5)](https://github.com/xiaoyun1995314/ipazs/releases/latest)
 [![新版下载量](https://img.shields.io/github/downloads/xiaoyun1995314/ipazs/total?label=%E4%B8%8B%E8%BD%BD%E9%87%8F&logo=icloud&logoColor=white&labelColor=2E3136&color=2D8A68)](https://github.com/xiaoyun1995314/ipazs/releases)
@@ -37,7 +37,26 @@
   <img src="docs/images/zh/06-purchased.jpg" width="24%" alt="已购项目">
   <img src="docs/images/zh/07-native-install.jpg" width="24%" alt="原生安装">
   <img src="docs/images/zh/08-languages.jpg" width="24%" alt="阿拉伯语界面">
-<## 2.5.5 App Store 浏览、签名中心与软件源优化（Build 54）
+## 2.5.6 后台管理入口与关于页优化（Build 55）
+
+本次版本完善訫云软件源后台管理入口与关于页项目链接，优化 APP 内后台访问体验。
+
+### 🔐 后台管理
+- **独立入口密码验证**：APP 后台入口统一为「【后台-管理】」，验证状态会持久保存，直到用户主动退出或入口密码变更。
+- **APP 内管理页面**：后台直接在 ipazs 内打开，保留返回、刷新和退出登录操作，移除外部浏览器打开入口。
+- **验证页视觉优化**：采用玻璃材质卡片与管理员专用入口提示，保持后台入口简洁清晰。
+
+### 🔗 关于页整理
+- 移除「项目链接」区域重复的 GitHub 项目主页与开源许可证入口；「开源信息」仍保留项目源码及 GPL-2.0-or-later 协议信息。
+- 清理关于页中已移除的英文 README 页面入口。
+
+**版本：** 2.5.6（Build 55）  
+**系统要求：** iOS / iPadOS 16.0 或更高版本。  
+**安装说明：** IPA 为未签名安装包，请使用自己的签名工具签名后安装。
+
+---
+
+## 2.5.5 App Store 浏览、签名中心与软件源优化（Build 54）
 
 本次版本在完善 App Store 浏览体验的同时，整合签名中心、IPA 与插件管理、软件源展示等功能优化。
 
@@ -72,7 +91,6 @@
 **版本：** 2.5.5（Build 54）  
 **系统要求：** iOS / iPadOS 16.0 或更高版本。  
 **安装说明：** IPA 为未签名安装包，请使用自己的签名工具签名后安装。
-工具签名后安装。
 
 ---
 
