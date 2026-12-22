@@ -20,6 +20,7 @@ enum SupportLinks {
 }
 
 enum SupportPage: String, CaseIterable, Hashable, Codable, Identifiable {
+    case chineseReadme, testFlightGuide, installGuide, faq
     case releases, issues, sourceHome, sourceAdmin
 
     var id: String { rawValue }
