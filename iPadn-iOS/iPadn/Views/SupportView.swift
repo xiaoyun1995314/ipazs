@@ -21,7 +21,7 @@ enum SupportLinks {
 
 enum SupportPage: String, CaseIterable, Hashable, Codable, Identifiable {
     case chineseReadme, englishReadme, testFlightGuide, installGuide, faq
-    case releases, repository, issues, license, sourceHome
+    case releases, issues, sourceHome
 
     var id: String { rawValue }
     var title: String {
@@ -32,9 +32,7 @@ enum SupportPage: String, CaseIterable, Hashable, Codable, Identifiable {
         case .installGuide: return "安装下载的应用"
         case .faq: return "常见问题"
         case .releases: return "GitHub 版本发布页"
-        case .repository: return "GitHub 项目主页"
         case .issues: return "问题反馈（GitHub Issues）"
-        case .license: return "开源许可证"
         case .sourceHome: return "訫云软件源主页"
         }
     }
@@ -46,9 +44,7 @@ enum SupportPage: String, CaseIterable, Hashable, Codable, Identifiable {
         case .installGuide: return SupportLinks.installGuide
         case .faq: return SupportLinks.faq
         case .releases: return SupportLinks.latestRelease
-        case .repository: return SupportLinks.repository
         case .issues: return SupportLinks.issues
-        case .license: return SupportLinks.license
         case .sourceHome: return SupportLinks.sourceHome
         }
     }
@@ -59,9 +55,7 @@ enum SupportPage: String, CaseIterable, Hashable, Codable, Identifiable {
         case .installGuide: return "arrow.down.app"
         case .faq: return "questionmark.circle"
         case .releases: return "shippingbox"
-        case .repository: return "star"
         case .issues: return "bubble.left.and.bubble.right"
-        case .license: return "scale.3d"
         case .sourceHome: return "globe"
         }
     }
