@@ -844,7 +844,7 @@ private struct AdminPasswordGateView: View {
                     } header: {
                         Text("【后台-管理】验证")
                     } footer: {
-                        Text("此密码仅用于 ipazs APP 内的【后台-管理】入口。直接在浏览器打开后台仍使用原有 GitHub PAT 验证。")
+                        Text("- 此页面仅用于 ipazs APP 内的后台管理入口\n- 普通用户请忽略本页面，需要管理员密码\n- 没有管理员密码和密钥，进去也没有用。")
                     }
 
                     if let errorText {
