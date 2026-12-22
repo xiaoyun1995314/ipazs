@@ -11,7 +11,6 @@ enum SupportLinks {
     static let issues = URL(string: "https://github.com/xiaoyun1995314/ipazs/issues")!
     static let license = URL(string: "https://github.com/xiaoyun1995314/ipazs/blob/main/LICENSE")!
     static let chineseReadme = URL(string: "https://github.com/xiaoyun1995314/ipazs/blob/main/README.md")!
-    static let englishReadme = URL(string: "https://github.com/xiaoyun1995314/ipazs/blob/main/README_EN.md")!
     static let testFlightGuide = URL(string: "https://github.com/xiaoyun1995314/ipazs#testflight-实验性新功能")!
     static let installGuide = URL(string: "https://github.com/xiaoyun1995314/ipazs#安装下载的应用")!
     static let faq = URL(string: "https://github.com/xiaoyun1995314/ipazs#常见问题")!
@@ -21,14 +20,12 @@ enum SupportLinks {
 }
 
 enum SupportPage: String, CaseIterable, Hashable, Codable, Identifiable {
-    case chineseReadme, englishReadme, testFlightGuide, installGuide, faq
     case releases, issues, sourceHome, sourceAdmin
 
     var id: String { rawValue }
     var title: String {
         switch self {
         case .chineseReadme: return "简体中文 README"
-        case .englishReadme: return "English README"
         case .testFlightGuide: return "TestFlight 使用说明"
         case .installGuide: return "安装下载的应用"
         case .faq: return "常见问题"
@@ -41,7 +38,6 @@ enum SupportPage: String, CaseIterable, Hashable, Codable, Identifiable {
     var url: URL {
         switch self {
         case .chineseReadme: return SupportLinks.chineseReadme
-        case .englishReadme: return SupportLinks.englishReadme
         case .testFlightGuide: return SupportLinks.testFlightGuide
         case .installGuide: return SupportLinks.installGuide
         case .faq: return SupportLinks.faq
@@ -53,7 +49,6 @@ enum SupportPage: String, CaseIterable, Hashable, Codable, Identifiable {
     }
     var symbol: String {
         switch self {
-        case .chineseReadme, .englishReadme: return "doc.text"
         case .testFlightGuide: return "airplane"
         case .installGuide: return "arrow.down.app"
         case .faq: return "questionmark.circle"
