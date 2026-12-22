@@ -808,6 +808,7 @@ private struct AdminPasswordGateView: View {
     @State private var verifying = false
     @State private var authorized = false
     @State private var errorText: String?
+    @AppStorage("ipazs.admin.authenticated.configHash") private var savedAuthorizedHash = ""
 
     private let configURL = URL(string: "https://raw.githubusercontent.com/xiaoyun1995314/my-source/main/ipazs-access.json")!
 
@@ -857,6 +858,13 @@ private struct AdminPasswordGateView: View {
             }
         }
         .task { await loadAccessConfig() }
+        .toolbar {
+            if authorized {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("退出登录", action: logout)
+                }
+            }
+        }
     }
 
     @MainActor
@@ -874,7 +882,14 @@ private struct AdminPasswordGateView: View {
             }
             let decoded = try JSONDecoder().decode(AccessConfig.self, from: data)
             config = decoded
-            if !decoded.enabled { authorized = true }
+            if !decoded.enabled {
+                authorized = true
+            } else if !savedAuthorizedHash.isEmpty && savedAuthorizedHash == decoded.hash {
+                authorized = true
+            } else {
+                savedAuthorizedHash = ""
+                authorized = false
+            }
         } catch {
             errorText = error.localizedDescription
         }
@@ -923,10 +938,19 @@ private struct AdminPasswordGateView: View {
                 return
             }
             errorText = nil
+            savedAuthorizedHash = config.hash
             authorized = true
         } catch {
             errorText = error.localizedDescription
         }
+    }
+
+    @MainActor
+    private func logout() {
+        savedAuthorizedHash = ""
+        password = ""
+        errorText = nil
+        authorized = config?.enabled == false
     }
 }
 
