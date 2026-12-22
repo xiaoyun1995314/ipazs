@@ -793,7 +793,7 @@ private struct AccountNavigationDestinationsModifier: ViewModifier {
 }
 
 
-/// APP 内「管理后台」入口门禁。此验证仅限制从 APP 内进入，不替代 GitHub PAT 的后台权限验证。
+/// APP 内「管理后台」入口门禁。登录状态会持久保存，直到用户主动退出或入口密码变更；此验证不替代 GitHub PAT 的后台权限验证。
 private struct AdminPasswordGateView: View {
     private struct AccessConfig: Decodable {
         let enabled: Bool
