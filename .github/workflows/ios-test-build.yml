@@ -7,6 +7,7 @@ on:
       - "开发与优化"
     paths:
       - "iPadn-iOS/iPadn/Views/AccountsView.swift"
+      - "iPadn-iOS/iPadn/Views/SharedViews.swift"
 
 permissions:
   contents: read
