@@ -864,7 +864,8 @@ private struct AdminPasswordGateView: View {
         loading = true
         defer { loading = false }
         do {
-            var request = URLRequest(url: configURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+            let freshURL = configURL.appending(queryItems: [URLQueryItem(name: "_cb", value: UUID().uuidString)])
+            var request = URLRequest(url: freshURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
             request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
             let (data, response) = try await URLSession.shared.data(for: request)
             guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
