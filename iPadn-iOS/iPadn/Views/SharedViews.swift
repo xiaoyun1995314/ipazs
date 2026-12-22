@@ -858,7 +858,13 @@ private struct AdminPasswordGateView: View {
             }
         }
         .task { await loadAccessConfig() }
-
+        .toolbar {
+            if authorized {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("退出登录", action: logout)
+                }
+            }
+        }
     }
 
     @MainActor
