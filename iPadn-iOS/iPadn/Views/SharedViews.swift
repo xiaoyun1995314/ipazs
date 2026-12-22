@@ -793,7 +793,7 @@ private struct AccountNavigationDestinationsModifier: ViewModifier {
 }
 
 
-/// APP 内「管理后台」入口门禁。登录状态会持久保存，直到用户主动退出或入口密码变更；此验证不替代 GitHub PAT 的后台权限验证。
+/// APP 内「【后台-管理】」入口门禁。登录状态会持久保存，直到用户主动退出或入口密码变更；此验证不替代 GitHub PAT 的后台权限验证。
 private struct AdminPasswordGateView: View {
     private struct AccessConfig: Decodable {
         let enabled: Bool
@@ -822,10 +822,10 @@ private struct AdminPasswordGateView: View {
                         if loading {
                             HStack { ProgressView(); Text("正在读取入口设置…") }
                         } else if let config, !config.enabled {
-                            Text("入口密码已关闭，正在打开管理后台…")
+                            Text("入口密码已关闭，正在打开【后台-管理】…")
                                 .foregroundStyle(.secondary)
                         } else {
-                            SecureField("请输入管理后台专用密码", text: $password)
+                            SecureField("请输入【后台-管理】专用密码", text: $password)
                                 .textContentType(.password)
                                 .submitLabel(.go)
                                 .onSubmit { Task { await verifyAndOpen() } }
@@ -842,9 +842,9 @@ private struct AdminPasswordGateView: View {
                             .disabled(password.isEmpty || verifying || loading || config == nil)
                         }
                     } header: {
-                        Text("管理后台验证")
+                        Text("【后台-管理】验证")
                     } footer: {
-                        Text("此密码仅用于 ipazs APP 内的管理后台入口。直接在浏览器打开后台仍使用原有 GitHub PAT 验证。")
+                        Text("此密码仅用于 ipazs APP 内的【后台-管理】入口。直接在浏览器打开后台仍使用原有 GitHub PAT 验证。")
                     }
 
                     if let errorText {
@@ -853,7 +853,7 @@ private struct AdminPasswordGateView: View {
                         }
                     }
                 }
-                .navigationTitle("【管理后台】")
+                .navigationTitle("【后台-管理】")
                 .navigationBarTitleDisplayMode(.inline)
             }
         }
