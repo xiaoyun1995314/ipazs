@@ -1,6 +1,7 @@
 import SwiftUI
 import WebKit
 import UIKit
+import CommonCrypto
 #if DEBUG
 import os
 #endif
@@ -791,17 +792,158 @@ private struct AccountNavigationDestinationsModifier: ViewModifier {
     }
 }
 
+
+/// APP 内「管理后台」入口门禁。此验证仅限制从 APP 内进入，不替代 GitHub PAT 的后台权限验证。
+private struct AdminPasswordGateView: View {
+    private struct AccessConfig: Decodable {
+        let enabled: Bool
+        let salt: String
+        let hash: String
+        let iterations: Int
+    }
+
+    @State private var config: AccessConfig?
+    @State private var password = ""
+    @State private var loading = true
+    @State private var verifying = false
+    @State private var authorized = false
+    @State private var errorText: String?
+
+    private let configURL = URL(string: "https://raw.githubusercontent.com/xiaoyun1995314/my-source/main/ipazs-access.json")!
+
+    var body: some View {
+        Group {
+            if authorized {
+                WebBrowserView(url: SupportLinks.sourceAdmin, embedded: true)
+            } else {
+                Form {
+                    Section {
+                        if loading {
+                            HStack { ProgressView(); Text("正在读取入口设置…") }
+                        } else if let config, !config.enabled {
+                            Text("入口密码已关闭，正在打开管理后台…")
+                                .foregroundStyle(.secondary)
+                        } else {
+                            SecureField("请输入管理后台专用密码", text: $password)
+                                .textContentType(.password)
+                                .submitLabel(.go)
+                                .onSubmit { Task { await verifyAndOpen() } }
+                            Button {
+                                Task { await verifyAndOpen() }
+                            } label: {
+                                HStack {
+                                    Spacer()
+                                    if verifying { ProgressView() }
+                                    else { Text("验证并进入") }
+                                    Spacer()
+                                }
+                            }
+                            .disabled(password.isEmpty || verifying || loading || config == nil)
+                        }
+                    } header: {
+                        Text("管理后台验证")
+                    } footer: {
+                        Text("此密码仅用于 ipazs APP 内的管理后台入口。直接在浏览器打开后台仍使用原有 GitHub PAT 验证。")
+                    }
+
+                    if let errorText {
+                        Section {
+                            Text(errorText).foregroundStyle(.red)
+                        }
+                    }
+                }
+                .navigationTitle("【管理后台】")
+                .navigationBarTitleDisplayMode(.inline)
+            }
+        }
+        .task { await loadAccessConfig() }
+    }
+
+    @MainActor
+    private func loadAccessConfig() async {
+        loading = true
+        defer { loading = false }
+        do {
+            var request = URLRequest(url: configURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+            request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
+                throw NSError(domain: "AdminAccess", code: 1,
+                              userInfo: [NSLocalizedDescriptionKey: "无法读取入口密码设置。请先在訫云软件源后台完成设置。"])
+            }
+            let decoded = try JSONDecoder().decode(AccessConfig.self, from: data)
+            config = decoded
+            if !decoded.enabled { authorized = true }
+        } catch {
+            errorText = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func verifyAndOpen() async {
+        guard let config, config.enabled, !password.isEmpty else { return }
+        verifying = true
+        defer { verifying = false }
+        do {
+            guard let salt = Data(base64Encoded: config.salt),
+                  let expected = Data(base64Encoded: config.hash),
+                  (100_000...1_000_000).contains(config.iterations),
+                  expected.count == 32 else {
+                throw NSError(domain: "AdminAccess", code: 2,
+                              userInfo: [NSLocalizedDescriptionKey: "入口密码配置无效，请在后台重新保存密码。"])
+            }
+            let passwordBytes = Array(password.utf8)
+            var derived = [UInt8](repeating: 0, count: expected.count)
+            let status = passwordBytes.withUnsafeBufferPointer { passwordBuffer in
+                salt.withUnsafeBytes { saltBuffer in
+                    derived.withUnsafeMutableBufferPointer { outputBuffer in
+                        passwordBuffer.baseAddress!.withMemoryRebound(to: Int8.self, capacity: passwordBuffer.count) { pass in
+                            CCKeyDerivationPBKDF(
+                                CCPBKDFAlgorithm(kCCPBKDF2),
+                                pass, passwordBuffer.count,
+                                saltBuffer.baseAddress!.assumingMemoryBound(to: UInt8.self), salt.count,
+                                CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA256),
+                                UInt32(config.iterations),
+                                outputBuffer.baseAddress!, outputBuffer.count
+                            )
+                        }
+                    }
+                }
+            }
+            guard status == kCCSuccess else {
+                throw NSError(domain: "AdminAccess", code: Int(status),
+                              userInfo: [NSLocalizedDescriptionKey: "密码验证暂时失败，请重试。"])
+            }
+            let actual = Data(derived)
+            let matches = zip(actual, expected).reduce(UInt8(0)) { $0 | ($1.0 ^ $1.1) } == 0
+            guard matches else {
+                errorText = "密码不正确，请重新输入。"
+                password = ""
+                return
+            }
+            errorText = nil
+            authorized = true
+        } catch {
+            errorText = error.localizedDescription
+        }
+    }
+}
+
 private struct SupportPageDestination: View {
     let page: SupportPage
     var body: some View {
         Group {
-            switch page {
+            if page == .sourceAdmin {
+                AdminPasswordGateView()
+            } else {
+                switch page {
             case .chineseReadme, .englishReadme, .testFlightGuide, .installGuide, .faq:
                 OfflineSupportPageView(page: page)
             default:
                 WebBrowserView(url: page.url, embedded: true)
                     .navigationTitle(page.title)
                     .navigationBarTitleDisplayMode(.inline)
+                }
             }
         }
     }
