@@ -960,7 +960,7 @@ private struct SupportPageDestination: View {
                 AdminPasswordGateView()
             } else {
                 switch page {
-            case .chineseReadme, .englishReadme, .testFlightGuide, .installGuide, .faq:
+            case .chineseReadme, .testFlightGuide, .installGuide, .faq:
                 OfflineSupportPageView(page: page)
             default:
                 WebBrowserView(url: page.url, embedded: true)
