@@ -11,8 +11,6 @@ struct OfflineSupportPageView: View {
                 switch page {
                 case .chineseReadme:
                     chineseOverview
-                case .englishReadme:
-                    englishOverview
                 case .testFlightGuide:
                     testFlightGuide
                 case .installGuide:
