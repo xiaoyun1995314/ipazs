@@ -35,7 +35,7 @@ enum SupportPage: String, CaseIterable, Hashable, Codable, Identifiable {
         case .releases: return "GitHub 版本发布页"
         case .issues: return "问题反馈（GitHub Issues）"
         case .sourceHome: return "訫云软件源主页"
-        case .sourceAdmin: return "訫云软件源后台管理"
+        case .sourceAdmin: return "【管理后台】"
         }
     }
     var url: URL {
