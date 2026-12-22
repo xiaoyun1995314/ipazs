@@ -37,6 +37,8 @@
   <img src="docs/images/zh/06-purchased.jpg" width="24%" alt="已购项目">
   <img src="docs/images/zh/07-native-install.jpg" width="24%" alt="原生安装">
   <img src="docs/images/zh/08-languages.jpg" width="24%" alt="阿拉伯语界面">
+</p>
+
 ## 2.5.6 后台管理入口与关于页优化（Build 55）
 
 本次版本完善訫云软件源后台管理入口与关于页项目链接，优化 APP 内后台访问体验。
