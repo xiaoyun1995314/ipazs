@@ -16,12 +16,13 @@ enum SupportLinks {
     static let installGuide = URL(string: "https://github.com/xiaoyun1995314/ipazs#安装下载的应用")!
     static let faq = URL(string: "https://github.com/xiaoyun1995314/ipazs#常见问题")!
     static let sourceHome = URL(string: "https://xiaoyun1995314.github.io/my-source/index.html")!
+    static let sourceAdmin = URL(string: "https://xiaoyun1995314.github.io/my-source/admin.html")!
     static let sponsor = URL(string: "https://afdian.com/a/ipazs")!
 }
 
 enum SupportPage: String, CaseIterable, Hashable, Codable, Identifiable {
     case chineseReadme, englishReadme, testFlightGuide, installGuide, faq
-    case releases, issues, sourceHome
+    case releases, issues, sourceHome, sourceAdmin
 
     var id: String { rawValue }
     var title: String {
@@ -34,6 +35,7 @@ enum SupportPage: String, CaseIterable, Hashable, Codable, Identifiable {
         case .releases: return "GitHub 版本发布页"
         case .issues: return "问题反馈（GitHub Issues）"
         case .sourceHome: return "訫云软件源主页"
+        case .sourceAdmin: return "訫云软件源后台管理"
         }
     }
     var url: URL {
@@ -46,6 +48,7 @@ enum SupportPage: String, CaseIterable, Hashable, Codable, Identifiable {
         case .releases: return SupportLinks.latestRelease
         case .issues: return SupportLinks.issues
         case .sourceHome: return SupportLinks.sourceHome
+        case .sourceAdmin: return SupportLinks.sourceAdmin
         }
     }
     var symbol: String {
@@ -57,6 +60,7 @@ enum SupportPage: String, CaseIterable, Hashable, Codable, Identifiable {
         case .releases: return "shippingbox"
         case .issues: return "bubble.left.and.bubble.right"
         case .sourceHome: return "globe"
+        case .sourceAdmin: return "slider.horizontal.3"
         }
     }
 }
