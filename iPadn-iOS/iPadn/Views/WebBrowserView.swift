@@ -7,6 +7,7 @@ import WebKit
 struct WebBrowserView: View {
     let url: URL
     var embedded = false
+    var showsExternalBrowser = true
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var store: ToolStore
     @State private var canGoBack = false
@@ -46,10 +47,12 @@ struct WebBrowserView: View {
                     Text("页面加载失败").font(.headline)
                     Text(errorText).font(.subheadline).foregroundStyle(.secondary)
                         .multilineTextAlignment(.center).padding(.horizontal, 32)
-                    Button { openInSafari() } label: {
-                        Label("用 Safari 打开", systemImage: "safari")
-                            .padding(.horizontal, 16).padding(.vertical, 8)
-                    }.buttonStyle(.borderedProminent)
+                    if showsExternalBrowser {
+                        Button { openInSafari() } label: {
+                            Label("用 Safari 打开", systemImage: "safari")
+                                .padding(.horizontal, 16).padding(.vertical, 8)
+                        }.buttonStyle(.borderedProminent)
+                    }
                 }
             }
         }
@@ -66,8 +69,10 @@ struct WebBrowserView: View {
                 }
                 .accessibilityLabel("刷新")
                 .accessibilityIdentifier("store.web.refresh")
-                Button { openInSafari() } label: { Image(systemName: "safari") }
-                    .help("用 Safari 打开")
+                if showsExternalBrowser {
+                    Button { openInSafari() } label: { Image(systemName: "safari") }
+                        .help("用 Safari 打开")
+                }
             }
         }
     }
