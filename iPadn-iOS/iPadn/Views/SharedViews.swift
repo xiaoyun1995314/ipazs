@@ -817,42 +817,112 @@ private struct AdminPasswordGateView: View {
             if authorized {
                 WebBrowserView(url: SupportLinks.sourceAdmin, embedded: true, showsExternalBrowser: false)
             } else {
-                Form {
-                    Section {
-                        if loading {
-                            HStack { ProgressView(); Text("正在读取入口设置…") }
-                        } else if let config, !config.enabled {
-                            Text("入口密码已关闭，正在打开【后台-管理】…")
-                                .foregroundStyle(.secondary)
-                        } else {
-                            SecureField("请输入【后台-管理】专用密码", text: $password)
-                                .textContentType(.password)
-                                .submitLabel(.go)
-                                .onSubmit { Task { await verifyAndOpen() } }
-                            Button {
-                                Task { await verifyAndOpen() }
-                            } label: {
-                                HStack {
-                                    Spacer()
-                                    if verifying { ProgressView() }
-                                    else { Text("验证并进入") }
-                                    Spacer()
-                                }
-                            }
-                            .disabled(password.isEmpty || verifying || loading || config == nil)
-                        }
-                    } header: {
-                        Text("【后台-管理】验证")
-                    } footer: {
-                        Text("- 此页面仅用于 ipazs APP 内的后台管理入口\n- 普通用户请忽略本页面，需要管理员密码\n- 没有管理员密码和密钥，进去也没有用。")
-                    }
+                ScrollView {
+                    VStack(spacing: 22) {
+                        VStack(spacing: 12) {
+                            Image(systemName: "lock.shield.fill")
+                                .font(.system(size: 30, weight: .medium))
+                                .foregroundStyle(.primary)
+                                .frame(width: 72, height: 72)
+                                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 23, style: .continuous))
 
-                    if let errorText {
-                        Section {
-                            Text(errorText).foregroundStyle(.red)
+                            Text("ipazs")
+                                .font(.headline.weight(.semibold))
+
+                            VStack(spacing: 5) {
+                                Text("【后台-管理】验证")
+                                    .font(.title2.weight(.bold))
+                                Text("ADMINISTRATOR ACCESS")
+                                    .font(.caption2.weight(.medium))
+                                    .tracking(1.6)
+                                    .foregroundStyle(.secondary)
+                            }
+
+                            Text("管理员专用入口")
+                                .font(.caption.weight(.medium))
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background(.thinMaterial, in: Capsule())
                         }
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 28)
+
+                        VStack(alignment: .leading, spacing: 16) {
+                            Label("身份验证", systemImage: "person.badge.key.fill")
+                                .font(.headline)
+
+                            if loading {
+                                HStack(spacing: 10) {
+                                    ProgressView()
+                                    Text("正在读取入口设置…")
+                                        .foregroundStyle(.secondary)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .center)
+                                .padding(.vertical, 14)
+                            } else if let config, !config.enabled {
+                                Text("入口密码已关闭，正在打开【后台-管理】…")
+                                    .foregroundStyle(.secondary)
+                                    .frame(maxWidth: .infinity, alignment: .center)
+                                    .padding(.vertical, 14)
+                            } else {
+                                SecureField("请输入【后台-管理】专用密码", text: $password)
+                                    .textContentType(.password)
+                                    .submitLabel(.go)
+                                    .onSubmit { Task { await verifyAndOpen() } }
+                                    .padding(15)
+                                    .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+
+                                Button {
+                                    Task { await verifyAndOpen() }
+                                } label: {
+                                    HStack(spacing: 9) {
+                                        if verifying { ProgressView().tint(.white) }
+                                        else { Text("验证并进入").fontWeight(.semibold) }
+                                        Image(systemName: "arrow.right")
+                                            .font(.subheadline.weight(.semibold))
+                                    }
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 14)
+                                    .foregroundStyle(.white)
+                                    .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                }
+                                .disabled(password.isEmpty || verifying || loading || config == nil)
+                                .opacity(password.isEmpty || verifying || loading || config == nil ? 0.55 : 1)
+                            }
+
+                            if let errorText {
+                                Label(errorText, systemImage: "exclamationmark.circle.fill")
+                                    .font(.footnote)
+                                    .foregroundStyle(.red)
+                            }
+                        }
+                        .padding(20)
+                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                                .strokeBorder(Color.primary.opacity(0.06), lineWidth: 1)
+                        }
+
+                        HStack(alignment: .top, spacing: 9) {
+                            Image(systemName: "info.circle.fill")
+                                .foregroundStyle(.secondary)
+                            Text("此入口仅供管理员使用，请勿向他人透露密码。")
+                                .foregroundStyle(.secondary)
+                        }
+                        .font(.footnote)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                        Text("ipazs · 管理后台安全入口")
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
+                            .padding(.top, 2)
                     }
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 28)
+                    .frame(maxWidth: 520)
+                    .frame(maxWidth: .infinity)
                 }
+                .background(Color(.systemGroupedBackground).ignoresSafeArea())
                 .navigationTitle("登陆后台管理")
                 .navigationBarTitleDisplayMode(.inline)
             }
