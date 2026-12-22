@@ -1,6 +1,7 @@
 import SwiftUI
 import WebKit
 import UIKit
+import CommonCrypto
 #if DEBUG
 import os
 #endif
@@ -791,17 +792,251 @@ private struct AccountNavigationDestinationsModifier: ViewModifier {
     }
 }
 
+
+/// APP 内「【后台-管理】」入口门禁。登录状态会持久保存，直到用户主动退出或入口密码变更；此验证不替代 GitHub PAT 的后台权限验证。
+private struct AdminPasswordGateView: View {
+    private struct AccessConfig: Decodable {
+        let enabled: Bool
+        let salt: String
+        let hash: String
+        let iterations: Int
+    }
+
+    @State private var config: AccessConfig?
+    @State private var password = ""
+    @State private var loading = true
+    @State private var verifying = false
+    @State private var authorized = false
+    @State private var errorText: String?
+    @AppStorage("ipazs.admin.authenticated.configHash") private var savedAuthorizedHash = ""
+
+    private let configURL = URL(string: "https://xiaoyun1995314.github.io/my-source/ipazs-access.json")!
+
+    var body: some View {
+        Group {
+            if authorized {
+                WebBrowserView(url: SupportLinks.sourceAdmin, embedded: true, showsExternalBrowser: false)
+            } else {
+                ScrollView {
+                    VStack(spacing: 22) {
+                        VStack(spacing: 12) {
+                            Image(systemName: "lock.shield.fill")
+                                .font(.system(size: 30, weight: .medium))
+                                .foregroundStyle(.primary)
+                                .frame(width: 72, height: 72)
+                                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 23, style: .continuous))
+
+                            Text("ipazs")
+                                .font(.headline.weight(.semibold))
+
+                            VStack(spacing: 5) {
+                                Text("【后台-管理】验证")
+                                    .font(.title2.weight(.bold))
+                                Text("ADMINISTRATOR ACCESS")
+                                    .font(.caption2.weight(.medium))
+                                    .tracking(1.6)
+                                    .foregroundStyle(.secondary)
+                            }
+
+                            Text("管理员专用入口")
+                                .font(.caption.weight(.medium))
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background(.thinMaterial, in: Capsule())
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 28)
+
+                        VStack(alignment: .leading, spacing: 16) {
+                            Label("身份验证", systemImage: "person.badge.key.fill")
+                                .font(.headline)
+
+                            if loading {
+                                HStack(spacing: 10) {
+                                    ProgressView()
+                                    Text("正在读取入口设置…")
+                                        .foregroundStyle(.secondary)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .center)
+                                .padding(.vertical, 14)
+                            } else if let config, !config.enabled {
+                                Text("入口密码已关闭，正在打开【后台-管理】…")
+                                    .foregroundStyle(.secondary)
+                                    .frame(maxWidth: .infinity, alignment: .center)
+                                    .padding(.vertical, 14)
+                            } else {
+                                SecureField("请输入【后台-管理】专用密码", text: $password)
+                                    .textContentType(.password)
+                                    .submitLabel(.go)
+                                    .onSubmit { Task { await verifyAndOpen() } }
+                                    .padding(15)
+                                    .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+
+                                Button {
+                                    Task { await verifyAndOpen() }
+                                } label: {
+                                    HStack(spacing: 9) {
+                                        if verifying { ProgressView().tint(.white) }
+                                        else { Text("验证并进入").fontWeight(.semibold) }
+                                        Image(systemName: "arrow.right")
+                                            .font(.subheadline.weight(.semibold))
+                                    }
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 14)
+                                    .foregroundStyle(.white)
+                                    .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                }
+                                .disabled(password.isEmpty || verifying || loading || config == nil)
+                                .opacity(password.isEmpty || verifying || loading || config == nil ? 0.55 : 1)
+                            }
+
+                            if let errorText {
+                                Label(errorText, systemImage: "exclamationmark.circle.fill")
+                                    .font(.footnote)
+                                    .foregroundStyle(.red)
+                            }
+                        }
+                        .padding(20)
+                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                                .strokeBorder(Color.primary.opacity(0.06), lineWidth: 1)
+                        }
+
+                        HStack(alignment: .top, spacing: 9) {
+                            Image(systemName: "info.circle.fill")
+                                .foregroundStyle(.secondary)
+                            Text("此入口仅供管理员使用，请勿向他人透露密码。")
+                                .foregroundStyle(.secondary)
+                        }
+                        .font(.footnote)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                        Text("ipazs · 管理后台安全入口")
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
+                            .padding(.top, 2)
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 28)
+                    .frame(maxWidth: 520)
+                    .frame(maxWidth: .infinity)
+                }
+                .background(Color(.systemGroupedBackground).ignoresSafeArea())
+                .navigationTitle("登陆后台管理")
+                .navigationBarTitleDisplayMode(.inline)
+            }
+        }
+        .task { await loadAccessConfig() }
+        .toolbar {
+            if authorized {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("退出登录", action: logout)
+                }
+            }
+        }
+    }
+
+    @MainActor
+    private func loadAccessConfig() async {
+        loading = true
+        defer { loading = false }
+        do {
+            var request = URLRequest(url: configURL, cachePolicy: .reloadRevalidatingCacheData, timeoutInterval: 25)
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
+                throw NSError(domain: "AdminAccess", code: 1,
+                              userInfo: [NSLocalizedDescriptionKey: "无法读取入口密码设置。请先在訫云软件源后台完成设置。"])
+            }
+            let decoded = try JSONDecoder().decode(AccessConfig.self, from: data)
+            config = decoded
+            if !decoded.enabled {
+                authorized = true
+            } else if !savedAuthorizedHash.isEmpty && savedAuthorizedHash == decoded.hash {
+                authorized = true
+            } else {
+                savedAuthorizedHash = ""
+                authorized = false
+            }
+        } catch {
+            errorText = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func verifyAndOpen() async {
+        guard let config, config.enabled, !password.isEmpty else { return }
+        verifying = true
+        defer { verifying = false }
+        do {
+            guard let salt = Data(base64Encoded: config.salt),
+                  let expected = Data(base64Encoded: config.hash),
+                  (100_000...1_000_000).contains(config.iterations),
+                  expected.count == 32 else {
+                throw NSError(domain: "AdminAccess", code: 2,
+                              userInfo: [NSLocalizedDescriptionKey: "入口密码配置无效，请在后台重新保存密码。"])
+            }
+            let passwordBytes = Array(password.utf8)
+            var derived = [UInt8](repeating: 0, count: expected.count)
+            let status = passwordBytes.withUnsafeBufferPointer { passwordBuffer in
+                salt.withUnsafeBytes { saltBuffer in
+                    derived.withUnsafeMutableBufferPointer { outputBuffer in
+                        passwordBuffer.baseAddress!.withMemoryRebound(to: Int8.self, capacity: passwordBuffer.count) { pass in
+                            CCKeyDerivationPBKDF(
+                                CCPBKDFAlgorithm(kCCPBKDF2),
+                                pass, passwordBuffer.count,
+                                saltBuffer.baseAddress!.assumingMemoryBound(to: UInt8.self), salt.count,
+                                CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA256),
+                                UInt32(config.iterations),
+                                outputBuffer.baseAddress!, outputBuffer.count
+                            )
+                        }
+                    }
+                }
+            }
+            guard status == kCCSuccess else {
+                throw NSError(domain: "AdminAccess", code: Int(status),
+                              userInfo: [NSLocalizedDescriptionKey: "密码验证暂时失败，请重试。"])
+            }
+            let actual = Data(derived)
+            let matches = zip(actual, expected).reduce(UInt8(0)) { $0 | ($1.0 ^ $1.1) } == 0
+            guard matches else {
+                errorText = "密码不正确，请重新输入。"
+                password = ""
+                return
+            }
+            errorText = nil
+            savedAuthorizedHash = config.hash
+            authorized = true
+        } catch {
+            errorText = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func logout() {
+        savedAuthorizedHash = ""
+        password = ""
+        errorText = nil
+        authorized = config?.enabled == false
+    }
+}
+
 private struct SupportPageDestination: View {
     let page: SupportPage
     var body: some View {
         Group {
-            switch page {
+            if page == .sourceAdmin {
+                AdminPasswordGateView()
+            } else {
+                switch page {
             case .chineseReadme, .testFlightGuide, .installGuide, .faq:
                 OfflineSupportPageView(page: page)
             default:
                 WebBrowserView(url: page.url, embedded: true)
                     .navigationTitle(page.title)
                     .navigationBarTitleDisplayMode(.inline)
+                }
             }
         }
     }
