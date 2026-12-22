@@ -810,7 +810,7 @@ private struct AdminPasswordGateView: View {
     @State private var errorText: String?
     @AppStorage("ipazs.admin.authenticated.configHash") private var savedAuthorizedHash = ""
 
-    private let configURL = URL(string: "https://raw.githubusercontent.com/xiaoyun1995314/my-source/main/ipazs-access.json")!
+    private let configURL = URL(string: "https://xiaoyun1995314.github.io/my-source/ipazs-access.json")!
 
     var body: some View {
         Group {
@@ -872,9 +872,7 @@ private struct AdminPasswordGateView: View {
         loading = true
         defer { loading = false }
         do {
-            let freshURL = configURL.appending(queryItems: [URLQueryItem(name: "_cb", value: UUID().uuidString)])
-            var request = URLRequest(url: freshURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
-            request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+            var request = URLRequest(url: configURL, cachePolicy: .reloadRevalidatingCacheData, timeoutInterval: 25)
             let (data, response) = try await URLSession.shared.data(for: request)
             guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
                 throw NSError(domain: "AdminAccess", code: 1,
