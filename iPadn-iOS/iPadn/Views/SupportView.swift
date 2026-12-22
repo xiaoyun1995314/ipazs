@@ -120,7 +120,7 @@ struct SupportView: View {
                     if loadingDownloadCount { ProgressView() }
                     else { Text(latestVersion.map { "v\($0)" } ?? "—") }
                 }
-                LabeledContent("下载量") {
+                LabeledContent("新版下载量") {
                     if loadingDownloadCount { ProgressView() }
                     else { Text(downloadCount?.formatted() ?? "—").monospacedDigit() }
                 }

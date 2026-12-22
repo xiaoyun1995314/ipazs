@@ -7,7 +7,7 @@
 **Search, download and install the apps you own, on iPhone and iPad.**
 Works with iPhone, iPad, Apple TV and Mac apps, including older versions and apps removed from sale.
 
-✨ **New in v2.5.2: Signature Center, plugin extraction and source improvements** · 📢 **Report feedback and issues on GitHub Issues**
+✨ **New in v2.5.5: App Store browsing improvements** · 📢 **Report feedback and issues on GitHub Issues**
 
 [![Latest release](https://img.shields.io/github/v/release/xiaoyun1995314/ipazs?label=latest&logo=github&logoColor=white&labelColor=2E3136&color=3A6EA5)](https://github.com/xiaoyun1995314/ipazs/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/xiaoyun1995314/ipazs/total?label=downloads&logo=icloud&logoColor=white&labelColor=2E3136&color=2D8A68)](https://github.com/xiaoyun1995314/ipazs/releases)
@@ -15,13 +15,13 @@ Works with iPhone, iPad, Apple TV and Mac apps, including older versions and app
 [![License](https://img.shields.io/github/license/xiaoyun1995314/ipazs?label=license&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0id2hpdGUiPjxwYXRoIGQ9Ik0xMiAzYTEgMSAwIDAgMC0xIDF2MUg1LjVhMSAxIDAgMSAwIDAgMmguMzhsLTIuNiA1LjJBMy41IDMuNSAwIDAgMCA2LjUgMTZhMy41IDMuNSAwIDAgMCAzLjIyLTMuOEw3LjEyIDdIMTF2MTJIN2ExIDEgMCAxIDAgMCAyaDEwYTEgMSAwIDEgMCAwLTJoLTRWN2gzLjg4bC0yLjYgNS4yQTMuNSAzLjUgMCAwIDAgMTcuNSAxNmEzLjUgMy41IDAgMCAwIDMuMjItMy44TDE4LjEyIDdoLjM4YTEgMSAwIDEgMCAwLTJIMTNWNGExIDEgMCAwIDAtMS0xeiIvPjwvc3ZnPg%3D%3D&labelColor=2E3136&color=525D73)](LICENSE)
 
 <p>
-  <a href="#support-ipazs"><img src="https://img.shields.io/badge/Support%20ipazs-Free%20%26%20Open%20Source%20%C2%B7%20Buy%20a%20Coffee-B0436E?style=for-the-badge&logo=githubsponsors&logoColor=white&labelColor=2E3136" alt="Support ipazs"></a>
+  <a href="#support-ipadn"><img src="https://img.shields.io/badge/Support%20ipazs-Free%20%26%20Open%20Source%20%C2%B7%20Buy%20a%20Coffee-B0436E?style=for-the-badge&logo=githubsponsors&logoColor=white&labelColor=2E3136" alt="Support ipazs"></a>
   <a href="https://afdian.com/a/mengangs"><img src="https://img.shields.io/badge/Afdian-Sponsor-6759A8?style=for-the-badge&logo=buymeacoffee&logoColor=white&labelColor=2E3136" alt="Afdian"></a>
 </p>
 
 [简体中文](README.md) · **English**
 
-[Download](https://github.com/xiaoyun1995314/ipazs/releases/latest) · ❤️ [**Support ipazs**](#support-ipazs) · [TestFlight Guide](#testflight-experimental) · [Install a download](#installing-a-downloaded-app) · [FAQ](#frequently-asked-questions)
+[Download](https://github.com/xiaoyun1995314/ipazs/releases/latest) · ❤️ [**Support ipazs**](#support-ipadn) · [TestFlight Guide](#testflight-experimental) · [Install a download](#installing-a-downloaded-app) · [FAQ](#frequently-asked-questions)
 
 </div>
 
@@ -45,9 +45,23 @@ Works with iPhone, iPad, Apple TV and Mac apps, including older versions and app
 ---
 
 
-## What’s new in 2.5.2 (Build 51)
+## What's new in 2.5.5 — App Store browsing improvements (Build 54)
 
-This release brings together the refreshed Signature Center, safer IPA and plugin-file handling, and software-source and storefront improvements.
+- **App Store layout**: Refines the page and category browsing layout, including spacing between icons and labels.
+- **In-category search**: Search directly within app and game categories.
+- **Today area**: Adjusts the Today content area to keep loading issues from disrupting normal browsing.
+- **About page**: Adds a source-code origin note.
+- **Package management**: Improves importing and managing IPA files, plugins, certificates, provisioning profiles and ZIP archives.
+
+**Version**: 2.5.5 (Build 54) · **Minimum system**: iOS / iPadOS 16.0 or later.
+
+The published IPA is unsigned. Sign it with your own signing tool before installation.
+
+---
+
+## What’s new in 2.5.4 (Build 53)
+
+This release combines the refreshed Signature Center, safer IPA and plugin-file handling, software-source improvements, and updater stability fixes.
 
 ### Signature Center and signing
 - **Dedicated Signature Center**: Brings signing projects, signed apps, plugins, ZIP files, certificates and provisioning profiles into one organized area.
@@ -70,11 +84,76 @@ This release brings together the refreshed Signature Center, safer IPA and plugi
 - **Richer app rows**: Shows version, package size, Bundle ID, developer and source name while retaining the app description.
 - **Source synchronization fixes**: Improves state handling during source synchronization and distinguishes identical apps supplied by different sources.
 
-**Version**: 2.5.2 (Build 51) · **Minimum system**: iOS / iPadOS 16.0 or later.
+**Version**: 2.5.4 (Build 53) · **Minimum system**: iOS / iPadOS 16.0 or later.
 
 The published IPA is unsigned. Sign it with your own signing tool before installation.
 
+### Updater download stability
+- Shows an indeterminate receiving state when the server does not provide the total file size, instead of remaining at 0%.
+- Uses a 30-second request timeout and improves fallback between download routes.
+
 ---
+
+## Previous release notes
+
+### 2.4.8 — Third-party source icon caching
+- Caches downloaded source icons locally for faster display on subsequent visits.
+- Revalidates cached icons every 12 hours and keeps the previous icon during temporary network failures.
+- Improves cache cleanup and thumbnail decoding.
+
+### 2.4.7 — Independent app and homepage announcements
+- Separates the announcement configuration used by ipazs from the 訫云 software-source homepage.
+- Lets the admin panel manage each announcement independently, including visibility, content, text color, rainbow text, scrolling speed and scheduled display.
+- Preserves the existing homepage announcement behavior.
+
+### 2.4.6 — Apple Account sign-in layout fix
+- Fixes page shifting when the two-factor authentication prompt appears.
+- Stabilizes safe-area and content positioning after sign-in.
+- Preserves existing backgrounds, navigation and interactions.
+
+---
+
+## What’s new in 2.4.5
+
+This consolidated release includes the feature work, improvements and fixes delivered across the development cycle leading to 2.4.5.
+
+### App Store, purchases and discovery
+- **Complete purchase history and delisted-app recovery**: Syncs Apple's full account purchase history in addition to the standard purchase feed, with incremental refresh, persisted progress and a manual full-history sync option.
+- **177 storefront regions**: Search, enable, disable and reorder Apple storefront regions with localized names, English names, ISO country codes and flags.
+- **Discover and third-party sources**: Add, refresh and remove AltStore / SideStore-compatible sources, browse and search their apps together, and manage the built-in source separately. Direct IPA links are queued for download; web and supported signing-tool links open in the in-app browser.
+- **Store and account reliability**: Improves account switching, purchased-app artwork loading, storefront synchronization and cross-region error recovery.
+
+### TestFlight
+- **Dedicated TestFlight hub**: Sign in with an Apple Account, sync testing apps, switch between supported platforms and browse testing, incompatible and previously tested builds.
+- **Downloads and background recovery**: Integrates TestFlight tasks into Downloads, supports background transfer, pause/resume, refreshed CDN links, automatic installation and live progress on the Dynamic Island and Lock Screen.
+- **Authentication and session fixes**: Improves GSA sign-in, session restoration, multi-phone SMS verification, 2FA handling, stale device-slot recovery and transient server retries.
+- **Apple TV handling**: Adds platform-aware TestFlight browsing and validation; Apple TV packages do not show unsupported install actions or enter auto-install.
+
+### Downloads, packages, signing and installation
+- **Unified task and package management**: Brings regular and TestFlight downloads together, with multi-select, batch actions, progress details and a shared undo flow.
+- **More dependable imports and installs**: Fixes multi-IPA batch import interruptions, supports direct installation of eligible local IPA files, improves Native Install and Wi-Fi pairing, and adds clearer progress and error guidance.
+- **Decryption and signing improvements**: Improves FairPlay plugin handling, certificate and provisioning-profile organization, plugin injection, custom app icons from Photos, signed-app names and icons, and exported IPA filenames.
+- **Validation and diagnostics**: Strengthens streaming Mach-O and FAT binary inspection, including 32-bit and 64-bit cryptid checks, to reduce false rejection of large or multi-variant apps. Adds clearer SDK, Xcode and signing diagnostics.
+
+### Interface, compatibility and stability
+- **Navigation and layout**: Fixes iPad full-screen and Pro-mode navigation-stack isolation, missing titles and leaked toolbars; improves list interactions, swipe undo, alerts, pairing controls and animation transitions.
+- **System compatibility**: Restores iOS / iPadOS 16 compatibility and fixes reported crashes in older iOS 16 releases and newer beta system versions.
+- **Apple service error handling**: Improves recovery and guidance for purchase, download, account, terms and storefront errors, including session expiration and country mismatch responses.
+- **Localization and appearance**: Refines 11-language and right-to-left localization, Light/Dark appearance, icon presentation and contrast.
+- **Shared wallpaper**: Restores the app-wide background across Discover and other main pages while retaining readable cards and existing page layouts.
+
+### Announcement and source integration
+- **Remote announcements**: Supports backend enable/disable controls, scheduled visibility, configurable text colors, animated rainbow-gradient text and marquee scrolling.
+- **Account-page announcement card**: Displays the announcement above the built-in source on the Account home page, keeping it out of navigation bars and hiding it inside Account subpages.
+- **Source homepage improvements**: Supports managed announcement presentation and homepage friend links with icons and labels.
+
+### In-app updater
+- Adds alternate download routes for ipazs update packages.
+- Verifies downloaded files against SHA-256 when GitHub provides a digest, rejecting mismatched files.
+
+**Version**: 2.4.5 (Build 45) · **Minimum system**: iOS / iPadOS 16.
+
+The published IPA is unsigned. Sign it with your own signing tool before installation.
 
 ## What it does
 
@@ -144,17 +223,6 @@ The source is updated automatically after every release and only lists packages 
 - Version history incomplete? In the version source list under Account › Settings, tap “Check All Sources” to see whether each source works. In an endpoint URL, `{id}` or `{appId}` stands for the App ID.
 
 ## Installing a downloaded app
-
-### Installing a pre-signed IPA
-
-If another signing tool has already signed the IPA, you generally don't need to sign it again in ipazs. You can import the signed `.ipa` into **Signature Center › IPA Projects** for management. To install it, use an installation action available in your current version, or share the file with an installation tool that supports IPA packages.
-
-Before installing, make sure the signature and provisioning profile are valid and that the device is eligible:
-- **Ad Hoc** profiles generally require the device's UDID to be included in the profile.
-- **Developer signing** may require trusting the developer on the device and meeting system requirements such as Developer Mode.
-- **Enterprise signing** is subject to certificate validity, revocation and Apple's trust policies.
-- An expired or revoked certificate/profile, or a device outside the permitted scope, can prevent installation or launch.
-- Replacing an existing app is also subject to its Bundle ID, signing identity and iOS rules. Data preservation is not guaranteed when the signatures do not match.
 
 For a manual install, tap “Install” on the download card and follow the selected method. Web installation methods require confirmation in the system prompt; keep ipazs open until they finish.
 

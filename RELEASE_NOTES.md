@@ -1,18 +1,78 @@
-## ipazs 2.5.2 (Build 51)
+## ipazs 2.5.5 (Build 54)
 
-This release consolidates the signature-center improvements, IPA import handling, plugin extraction and software-source region display updates, with continued stability fixes.
+This release improves App Store browsing, category search, the Today content area and package-import management.
 
-**Version:** 2.5.2 (Build 51)  
+- Refines the App Store page and category layout, including icon-to-label spacing.
+- Adds search within app and game categories.
+- Adjusts the Today content area to avoid disrupting normal browsing.
+- Adds a source-code origin note to the About page.
+- Improves import management for IPA files, plugins, certificates, provisioning profiles and ZIP archives.
+
+**Version:** 2.5.5 (Build 54)  
 **Requirements:** iOS / iPadOS 16.0 or later.  
 **Installation:** The IPA is unsigned. Sign it with your own signing tool before installing.
 
 ---
 
-## ipazs 2.5.2（Build 51）
+## ipazs 2.5.5（Build 54）
+
+本次版本优化 App Store 页面与分类浏览体验，并完善安装包导入管理。
+
+- 优化 App Store 页面结构与类目浏览布局，调整图标和文字之间的间距。
+- 增加应用、游戏类目内搜索。
+- 调整 Today 内容区，避免异常加载影响正常浏览。
+- 关于页增加项目源码来源标注。
+- 完善 IPA、插件、证书、描述文件及 ZIP 压缩包导入管理体验。
+
+**版本：** 2.5.5（Build 54）  
+**系统要求：** iOS / iPadOS 16.0 或更高版本。  
+**安装说明：** IPA 为未签名安装包，请使用自己的签名工具签名后安装。
+
+---
+
+## ipazs 2.5.4 (Build 53)
+
+This release fixes the in-app updater getting stuck at 0% when a download server does not provide the total file size, and improves fallback timing for unresponsive routes.
+
+- Displays an indeterminate receiving state when the total download size is unknown.
+- Reduces the per-request timeout from 90 to 30 seconds so the updater can try a fallback route sooner.
+
+**Version:** 2.5.4 (Build 53)  
+**Requirements:** iOS / iPadOS 16.0 or later.  
+**Installation:** The IPA is unsigned. Sign it with your own signing tool before installing.
+
+---
+
+## ipazs 2.5.4（Build 53）
+
+本次版本修复 ipazs 内置更新下载卡在 0% 的问题，并优化异常线路的切换速度。
+
+- 下载服务器不提供文件总大小时，显示动态接收状态，不再一直停留在 0%。
+- 单次下载请求超时从 90 秒缩短至 30 秒，让异常线路更快尝试备用线路。
+
+**版本：** 2.5.4（Build 53）  
+**系统要求：** iOS / iPadOS 16.0 或更高版本。  
+**安装说明：** IPA 为未签名安装包，请使用自己的签名工具签名后安装。
+
+---
+
+## ipazs 2.5.3 (Build 52)
+
+This release consolidates the signature-center improvements, IPA import handling, plugin extraction and software-source region display updates, with continued stability fixes.
+
+**Version:** 2.5.3 (Build 52)  
+- Clarified certificate and provisioning-profile import guidance in Signing Center.  
+**Requirements:** iOS / iPadOS 16.0 or later.  
+**Installation:** The IPA is unsigned. Sign it with your own signing tool before installing.
+
+---
+
+## ipazs 2.5.3（Build 52）
 
 本次正式版本整合签名中心、IPA 导入处理、插件提取及软件源地区展示等优化，并继续完善稳定性。
 
-**版本：** 2.5.2（Build 51）  
+**版本：** 2.5.3（Build 52）  
+- 优化签名中心证书与描述文件导入提示。  
 **系统要求：** iOS / iPadOS 16.0 或更高版本。  
 **安装说明：** IPA 为未签名安装包，请使用自己的签名工具签名后安装。
 
