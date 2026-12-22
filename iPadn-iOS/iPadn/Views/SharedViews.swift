@@ -796,7 +796,7 @@ private struct SupportPageDestination: View {
     var body: some View {
         Group {
             switch page {
-            case .chineseReadme, .englishReadme, .testFlightGuide, .installGuide, .faq:
+            case .chineseReadme, .testFlightGuide, .installGuide, .faq:
                 OfflineSupportPageView(page: page)
             default:
                 WebBrowserView(url: page.url, embedded: true)
