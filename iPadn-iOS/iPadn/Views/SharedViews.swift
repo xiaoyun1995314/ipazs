@@ -815,7 +815,7 @@ private struct AdminPasswordGateView: View {
     var body: some View {
         Group {
             if authorized {
-                WebBrowserView(url: SupportLinks.sourceAdmin, embedded: true)
+                WebBrowserView(url: SupportLinks.sourceAdmin, embedded: true, showsExternalBrowser: false)
             } else {
                 Form {
                     Section {
@@ -858,13 +858,7 @@ private struct AdminPasswordGateView: View {
             }
         }
         .task { await loadAccessConfig() }
-        .toolbar {
-            if authorized {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("退出登录", action: logout)
-                }
-            }
-        }
+
     }
 
     @MainActor
