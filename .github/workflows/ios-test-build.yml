@@ -10,6 +10,7 @@ on:
       - "iPadn-iOS/iPadn/Views/AccountsView.swift"
       - "iPadn-iOS/iPadn/Views/SharedViews.swift"
       - "iPadn-iOS/iPadn/Views/AppUpdateView.swift"
+      - "iPadn-iOS/iPadn/Services/AppUpdateService.swift"
 
 permissions:
   contents: read
