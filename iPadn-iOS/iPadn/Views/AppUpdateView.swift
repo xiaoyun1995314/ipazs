@@ -139,7 +139,7 @@ struct AppUpdateView: View {
                     }
                     Text(downloaded == nil
                          ? "点击下载安装包。下载完成后可选择「安装」自动处理，或选择「分享」手动交给其他工具。"
-                         : "巨魔设备会调用现有 TrollStore 安装链接；其他设备会按「安装设置」中选定的方式发起安装。也可以单独分享安装包。")
+                         : "点击「安装」会先用签名中心已选的证书和匹配描述文件自动签名，再通过原来的一键安装流程发起安装。也可以单独分享安装包。")
                 }
             }
 
@@ -197,74 +197,37 @@ struct AppUpdateView: View {
         }
     }
 
-    /// Sign the freshly downloaded update with the user's saved signing credentials,
-    /// then hand that signed IPA to the installation method selected in Settings.
+    /// Sign the freshly downloaded IPA with the saved P12/profile, then use the
+    /// existing one-tap OTA installer. This update flow intentionally does not
+    /// route through NativeInstaller, TrollStore, local-certificate or proxy modes.
     private func installDownloaded(_ package: URL) {
         guard !installing else { return }
         installing = true
         Task { @MainActor in
             defer { installing = false }
             do {
-                // TrollStore accepts the exact downloaded IPA and does not need a signing certificate.
-                if AppUpdateService.installedByTrollStore {
-                    guard let url = AppUpdateService.trollStoreURL(for: package) else {
-                        throw UpdateInstallError.unavailable("找不到刚刚下载的 IPA 文件，无法交给 TrollStore 安装。")
-                    }
-                    AppUpdateService.markPendingInstall(version: release.version)
-                    let opened = await UIApplication.shared.open(url)
-                    guard opened else {
-                        AppUpdateService.clearPendingInstall()
-                        throw UpdateInstallError.unavailable("没有成功打开 TrollStore 安装入口，请检查 TrollStore URL Scheme。")
-                    }
-                    store.infoMessage = AppText.text("已将刚下载的新版 IPA 交给 TrollStore，请按提示确认安装。")
-                    return
-                }
-
-                // Inspect the downloaded file itself; never use metadata from the installed old app.
+                // Always inspect and sign the exact downloaded IPA, not the installed app.
                 let app = try await Task.detached(priority: .userInitiated) {
                     try PackageService.inspect(package)
                 }.value
-
+                let signedPackage = try await signUpdatePackage(package, app: app)
                 let job = DownloadJob(
                     app: StoreApp(id: app.bundleID, name: app.name, bundleID: app.bundleID, version: app.version),
                     status: .completed
                 )
 
-                // Native installation is a device-side install channel and does not need a
-                // provisioning profile; keep the exact downloaded IPA for this route.
-                if store.settings.usesNativeInstallation {
-                    let outcome = try await NativeInstaller.install(package: package, bundleID: app.bundleID) { _ in }
-                    guard outcome.after?.installed ?? true else {
-                        throw UpdateInstallError.unavailable("原生安装没有完成，下载的新版 IPA 已保留。")
-                    }
-                    AppUpdateService.markPendingInstall(version: release.version)
-                    store.infoMessage = AppText.text(outcome.upgraded ? "已发起新版覆盖安装，请等待系统完成。" : "已发起新版安装，请等待系统完成。")
-                    return
-                }
-
-                // OTA/certificate installation requires a signed IPA. Sign this exact
-                // download with the saved certificate and matching provisioning profile.
-                let signedPackage = try await signUpdatePackage(package, app: app)
-                let installURL: URL
-                if store.settings.automaticInstallation {
-                    installURL = try await store.installation.automaticInstallURL(job: job, file: signedPackage)
-                } else if store.settings.localInstallation {
-                    installURL = try await store.installation.localInstallURL(
-                        job: job, file: signedPackage, host: store.settings.localInstallHost
-                    )
-                } else {
-                    installURL = try await store.installation.installURL(
-                        job: job, file: signedPackage, plistServer: store.settings.plistServer
-                    )
-                }
-
+                // Reuse the original one-tap installation route with the signed local IPA.
+                let installURL = try await store.installation.automaticInstallURL(
+                    job: job,
+                    file: signedPackage
+                )
                 let opened = await UIApplication.shared.open(installURL)
                 guard opened else {
                     store.installation.stopHosting()
-                    throw UpdateInstallError.unavailable("无法打开当前安装方式的系统安装入口，已签名的新版 IPA 已保留。")
+                    throw UpdateInstallError.unavailable("无法打开一键安装入口，已签名的新版 IPA 已保留。")
                 }
                 AppUpdateService.markPendingInstall(version: release.version)
-                store.infoMessage = AppText.text("新版 IPA 已自动签名并发起安装，请在系统弹出的安装页面中确认。")
+                store.infoMessage = AppText.text("新版 IPA 已使用签名中心证书自动签名，并已发起一键安装，请在系统弹出的安装页面中确认。")
             } catch {
                 store.errorMessage = error.localizedDescription
             }
