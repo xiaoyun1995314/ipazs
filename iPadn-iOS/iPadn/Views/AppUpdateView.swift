@@ -251,37 +251,26 @@ struct AppUpdateView: View {
         }
     }
 
-    /// Keep the user's current certificate preference, but automatically pair it with
-    /// a compatible profile; if it cannot work, try other imported certificates.
+    /// Use the same profile compatibility rules as the regular signing flow.
+    /// The update flow must not reject profiles that SigningStore.bestProfile accepts.
     private func matchingCredentials(for bundleID: String) -> (certificate: SigningCertificate, profile: SigningProfile, password: String)? {
         let selected = signing.selectedCertificate
         let candidates = ([selected].compactMap { $0 } + signing.certificates.filter { $0.id != selected?.id })
+
         for certificate in candidates {
             if let expiry = certificate.expiresAt, expiry <= Date() { continue }
+
             let certificateURL = signing.certificateURL(for: certificate)
             guard FileManager.default.fileExists(atPath: certificateURL.path),
                   let password = signing.password(for: certificate) else { continue }
 
-            let best = signing.bestProfile(for: bundleID, certificate: certificate)
-            let profiles = ([signing.selectedProfile, best].compactMap { $0 } + signing.profiles)
-            var seen = Set<UUID>()
-            for profile in profiles where seen.insert(profile.id).inserted {
-                if let expiry = profile.expiresAt, expiry <= Date() { continue }
-                guard profile.covers(bundleID: bundleID),
-                      FileManager.default.fileExists(atPath: signing.profileURL(for: profile).path) else { continue }
-                if !certificate.teamID.isEmpty && !profile.teamID.isEmpty && certificate.teamID != profile.teamID {
-                    continue
-                }
-                if let allowed = profile.certificates, !allowed.isEmpty {
-                    guard let rawFingerprint = certificate.fingerprint else { continue }
-                    let fingerprint = rawFingerprint.replacingOccurrences(of: ":", with: "").uppercased()
-                    let allowedFingerprints = allowed.compactMap {
-                        $0.fingerprint?.replacingOccurrences(of: ":", with: "").uppercased()
-                    }
-                    guard !fingerprint.isEmpty, allowedFingerprints.contains(fingerprint) else { continue }
-                }
-                return (certificate, profile, password)
+            // This is the same compatibility matcher used by the signing UI.
+            guard let profile = signing.bestProfile(for: bundleID, certificate: certificate),
+                  FileManager.default.fileExists(atPath: signing.profileURL(for: profile).path) else {
+                continue
             }
+
+            return (certificate, profile, password)
         }
         return nil
     }
