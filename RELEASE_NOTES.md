@@ -1,3 +1,18 @@
+## ipazs 2.6.1（Build 61）
+
+本次版本整合更新页主/备用下载与安装流程，并完善签名安装后的文件清理逻辑。
+
+- 更新页同时提供主下载与备用下载入口，备用地址由訫云软件源按版本配置。
+- 下载完成后可使用已下载的新版本 IPA，继续执行证书签名与一键安装流程。
+- 保留下载重试与 SHA-256 完整性校验，并在确认新版本安装完成后清理临时安装包。
+- 完善多层 App / Extension 的描述文件匹配与嵌入处理。
+
+**版本：** 2.6.1（Build 61）  
+**系统要求：** iOS / iPadOS 16.0 或更高版本。  
+**安装说明：** IPA 为未签名安装包，请使用自己的签名工具签名后安装。
+
+---
+
 ## ipazs 2.6.0 (Build 60)
 
 This release finalizes the direct GitHub Release download flow for in-app updates.

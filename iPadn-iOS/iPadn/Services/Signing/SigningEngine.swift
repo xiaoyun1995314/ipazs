@@ -34,6 +34,11 @@ struct SigningRequest: Sendable {
     let ipaURL: URL
     let certificateURL: URL
     let profileURL: URL
+    /// 可选的额外描述文件，键为 Bundle ID 规则（支持末尾 * 通配符）。
+    /// 未提供时保持原有单描述文件签名行为。
+    var profileURLsByBundleIDPattern: [String: String] = [:]
+    /// 主描述文件对应的 Bundle ID 规则；空值表示沿用旧版统一描述文件行为。
+    var primaryProfileBundleIDPattern: String = ""
     let password: String
     /// 原始应用名（签名前），用于给输出文件命名；可空。
     var sourceName: String = ""
@@ -130,7 +135,7 @@ enum SigningEngine {
 
         // 每个独立 App/Extension（包括 Watch App）都需要自己的 embedded.mobileprovision。
         if request.embedProvision {
-            try embedProvisionInNestedTargets(appURL: appURL, profileURL: request.profileURL)
+            try embedProvisionInNestedTargets(appURL: appURL, request: request)
         }
 
         // 自定义图标：把选中 PNG 缩放覆盖 AppIcon.appiconset 内所有尺寸。
@@ -1214,17 +1219,8 @@ enum SigningEngine {
 
     /// 将当前描述文件复制到每个独立嵌套 App/Extension，包括 Watch App 及其 WatchKit Extension。
     /// 每个目标的 Bundle ID 已在签名前统一完成授权范围检查。
-    private static func embedProvisionInNestedTargets(appURL: URL, profileURL: URL) throws {
+    private static func embedProvisionInNestedTargets(appURL: URL, request: SigningRequest) throws {
         let fm = FileManager.default
-        let profileData: Data
-        do {
-            profileData = try Data(contentsOf: profileURL)
-        } catch {
-            throw SigningEngineError.signFailed("读取描述文件失败：\(error.localizedDescription)")
-        }
-        guard !profileData.isEmpty else {
-            throw SigningEngineError.signFailed("描述文件内容为空，无法嵌入 App Extension")
-        }
         guard let enumerator = fm.enumerator(
             at: appURL,
             includingPropertiesForKeys: [.isDirectoryKey],
@@ -1235,12 +1231,16 @@ enum SigningEngine {
         for case let extensionURL as URL in enumerator
         where ["app", "appex"].contains(extensionURL.pathExtension.lowercased())
             && bundleExecutableURL(at: extensionURL) != nil {
-            let infoURL = extensionURL.appendingPathComponent("Info.plist")
-            guard let infoData = try? Data(contentsOf: infoURL),
-                  let info = (try? PropertyListSerialization.propertyList(from: infoData, format: nil)) as? [String: Any],
-                  let identifier = info["CFBundleIdentifier"] as? String,
-                  !identifier.isEmpty else {
-                throw SigningEngineError.signFailed("无法读取嵌套应用/扩展 Bundle ID：\(extensionURL.lastPathComponent)")
+            let identifier = try readBundleIdentifier(at: extensionURL)
+            let selectedProfileURL = try profileURL(for: identifier, request: request)
+            let profileData: Data
+            do {
+                profileData = try Data(contentsOf: selectedProfileURL)
+            } catch {
+                throw SigningEngineError.signFailed("读取组件描述文件失败（\(identifier)）：\(error.localizedDescription)")
+            }
+            guard !profileData.isEmpty else {
+                throw SigningEngineError.signFailed("组件描述文件内容为空：\(identifier)")
             }
             let destination = extensionURL.appendingPathComponent("embedded.mobileprovision")
             do {
@@ -1251,6 +1251,43 @@ enum SigningEngine {
         }
     }
 
+    /// 为嵌套 App/Extension 选择能覆盖其 Bundle ID 的描述文件。
+    /// 主应用描述文件也参与匹配，但不会被强行套用到不匹配的扩展。
+    private static func profileURL(for bundleID: String, request: SigningRequest) throws -> URL {
+        var candidates: [(pattern: String, url: URL)] = []
+        if !request.primaryProfileBundleIDPattern.isEmpty {
+            candidates.append((request.primaryProfileBundleIDPattern, request.profileURL))
+        } else {
+            // 兼容签名中心其他既有入口：未提供主规则时保持旧版统一描述文件行为。
+            candidates.append(("*", request.profileURL))
+        }
+        for (pattern, path) in request.profileURLsByBundleIDPattern {
+            candidates.append((pattern, URL(fileURLWithPath: path)))
+        }
+        let matching = candidates.filter { candidate in
+            let normalized = candidate.pattern.trimmingCharacters(in: .whitespacesAndNewlines)
+            let matches: Bool
+            if normalized.isEmpty {
+                matches = false
+            } else if normalized == "*" {
+                matches = true
+            } else if normalized.hasSuffix("*") {
+                matches = bundleID.hasPrefix(String(normalized.dropLast()))
+            } else {
+                matches = normalized == bundleID
+            }
+            return matches && FileManager.default.fileExists(atPath: candidate.url.path)
+        }.sorted {
+            let leftExact = $0.pattern == bundleID
+            let rightExact = $1.pattern == bundleID
+            if leftExact != rightExact { return leftExact }
+            return $0.pattern.count > $1.pattern.count
+        }
+        guard let selected = matching.first else {
+            throw SigningEngineError.signFailed("找不到适用于组件 Bundle ID「\(bundleID)」的描述文件。请导入覆盖该 App ID 的描述文件，并确认其已授权当前签名证书。")
+        }
+        return selected.url
+    }
     /// 先签主 App，再按由内到外的顺序独立签署每个嵌套 .app/.appex。
     /// 主包签名时跳过这些目标，避免 zsign 用主 App 的签名上下文覆盖子目标；
     /// 每个子目标签名时也跳过自己的子目标，确保每个 Bundle 独立完成签名。
@@ -1311,9 +1348,10 @@ enum SigningEngine {
                 progress: 0.48 + 0.18 * Double(index + 1) / Double(max(targets.count, 1)),
                 detail: "\(identifier) · \(target.lastPathComponent)"
             ))
+            let targetProfileURL = try profileURL(for: identifier, request: request)
             try SigningGateway.signBundle(
                 appPath: target.path,
-                profilePath: request.profileURL.path,
+                profilePath: targetProfileURL.path,
                 p12Path: request.certificateURL.path,
                 password: request.password,
                 removeProvision: !request.embedProvision,

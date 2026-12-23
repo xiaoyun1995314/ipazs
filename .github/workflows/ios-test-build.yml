@@ -2,15 +2,6 @@ name: Build ipazs (test only)
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - "开发与优化"
-    paths:
-      - "iPadn-iOS/iPadn/Services/AppUpdateService.swift"
-      - "iPadn-iOS/iPadn.xcodeproj/project.pbxproj"
-      - "iPadn-iOS/iPadn/Views/AccountsView.swift"
-      - "iPadn-iOS/iPadn/Views/SharedViews.swift"
-      - ".github/workflows/ios-test-build.yml"
 
 permissions:
   contents: read

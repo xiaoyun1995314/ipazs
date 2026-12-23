@@ -20,6 +20,9 @@ struct AppRelease: Codable, Equatable {
     var litePackage: URL?
     var litePackageSize: Int64
     var litePackageSHA256: String?
+    /// Optional manually configured mirror maintained in 訫云软件源.
+    var backupPackage: URL?
+    var backupLitePackage: URL?
     var published: Date?
 
     init(
@@ -32,7 +35,9 @@ struct AppRelease: Codable, Equatable {
         litePackageSize: Int64 = 0,
         packageSHA256: String? = nil,
         litePackageSHA256: String? = nil,
-        published: Date?
+        published: Date?,
+        backupPackage: URL? = nil,
+        backupLitePackage: URL? = nil
     ) {
         self.version = version
         self.notes = notes
@@ -43,11 +48,13 @@ struct AppRelease: Codable, Equatable {
         self.litePackage = litePackage
         self.litePackageSize = litePackageSize
         self.litePackageSHA256 = litePackageSHA256
+        self.backupPackage = backupPackage
+        self.backupLitePackage = backupLitePackage
         self.published = published
     }
 
     private enum CodingKeys: String, CodingKey {
-        case version, notes, page, package, packageSize, packageSHA256, litePackage, litePackageSize, litePackageSHA256, published
+        case version, notes, page, package, packageSize, packageSHA256, litePackage, litePackageSize, litePackageSHA256, backupPackage, backupLitePackage, published
     }
 
     init(from decoder: Decoder) throws {
@@ -61,6 +68,8 @@ struct AppRelease: Codable, Equatable {
         litePackage = try c.decodeIfPresent(URL.self, forKey: .litePackage)
         litePackageSize = try c.decodeIfPresent(Int64.self, forKey: .litePackageSize) ?? 0
         litePackageSHA256 = try c.decodeIfPresent(String.self, forKey: .litePackageSHA256)
+        backupPackage = try c.decodeIfPresent(URL.self, forKey: .backupPackage)
+        backupLitePackage = try c.decodeIfPresent(URL.self, forKey: .backupLitePackage)
         published = try c.decodeIfPresent(Date.self, forKey: .published)
     }
 
@@ -71,6 +80,13 @@ struct AppRelease: Codable, Equatable {
         switch variant {
         case .standard: return package ?? litePackage
         case .lite: return litePackage ?? package
+        }
+    }
+
+    func backupURL(for variant: Variant) -> URL? {
+        switch variant {
+        case .standard: return backupPackage
+        case .lite: return backupLitePackage
         }
     }
 
@@ -92,7 +108,9 @@ struct AppRelease: Codable, Equatable {
 enum AppUpdateService {
     static let repository = "xiaoyun1995314/ipazs"
     static var currentVersion: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+        _ = cleanupPendingInstallIfInstalled(installedVersion: version)
+        return version
     }
 
     /// Detects whether the currently running iPadn bundle embeds the Live Activity extension.
@@ -126,7 +144,7 @@ enum AppUpdateService {
             guard let url = URL(string: address) else { continue }
             var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
             request.setValue(accept, forHTTPHeaderField: "Accept")
-            request.setValue("iPadn/" + currentVersion, forHTTPHeaderField: "User-Agent")
+            request.setValue("ipazs/" + currentVersion, forHTTPHeaderField: "User-Agent")
             do {
                 let (data, rawResponse) = try await session.data(for: request)
                 guard let response = rawResponse as? HTTPURLResponse else {
@@ -136,7 +154,10 @@ enum AppUpdateService {
                 if response.statusCode == 429 || response.value(forHTTPHeaderField: "X-RateLimit-Remaining") == "0" {
                     metadata += "; rate-limited=true"
                 }
-                if response.statusCode == 200, let release = source == "api" ? parse(data) : AppReleaseFeed.parse(data) {
+                if response.statusCode == 200, var release = source == "api" ? parse(data) : AppReleaseFeed.parse(data) {
+                    let backups = await configuredBackupLinks(for: release.version, session: session)
+                    release.backupPackage = backups.standard
+                    release.backupLitePackage = backups.lite
                     diagnostics.append(metadata + "; result=valid")
                     report(diagnostics.joined(separator: "\n"))
                     return release
@@ -151,6 +172,30 @@ enum AppUpdateService {
             report(diagnostics.joined(separator: "\n"))
         }
         return nil
+    }
+
+    /// Reads optional per-version backup IPA links from the software-source admin data.
+    /// If the source is unavailable or the version does not match, the normal GitHub update remains usable.
+    private static func configuredBackupLinks(for version: String, session: URLSession) async -> (standard: URL?, lite: URL?) {
+        guard let url = URL(string: "https://raw.githubusercontent.com/xiaoyun1995314/my-source/main/ipazs-update.json") else { return (nil, nil) }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        do {
+            let (data, response) = try await session.data(for: request)
+            guard (response as? HTTPURLResponse)?.statusCode == 200,
+                  let config = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  (config["version"] as? String) == version else { return (nil, nil) }
+            func safeHTTPSURL(_ key: String) -> URL? {
+                guard let raw = config[key] as? String,
+                      let candidate = URL(string: raw),
+                      candidate.scheme?.lowercased() == "https",
+                      candidate.host != nil, candidate.user == nil, candidate.password == nil else { return nil }
+                return candidate
+            }
+            return (safeHTTPSURL("backupDownloadURL"), safeHTTPSURL("backupLiteDownloadURL"))
+        } catch {
+            return (nil, nil)
+        }
     }
 
     private static func isLiteAssetName(_ name: String) -> Bool {
@@ -207,7 +252,7 @@ enum AppUpdateService {
     }
     static func packageFile(for release: AppRelease, variant: AppRelease.Variant = .standard) -> URL {
         let suffix = variant == .lite ? "-lite" : ""
-        return packageFolder.appendingPathComponent("iPadn-\(release.version)\(suffix).ipa")
+        return packageFolder.appendingPathComponent("ipazs-\(release.version)\(suffix).ipa")
     }
     /// The release's package if it was downloaded completely before.
     static func downloadedPackage(for release: AppRelease, variant: AppRelease.Variant = .standard) -> URL? {
@@ -222,9 +267,41 @@ enum AppUpdateService {
         try? FileManager.default.removeItem(at: packageFolder)
     }
 
-    /// Always download release assets from the original GitHub Release URL.
-    /// No third-party proxy or mirror is used.
-    static func downloadCandidates(for original: URL, expectedSHA256: String? = nil) -> [URL] {
+    private static let pendingInstallVersionKey = "app_update_pending_install_version"
+
+    /// Records the target version; files are retained until a later launch confirms it is installed.
+    static func markPendingInstall(version: String) {
+        UserDefaults.standard.set(version, forKey: pendingInstallVersionKey)
+    }
+
+    static func clearPendingInstall() {
+        UserDefaults.standard.removeObject(forKey: pendingInstallVersionKey)
+    }
+
+    /// Called when the update page appears. Opening an OTA/TrollStore URL is not proof
+    /// that installation finished, so only remove temporary packages after version changes.
+    @discardableResult
+    static func cleanupPendingInstallIfInstalled() -> Bool {
+        let installed = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+        return cleanupPendingInstallIfInstalled(installedVersion: installed)
+    }
+
+    @discardableResult
+    private static func cleanupPendingInstallIfInstalled(installedVersion: String) -> Bool {
+        guard let target = UserDefaults.standard.string(forKey: pendingInstallVersionKey)?
+            .trimmingCharacters(in: .whitespacesAndNewlines), !target.isEmpty else { return false }
+        let installed = installedVersion.trimmingCharacters(in: .whitespacesAndNewlines)
+        let normalizedTarget = target.hasPrefix("v") || target.hasPrefix("V") ? String(target.dropFirst()) : target
+        let normalizedInstalled = installed.hasPrefix("v") || installed.hasPrefix("V") ? String(installed.dropFirst()) : installed
+        guard normalizedInstalled.compare(normalizedTarget, options: .numeric) != .orderedAscending else { return false }
+        removeDownloads()
+        clearPendingInstall()
+        return true
+    }
+
+    /// The main download always uses the exact GitHub Release URL.
+    /// A manually configured backup URL is exposed separately in the update screen.
+    static func downloadCandidates(for original: URL, expectedSHA256 _: String? = nil) -> [URL] {
         [original]
     }
 
@@ -246,9 +323,11 @@ enum AppUpdateService {
     static func download(
         _ release: AppRelease,
         variant: AppRelease.Variant = .standard,
+        usingBackup: Bool = false,
         progress: @escaping @Sendable (Double) -> Void
     ) async throws -> URL {
-        guard let url = release.url(for: variant) else { throw ToolError.message(AppText.text("这个版本没有可下载的安装包")) }
+        let selectedURL = usingBackup ? release.backupURL(for: variant) : release.url(for: variant)
+        guard let url = selectedURL else { throw ToolError.message(AppText.text(usingBackup ? "这个版本没有配置备用下载地址" : "这个版本没有可下载的安装包")) }
         try Task.checkCancellation()
         // Its own folder while downloading; moved into place once complete.
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -264,7 +343,7 @@ enum AppUpdateService {
         for candidate in candidates {
             for attempt in 1...2 {
                 try Task.checkCancellation()
-                let downloader = Downloader(target: folder.appendingPathComponent("iPadn.ipa"), progress: progress)
+                let downloader = Downloader(target: folder.appendingPathComponent("ipazs.ipa"), progress: progress)
                 let configuration = URLSessionConfiguration.ephemeral
                 configuration.timeoutIntervalForRequest = 30
                 configuration.timeoutIntervalForResource = 15 * 60
@@ -306,7 +385,7 @@ enum AppUpdateService {
         var kept = packageFolder
         try FileManager.default.createDirectory(at: kept, withIntermediateDirectories: true)
         // Remove stale packages from earlier versions while keeping sibling variant of current release.
-        let versionPrefix = "iPadn-\(release.version)"
+        let versionPrefix = "ipazs-\(release.version)"
         if let existing = try? FileManager.default.contentsOfDirectory(at: kept, includingPropertiesForKeys: nil) {
             for item in existing where !item.lastPathComponent.hasPrefix(versionPrefix) {
                 try? FileManager.default.removeItem(at: item)
@@ -377,11 +456,8 @@ enum AppUpdateService {
             progress(fraction)
         }
         func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
-            guard let response = downloadTask.response as? HTTPURLResponse else {
-                finish(.failure(ToolError.message(AppText.text("下载服务器没有返回有效响应")))); return
-            }
-            guard (200..<300).contains(response.statusCode) else {
-                finish(.failure(HTTPStatusError(code: response.statusCode))); return
+            guard let response = downloadTask.response as? HTTPURLResponse, (200..<300).contains(response.statusCode) else {
+                finish(.failure(ToolError.message(AppText.text("下载失败，请稍后重试")))); return
             }
             // The file is gone once this returns: move it now.
             do {
@@ -397,9 +473,13 @@ enum AppUpdateService {
     /// TrollStore installs an IPA from a link through this URL scheme. Without
     /// TrollStore the system Magnifier app answers it, so offer it only when
     /// TrollStore installed iPadn.
-    static func trollStoreURL(for release: AppRelease, variant: AppRelease.Variant = .standard) -> URL? {
-        guard let package = release.url(for: variant)?.absoluteString,
-              let encoded = package.addingPercentEncoding(withAllowedCharacters: .alphanumerics) else { return nil }
+    /// Installs the exact IPA already downloaded into this app's update folder.
+    /// A file URL avoids TrollStore silently fetching the primary release URL when
+    /// the user actually downloaded the backup package.
+    static func trollStoreURL(for package: URL) -> URL? {
+        guard package.isFileURL,
+              FileManager.default.fileExists(atPath: package.path),
+              let encoded = package.absoluteString.addingPercentEncoding(withAllowedCharacters: .alphanumerics) else { return nil }
         return URL(string: "apple-magnifier://install?url=" + encoded)
     }
     /// TrollStore leaves a marker file next to the bundles it installs.
