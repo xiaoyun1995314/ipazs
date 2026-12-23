@@ -7,7 +7,7 @@
 **在 iPhone 和 iPad 上搜索、下载、安装你拥有的 App。**
 支持 iPhone、iPad、Apple TV 与 Mac 应用，包括历史版本与已下架应用。
 
-✨ **v2.5.8 修复版本更新直链下载** · 📢 **反馈与问题请在 GitHub Issues 提交**
+✨ **v2.6.0 正式版 · 优化版本更新直链下载** · 📢 **反馈与问题请在 GitHub Issues 提交**
 
 [![最新版本](https://img.shields.io/github/v/release/xiaoyun1995314/ipazs?label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC&logo=github&logoColor=white&labelColor=2E3136&color=3A6EA5)](https://github.com/xiaoyun1995314/ipazs/releases/latest)
 [![新版下载量](https://img.shields.io/github/downloads/xiaoyun1995314/ipazs/total?label=%E4%B8%8B%E8%BD%BD%E9%87%8F&logo=icloud&logoColor=white&labelColor=2E3136&color=2D8A68)](https://github.com/xiaoyun1995314/ipazs/releases)
@@ -39,7 +39,7 @@
   <img src="docs/images/zh/08-languages.jpg" width="24%" alt="阿拉伯语界面">
 </p>
 
-## 2.5.8 版本更新直链下载修复（Build 58）
+## 2.6.0 正式版更新（Build 60）
 
 本次版本修复 APP 内更新下载流程，统一使用 GitHub Release 原始下载直链，不再尝试第三方代理地址。
 
@@ -48,7 +48,7 @@
 - **移除第三方代理**：不再因代理节点异常或不可用导致更新下载失败。
 - **保留完整性校验与重试**：下载后继续执行 SHA256 校验，并保留失败重试和错误提示。
 
-**版本：** 2.5.8（Build 58）  
+**版本：** 2.6.0（Build 60）  
 **系统要求：** iOS / iPadOS 16.0 或更高版本。  
 **安装说明：** IPA 为未签名安装包，请使用自己的签名工具签名后安装。
 ---
