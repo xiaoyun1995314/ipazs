@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// A newer iPadn release: what changed, and its installation package.
+/// A newer ipazs release: what changed, and its installation package.
 struct AppUpdateView: View {
     @EnvironmentObject private var store: ToolStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -26,7 +26,7 @@ struct AppUpdateView: View {
         Form {
             Section {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("iPadn \(release.version)").font(.title2.weight(.bold))
+                    Text("ipazs \(release.version)").font(.title2.weight(.bold))
                     Text([release.published?.formatted(date: .abbreviated, time: .omitted),
                           selectedSize > 0 ? selectedSize.byteLabel : nil,
                           AppText.text("当前 \(AppUpdateService.currentVersion)")].compactMap { $0 }.joined(separator: " · "))
@@ -113,8 +113,8 @@ struct AppUpdateView: View {
                         Text("标准版含灵动岛实时活动与桌面小组件（签名需 2 个 App ID）；精简版移除扩展（只需 1 个 App ID），其余功能一致。")
                     }
                     Text(downloaded == nil
-                         ? "安装包未签名。点击「下载安装包」下载；如果下载失败或速度较慢，可尝试「下载安装包（备用）」。下载完成后，在分享面板中选择你安装 iPadn 时使用的签名工具。"
-                         : "安装包已保存在本机，离开这个页面也不用重新下载。点击「安装新版本」，然后在分享面板中选择你安装 iPadn 时使用的签名工具。")
+                         ? "安装包未签名。点击「下载安装包」下载；如果下载失败或速度较慢，可尝试「下载安装包（备用）」。下载完成后，在分享面板中选择你安装 ipazs 时使用的签名工具。"
+                         : "安装包已保存在本机，离开这个页面也不用重新下载。点击「安装新版本」，然后在分享面板中选择你安装 ipazs 时使用的签名工具。")
                 }
             }
 
@@ -125,7 +125,7 @@ struct AppUpdateView: View {
                 }
             }
         }
-        .navigationTitle("iPadn 更新")
+        .navigationTitle("ipazs 更新")
         .navigationBarTitleDisplayMode(.inline)
         .animation(reduceMotion ? nil : .compatibleSnappy(duration: 0.25), value: progress != nil)
         .animation(reduceMotion ? nil : .compatibleSnappy(duration: 0.25), value: downloaded != nil)
