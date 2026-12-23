@@ -142,7 +142,7 @@ enum AppUpdateService {
             guard let url = URL(string: address) else { continue }
             var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
             request.setValue(accept, forHTTPHeaderField: "Accept")
-            request.setValue("iPadn/" + currentVersion, forHTTPHeaderField: "User-Agent")
+            request.setValue("ipazs/" + currentVersion, forHTTPHeaderField: "User-Agent")
             do {
                 let (data, rawResponse) = try await session.data(for: request)
                 guard let response = rawResponse as? HTTPURLResponse else {
@@ -250,7 +250,7 @@ enum AppUpdateService {
     }
     static func packageFile(for release: AppRelease, variant: AppRelease.Variant = .standard) -> URL {
         let suffix = variant == .lite ? "-lite" : ""
-        return packageFolder.appendingPathComponent("iPadn-\(release.version)\(suffix).ipa")
+        return packageFolder.appendingPathComponent("ipazs-\(release.version)\(suffix).ipa")
     }
     /// The release's package if it was downloaded completely before.
     static func downloadedPackage(for release: AppRelease, variant: AppRelease.Variant = .standard) -> URL? {
@@ -304,7 +304,7 @@ enum AppUpdateService {
         let expectedDigest = release.sha256(for: variant)
         for candidate in downloadCandidates(for: url, expectedSHA256: expectedDigest) {
             try Task.checkCancellation()
-            let downloader = Downloader(target: folder.appendingPathComponent("iPadn.ipa"), progress: progress)
+            let downloader = Downloader(target: folder.appendingPathComponent("ipazs.ipa"), progress: progress)
             let configuration = URLSessionConfiguration.ephemeral
             // Fail over promptly when a public mirror is offline instead of waiting
             // indefinitely for connectivity; the request timeout is an inactivity timeout.
@@ -338,7 +338,7 @@ enum AppUpdateService {
         var kept = packageFolder
         try FileManager.default.createDirectory(at: kept, withIntermediateDirectories: true)
         // Remove stale packages from earlier versions while keeping sibling variant of current release.
-        let versionPrefix = "iPadn-\(release.version)"
+        let versionPrefix = "ipazs-\(release.version)"
         if let existing = try? FileManager.default.contentsOfDirectory(at: kept, includingPropertiesForKeys: nil) {
             for item in existing where !item.lastPathComponent.hasPrefix(versionPrefix) {
                 try? FileManager.default.removeItem(at: item)
