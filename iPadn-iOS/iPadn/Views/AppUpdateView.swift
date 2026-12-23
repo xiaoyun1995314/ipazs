@@ -279,11 +279,19 @@ struct AppUpdateView: View {
             throw UpdateInstallError.unavailable("所选签名证书已过期，请更换证书后再安装。")
         }
 
+        let selectedProfileAllowsCertificate: (SigningProfile) -> Bool = { candidate in
+            guard let allowed = candidate.certificates, !allowed.isEmpty else { return true }
+            guard let fingerprint = certificate.fingerprint?.replacingOccurrences(of: ":", with: "").uppercased() else { return false }
+            return allowed.contains {
+                $0.fingerprint?.replacingOccurrences(of: ":", with: "").uppercased() == fingerprint
+            }
+        }
         let profile: SigningProfile
         if let selected = signing.selectedProfile,
            selected.covers(bundleID: app.bundleID),
            selected.expiresAt == nil || selected.expiresAt! > Date(),
-           (certificate.teamID.isEmpty || selected.teamID.isEmpty || certificate.teamID == selected.teamID) {
+           (certificate.teamID.isEmpty || selected.teamID.isEmpty || certificate.teamID == selected.teamID),
+           selectedProfileAllowsCertificate(selected) {
             profile = selected
         } else if let matched = signing.bestProfile(for: app.bundleID, certificate: certificate) {
             profile = matched
