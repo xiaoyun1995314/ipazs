@@ -281,7 +281,7 @@ enum AppUpdateService {
         let candidates = downloadCandidates(for: url, expectedSHA256: expectedDigest)
         // Try each independent route twice. A short pause helps with transient
         // CDN/network resets without making the user restart the download.
-        for (index, candidate) in candidates.enumerated() {
+        for candidate in candidates {
             for attempt in 1...2 {
                 try Task.checkCancellation()
                 let downloader = Downloader(target: folder.appendingPathComponent("iPadn.ipa"), progress: progress)
@@ -318,7 +318,6 @@ enum AppUpdateService {
             if downloaded != nil { break }
             // Keep progress from a failed route from appearing as progress on the next.
             progress(0)
-            _ = index
         }
         guard let downloaded else {
             let detail = failures.suffix(6).joined(separator: "；")
@@ -398,8 +397,11 @@ enum AppUpdateService {
             progress(fraction)
         }
         func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
-            guard let response = downloadTask.response as? HTTPURLResponse, (200..<300).contains(response.statusCode) else {
-                finish(.failure(ToolError.message(AppText.text("下载失败，请稍后重试")))); return
+            guard let response = downloadTask.response as? HTTPURLResponse else {
+                finish(.failure(ToolError.message(AppText.text("下载服务器没有返回有效响应")))); return
+            }
+            guard (200..<300).contains(response.statusCode) else {
+                finish(.failure(HTTPStatusError(code: response.statusCode))); return
             }
             // The file is gone once this returns: move it now.
             do {
