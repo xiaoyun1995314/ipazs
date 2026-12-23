@@ -62,7 +62,7 @@ struct AppUpdateView: View {
                         if release.url(for: selectedVariant) != nil {
                             Button { download(usingBackup: false) } label: {
                                 HStack {
-                                    Label(progress == nil ? "主直链下载" : (usingBackupDownload ? "主直链下载" : "正在下载主直链…"), systemImage: "arrow.down.circle")
+                                    Label(progress == nil ? "下载安装包" : (usingBackupDownload ? "下载安装包" : "正在下载主直链…"), systemImage: "arrow.down.circle")
                                     Spacer()
                                     if let progress, !usingBackupDownload {
                                         if progress >= 0 {
@@ -78,7 +78,7 @@ struct AppUpdateView: View {
                         }
                         if release.backupURL(for: selectedVariant) != nil {
                             Button { download(usingBackup: true) } label: {
-                                Label(progress != nil && usingBackupDownload ? "正在下载备用直链…" : "备用直链下载", systemImage: "arrow.down.to.line")
+                                Label(progress != nil && usingBackupDownload ? "正在下载备用直链…" : "下载安装包（备用）", systemImage: "arrow.down.to.line")
                             }
                             .disabled(progress != nil)
                             .accessibilityIdentifier("update.backupDownload")
