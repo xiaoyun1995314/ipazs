@@ -270,7 +270,7 @@ struct AppUpdateView: View {
 
     /// Reuses the same certificate, provisioning-profile and Zsign engine as the Signing page.
     @MainActor
-    private func signUpdatePackage(_ package: URL, app: PackageInfo) async throws -> URL {
+    private func signUpdatePackage(_ package: URL, app: StoreApp) async throws -> URL {
         let signing = SigningStore.shared
         guard let certificate = signing.selectedCertificate else {
             throw UpdateInstallError.unavailable("尚未选择签名证书，请先到「签名中心 → 证书管理」选择证书。")
