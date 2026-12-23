@@ -178,7 +178,7 @@ enum AppUpdateService {
     /// If the source is unavailable or the version does not match, the normal GitHub update remains usable.
     private static func configuredBackupLinks(for version: String, session: URLSession) async -> (standard: URL?, lite: URL?) {
         guard let url = URL(string: "https://raw.githubusercontent.com/xiaoyun1995314/my-source/main/ipazs-update.json") else { return (nil, nil) }
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 5)
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         do {
             let (data, response) = try await session.data(for: request)
