@@ -1253,7 +1253,6 @@ enum SigningEngine {
     /// 主应用描述文件也参与匹配，但不会被强行套用到不匹配的扩展。
     private static func profileURL(for bundleID: String, request: SigningRequest) throws -> URL {
         var candidates: [(pattern: String, url: URL)] = []
-        candidates.append((request.profileURL.lastPathComponent, request.profileURL))
         for (pattern, path) in request.profileURLsByBundleIDPattern {
             candidates.append((pattern, URL(fileURLWithPath: path)))
         }
