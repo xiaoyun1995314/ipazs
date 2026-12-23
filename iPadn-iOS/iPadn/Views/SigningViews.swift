@@ -1007,14 +1007,12 @@ struct SigningSignView: View {
     /// 只把用户在「插件」页手动添加的插件交给签名注入流程。
     private var injectablePlugins: [DownloadJob] {
         manager.jobs.filter { candidate in
+            // 签名注入以插件库的显式登记 ID 和本地文件类型为准，不依赖 packageKind
+            // 的识别结果，避免历史任务或识别延迟将已添加的插件过滤为空。
             guard managedPluginIDs.contains(candidate.id),
                   candidate.rawFormat == nil, candidate.status == .completed,
                   let url = manager.fileURL(candidate) else { return false }
-            let kind = PackageKind(rawValue: candidate.packageKind ?? "") ?? .unknown
-            let ext = url.pathExtension.lowercased()
-            // 以文件扩展名和识别类型双重兜底，避免历史任务 packageKind 缺失/异常时插件被过滤。
-            guard ["dylib", "framework", "so", "bundle"].contains(ext) else { return false }
-            return kind.isPlugin && kind != .deb || ["dylib", "framework", "so", "bundle"].contains(ext)
+            return ["dylib", "framework", "so", "bundle"].contains(url.pathExtension.lowercased())
         }
     }
 
