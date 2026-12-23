@@ -5,7 +5,6 @@ import UIKit
 struct AppUpdateView: View {
     @EnvironmentObject private var store: ToolStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @ObservedObject private var signing = SigningStore.shared
     let release: AppRelease
     @State private var selectedVariant: AppRelease.Variant
     @State private var progress: Double?
@@ -120,7 +119,7 @@ struct AppUpdateView: View {
                     }
                     Text(downloaded == nil
                          ? "点击下载安装包。下载完成后可选择「安装」自动处理，或选择「分享」手动交给其他工具。"
-                         : "巨魔设备会调用现有 TrollStore 安装链接（由 TrollStore 从发布地址获取安装包）；普通设备会自动匹配证书并通过 OTA 发起安装。也可以单独分享安装包。")
+                         : "巨魔设备会调用现有 TrollStore 安装链接；其他设备会按「安装设置」中选定的方式发起安装。也可以单独分享安装包。")
                 }
             }
 
