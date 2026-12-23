@@ -341,10 +341,22 @@ struct AppUpdateView: View {
             throw UpdateInstallError.unavailable("无法从钥匙串读取证书密码，请重新导入证书。")
         }
 
+        var profileURLsByPattern: [String: String] = [:]
+        for candidate in signing.profiles {
+            guard !candidate.bundleIDPattern.isEmpty,
+                  candidate.expiresAt == nil || candidate.expiresAt! > Date(),
+                  certificate.teamID.isEmpty || candidate.teamID.isEmpty || candidate.teamID == certificate.teamID,
+                  selectedProfileAllowsCertificate(candidate) else { continue }
+            profileURLsByPattern[candidate.bundleIDPattern] = signing.profileURL(for: candidate).path
+        }
+        // 确保当前用于主应用的描述文件也进入扩展匹配候选集。
+        profileURLsByPattern[profile.bundleIDPattern] = profileURL.path
+
         let request = SigningRequest(
             ipaURL: package,
             certificateURL: certificateURL,
             profileURL: profileURL,
+            profileURLsByBundleIDPattern: profileURLsByPattern,
             password: password,
             sourceName: app.name,
             embedProvision: true,
