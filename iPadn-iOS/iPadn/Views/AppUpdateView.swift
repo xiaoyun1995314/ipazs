@@ -225,23 +225,26 @@ struct AppUpdateView: View {
                     try PackageService.inspect(package)
                 }.value
 
-                // All non-TrollStore installation paths receive a newly signed copy of this download.
-                let signedPackage = try await signUpdatePackage(package, app: app)
                 let job = DownloadJob(
                     app: StoreApp(id: app.bundleID, name: app.name, bundleID: app.bundleID, version: app.version),
                     status: .completed
                 )
 
+                // Native installation is a device-side install channel and does not need a
+                // provisioning profile; keep the exact downloaded IPA for this route.
                 if store.settings.usesNativeInstallation {
-                    let outcome = try await NativeInstaller.install(package: signedPackage, bundleID: app.bundleID) { _ in }
+                    let outcome = try await NativeInstaller.install(package: package, bundleID: app.bundleID) { _ in }
                     guard outcome.after?.installed ?? true else {
-                        throw UpdateInstallError.unavailable("原生安装没有完成，已签名的新版 IPA 已保留。")
+                        throw UpdateInstallError.unavailable("原生安装没有完成，下载的新版 IPA 已保留。")
                     }
                     AppUpdateService.markPendingInstall(version: release.version)
-                    store.infoMessage = AppText.text(outcome.upgraded ? "新版已签名并发起覆盖安装，请等待系统完成。" : "新版已签名并发起安装，请等待系统完成。")
+                    store.infoMessage = AppText.text(outcome.upgraded ? "已发起新版覆盖安装，请等待系统完成。" : "已发起新版安装，请等待系统完成。")
                     return
                 }
 
+                // OTA/certificate installation requires a signed IPA. Sign this exact
+                // download with the saved certificate and matching provisioning profile.
+                let signedPackage = try await signUpdatePackage(package, app: app)
                 let installURL: URL
                 if store.settings.automaticInstallation {
                     installURL = try await store.installation.automaticInstallURL(job: job, file: signedPackage)
