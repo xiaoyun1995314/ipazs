@@ -84,7 +84,7 @@ struct AppUpdateView: View {
                                 Text("已下载").font(.caption).foregroundStyle(.secondary)
                             }
                         }
-                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .frame(maxWidth: .infinity).frame(height: 64)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.bordered)
@@ -105,7 +105,7 @@ struct AppUpdateView: View {
                                 Text("已下载").font(.caption).foregroundStyle(.secondary)
                             }
                         }
-                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .frame(maxWidth: .infinity).frame(height: 64)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.bordered)
