@@ -1,3 +1,29 @@
+## ipazs 2.6.0 (Build 60)
+
+This release finalizes the direct GitHub Release download flow for in-app updates.
+
+- Uses the matching GitHub Release IPA asset URL when a newer version is detected, without third-party proxy routes.
+- Retains SHA-256 integrity verification, download retries and failure feedback before installation.
+
+**Version:** 2.6.0 (Build 60)  
+**Requirements:** iOS / iPadOS 16.0 or later.  
+**Installation:** The IPA is unsigned. Sign it with your own signing tool before installing.
+
+---
+
+## ipazs 2.6.0（Build 60）
+
+本次正式版完善 APP 内版本更新下载流程，统一使用 GitHub Release 原始下载直链。
+
+- 检测到新版后，直接获取对应 GitHub Release IPA 下载直链，不再尝试第三方代理地址。
+- 保留 SHA256 文件完整性校验、下载重试和错误提示，下载完成后再进入安装流程。
+
+**版本：** 2.6.0（Build 60）  
+**系统要求：** iOS / iPadOS 16.0 或更高版本。  
+**安装说明：** IPA 为未签名安装包，请使用自己的签名工具签名后安装。
+
+---
+
 ## ipazs 2.5.6 (Build 55)
 
 This release improves the in-app administrator entry for 訫云 software source and cleans up duplicate project links.
