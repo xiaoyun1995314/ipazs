@@ -3072,3 +3072,5 @@
 	};
 	rootObject = 985959785319747668373CC6;
 }
+
+// Formal release trigger: ipazs 2.6.0 (Build 60).
