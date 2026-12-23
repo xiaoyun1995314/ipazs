@@ -6,8 +6,10 @@ on:
     branches:
       - "开发与优化"
     paths:
+      - ".github/workflows/ios-test-build.yml"
       - "iPadn-iOS/iPadn/Views/AccountsView.swift"
       - "iPadn-iOS/iPadn/Views/SharedViews.swift"
+      - "iPadn-iOS/iPadn/Views/AppUpdateView.swift"
 
 permissions:
   contents: read
