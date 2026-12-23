@@ -146,7 +146,7 @@ struct AppUpdateView: View {
                 share = SharedFile(url: file)
             } catch {
                 progress = nil
-                if !(error is CancellationError) { store.errorMessage = AppText.text("下载安装包失败：\\(error.localizedDescription)") }
+                if !(error is CancellationError) { store.errorMessage = AppText.text("下载安装包失败：\(error.localizedDescription)") }
             }
         }
     }
