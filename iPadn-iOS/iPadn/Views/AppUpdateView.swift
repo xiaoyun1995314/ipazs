@@ -68,45 +68,43 @@ struct AppUpdateView: View {
                     .accessibilityIdentifier("update.install")
 
                     HStack(spacing: 10) {
-                        if release.url(for: selectedVariant) != nil {
-                            Button {
-                                download(usingBackup: false)
-                            } label: {
-                                VStack(spacing: 5) {
-                                    Label("下载安装包", systemImage: "arrow.down.circle")
-                                    if let progress, !usingBackupDownload {
-                                        Text(progress >= 0 ? "\(Int(progress * 100))%" : "正在接收…")
-                                            .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                                    } else if downloaded != nil {
-                                        Text("已下载").font(.caption).foregroundStyle(.secondary)
-                                    }
+                        Button {
+                            download(usingBackup: false)
+                        } label: {
+                            VStack(spacing: 5) {
+                                Label("下载安装包", systemImage: "arrow.down.circle")
+                                if let progress, !usingBackupDownload {
+                                    Text(progress >= 0 ? "\(Int(progress * 100))%" : "正在接收…")
+                                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                } else if downloaded != nil {
+                                    Text("已下载").font(.caption).foregroundStyle(.secondary)
                                 }
-                                .frame(maxWidth: .infinity, minHeight: 48)
-                                .contentShape(Rectangle())
                             }
-                            .buttonStyle(.bordered)
-                            .accessibilityIdentifier("update.download")
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                            .contentShape(Rectangle())
                         }
+                        .buttonStyle(.bordered)
+                        .disabled(release.url(for: selectedVariant) == nil || progress != nil || installing)
+                        .accessibilityIdentifier("update.download")
 
-                        if release.backupURL(for: selectedVariant) != nil {
-                            Button {
-                                download(usingBackup: true)
-                            } label: {
-                                VStack(spacing: 5) {
-                                    Label("下载安装包（备用）", systemImage: "arrow.down.to.line")
-                                    if let progress, usingBackupDownload {
-                                        Text(progress >= 0 ? "\(Int(progress * 100))%" : "正在接收…")
-                                            .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                                    } else if downloaded != nil {
-                                        Text("已下载").font(.caption).foregroundStyle(.secondary)
-                                    }
+                        Button {
+                            download(usingBackup: true)
+                        } label: {
+                            VStack(spacing: 5) {
+                                Label("下载安装包（备用）", systemImage: "arrow.down.to.line")
+                                if let progress, usingBackupDownload {
+                                    Text(progress >= 0 ? "\(Int(progress * 100))%" : "正在接收…")
+                                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                } else if downloaded != nil {
+                                    Text("已下载").font(.caption).foregroundStyle(.secondary)
                                 }
-                                .frame(maxWidth: .infinity, minHeight: 48)
-                                .contentShape(Rectangle())
                             }
-                            .buttonStyle(.bordered)
-                            .accessibilityIdentifier("update.backupDownload")
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                            .contentShape(Rectangle())
                         }
+                        .buttonStyle(.bordered)
+                        .disabled(release.backupURL(for: selectedVariant) == nil || progress != nil || installing)
+                        .accessibilityIdentifier("update.backupDownload")
                     }
                     .disabled(progress != nil || installing)
 
