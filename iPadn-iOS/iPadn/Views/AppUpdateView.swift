@@ -213,7 +213,7 @@ struct AppUpdateView: View {
             do {
                 let file = try await AppUpdateService.download(release, variant: variant, usingBackup: usingBackup) { value in
                     // A late report must not bring back a finished download's bar.
-                    Task { @MainActor in if progress != nil { progress = value } }
+                    Task { @MainActor in if progress != nil && usingBackupDownload == usingBackup { progress = value } }
                 }
                 progress = nil
                 downloaded = file
