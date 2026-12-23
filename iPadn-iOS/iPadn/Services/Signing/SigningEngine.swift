@@ -37,6 +37,8 @@ struct SigningRequest: Sendable {
     /// 可选的额外描述文件，键为 Bundle ID 规则（支持末尾 * 通配符）。
     /// 未提供时保持原有单描述文件签名行为。
     var profileURLsByBundleIDPattern: [String: String] = [:]
+    /// 主描述文件对应的 Bundle ID 规则；空值表示沿用旧版统一描述文件行为。
+    var primaryProfileBundleIDPattern: String = ""
     let password: String
     /// 原始应用名（签名前），用于给输出文件命名；可空。
     var sourceName: String = ""
@@ -1253,12 +1255,17 @@ enum SigningEngine {
     /// 主应用描述文件也参与匹配，但不会被强行套用到不匹配的扩展。
     private static func profileURL(for bundleID: String, request: SigningRequest) throws -> URL {
         var candidates: [(pattern: String, url: URL)] = []
+        if !request.primaryProfileBundleIDPattern.isEmpty {
+            candidates.append((request.primaryProfileBundleIDPattern, request.profileURL))
+        } else {
+            // 兼容签名中心其他既有入口：未提供主规则时保持旧版统一描述文件行为。
+            candidates.append(("*", request.profileURL))
+        }
         for (pattern, path) in request.profileURLsByBundleIDPattern {
             candidates.append((pattern, URL(fileURLWithPath: path)))
         }
         let matching = candidates.filter { candidate in
-            let pattern = candidate.pattern == request.profileURL.lastPathComponent ? "" : candidate.pattern
-            let normalized = pattern.trimmingCharacters(in: .whitespacesAndNewlines)
+            let normalized = candidate.pattern.trimmingCharacters(in: .whitespacesAndNewlines)
             let matches: Bool
             if normalized.isEmpty {
                 matches = false
