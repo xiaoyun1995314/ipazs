@@ -50,7 +50,7 @@ struct AppUpdateView: View {
             }
 
             Section {
-                if release.url(for: selectedVariant) != nil || release.backupURL(for: selectedVariant) != nil {
+                if true {
                     Button {
                         if let downloaded {
                             installDownloaded(downloaded)
