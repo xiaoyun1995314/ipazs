@@ -78,7 +78,7 @@ struct AppUpdateView: View {
                         }
                         if release.backupURL(for: selectedVariant) != nil {
                             Button { download(usingBackup: true) } label: {
-                                Label(progress != nil && usingBackupDownload ? "正在下载备用直链…" : "下载安装包（备用）", systemImage: "arrow.down.to.line")
+                                Label(progress != nil && usingBackupDownload ? "正在下载备用安装包…" : "下载安装包（备用）", systemImage: "arrow.down.to.line")
                             }
                             .disabled(progress != nil)
                             .accessibilityIdentifier("update.backupDownload")
@@ -113,8 +113,8 @@ struct AppUpdateView: View {
                         Text("标准版含灵动岛实时活动与桌面小组件（签名需 2 个 App ID）；精简版移除扩展（只需 1 个 App ID），其余功能一致。")
                     }
                     Text(downloaded == nil
-                         ? "安装包未签名。默认使用主下载直链；如果主直链速度较慢或无法下载，可尝试备用直链。下载后在分享面板中选择你安装 iPadn 时用的签名工具。"
-                         : "安装包已保存在本机，离开这个页面也不用重新下载。点「安装新版本」后，在分享面板中选择你安装 iPadn 时用的签名工具。")
+                         ? "安装包未签名。点击「下载安装包」下载；如果下载失败或速度较慢，可尝试「下载安装包（备用）」。下载完成后，在分享面板中选择你安装 iPadn 时使用的签名工具。"
+                         : "安装包已保存在本机，离开这个页面也不用重新下载。点击「安装新版本」，然后在分享面板中选择你安装 iPadn 时使用的签名工具。")
                 }
             }
 
