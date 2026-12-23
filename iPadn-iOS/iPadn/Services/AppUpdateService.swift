@@ -175,18 +175,16 @@ enum AppUpdateService {
     /// Reads optional per-version backup IPA links from the software-source admin data.
     /// If the source is unavailable or the version does not match, the normal GitHub update remains usable.
     private static func configuredBackupLinks(for version: String, session: URLSession) async -> (standard: URL?, lite: URL?) {
-        guard let url = URL(string: "https://raw.githubusercontent.com/xiaoyun1995314/my-source/main/appstore.json") else { return (nil, nil) }
+        guard let url = URL(string: "https://raw.githubusercontent.com/xiaoyun1995314/my-source/main/ipazs-update.json") else { return (nil, nil) }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 5)
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         do {
             let (data, response) = try await session.data(for: request)
             guard (response as? HTTPURLResponse)?.statusCode == 200,
-                  let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let apps = root["apps"] as? [[String: Any]],
-                  let app = apps.first(where: { ($0["bundleID"] as? String) == "app.local.ipazs" || ($0["name"] as? String)?.lowercased() == "ipazs" }),
-                  (app["version"] as? String) == version else { return (nil, nil) }
+                  let config = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  (config["version"] as? String) == version else { return (nil, nil) }
             func safeHTTPSURL(_ key: String) -> URL? {
-                guard let raw = app[key] as? String,
+                guard let raw = config[key] as? String,
                       let candidate = URL(string: raw),
                       candidate.scheme?.lowercased() == "https",
                       candidate.host != nil, candidate.user == nil, candidate.password == nil else { return nil }
