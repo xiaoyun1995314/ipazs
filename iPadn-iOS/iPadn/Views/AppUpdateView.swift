@@ -57,23 +57,6 @@ struct AppUpdateView: View {
             }
 
             Section {
-                Button {
-                    if let downloaded {
-                        installDownloaded(downloaded)
-                    } else {
-                        download(usingBackup: false, installWhenFinished: true)
-                    }
-                } label: {
-                    HStack {
-                        Label(installing ? "正在准备安装…" : "安装", systemImage: "arrow.down.app")
-                        Spacer()
-                        if installing { ProgressView() }
-                        else if downloaded != nil { Text("已下载").font(.subheadline).foregroundStyle(.secondary) }
-                    }
-                }
-                .disabled(installing || downloading != nil || switchingDownload)
-                .accessibilityIdentifier("update.install")
-
                 HStack(spacing: 10) {
                     Button {
                         requestDownload(usingBackup: false)
@@ -144,6 +127,23 @@ struct AppUpdateView: View {
                     .padding(.vertical, 4)
                     .transition(.opacity)
                 }
+
+                Button {
+                    if let downloaded {
+                        installDownloaded(downloaded)
+                    } else {
+                        download(usingBackup: false, installWhenFinished: true)
+                    }
+                } label: {
+                    HStack {
+                        Label(installing ? "正在准备安装…" : "安装", systemImage: "arrow.down.app")
+                        Spacer()
+                        if installing { ProgressView() }
+                        else if downloaded != nil { Text("已下载").font(.subheadline).foregroundStyle(.secondary) }
+                    }
+                }
+                .disabled(installing || downloading != nil || switchingDownload)
+                .accessibilityIdentifier("update.install")
 
                 if let downloaded {
                     Button {
