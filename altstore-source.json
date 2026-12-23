@@ -30,6 +30,24 @@
       ],
       "versions": [
         {
+          "version": "2.6.0",
+          "buildVersion": "60",
+          "date": "2026-12-23T03:09:12.948Z",
+          "localizedDescription": "## ipazs 2.6.0（Build 60）\n\n本次版本修复 APP 内更新下载流程，统一使用 GitHub Release 原始下载直链，不再尝试第三方代理地址。\n\n【更新下载】\n• 新版检测后直接获取 GitHub Release 原始 IPA 下载直链，不再尝试第三方代理地址。\n• 保留 SHA256 文件完整性校验、下载重试和错误提示，下载完成后再进入安装流程。\n\n版本：2.6.0（Build 60）\n系统要求：iOS / iPadOS 16.0 或更高版本。\nIPA 为未签名安装包，请使用自己的签名工具签名后安装。",
+          "downloadURL": "https://github.com/xiaoyun1995314/ipazs/releases/download/v2.6.0/ipazs-2.6.0.ipa",
+          "size": 53122219,
+          "minOSVersion": "16.0"
+        },
+        {
+          "version": "2.5.6",
+          "buildVersion": "55",
+          "date": "2026-12-22T23:55:37.711Z",
+          "localizedDescription": "## ipazs 2.5.6（Build 55）\n\n本次版本完善訫云软件源后台管理入口与关于页项目链接，优化 APP 内后台访问体验。\n\n【后台管理】\n• APP 后台入口统一为「【后台-管理】」，增加独立入口密码验证；验证状态持久保存，主动退出或入口密码变更后需重新验证。\n• 后台管理页面直接在 APP 内打开，保留返回、刷新和退出登录操作，不再显示外部浏览器打开入口。\n• 优化后台验证页布局与视觉样式，采用玻璃材质卡片和管理员专用入口提示。\n\n【关于页】\n• 移除「项目链接」区域重复的 GitHub 项目主页与开源许可证入口，保留「开源信息」中的项目源码及 GPL-2.0-or-later 协议信息。\n• 清理关于页中已移除的英文 README 页面入口。\n\n版本：2.5.6（Build 55）\n系统要求：iOS / iPadOS 16.0 或更高版本。\nIPA 为未签名安装包，请使用自己的签名工具签名后安装。",
+          "downloadURL": "https://github.com/xiaoyun1995314/ipazs/releases/download/v2.5.6/ipazs-2.5.6.ipa",
+          "size": 53122542,
+          "minOSVersion": "16.0"
+        },
+        {
           "version": "2.5.5",
           "buildVersion": "54",
           "date": "2026-12-21T18:05:04.595Z",
@@ -234,18 +252,18 @@
           "NSLocalNetworkUsageDescription": "Loads signing resources and serves installation packages over this device's loopback address, and finds this device's installation service."
         }
       },
-      "version": "2.5.5",
-      "versionDate": "2026-12-21T18:05:04.595Z",
-      "versionDescription": "## ipazs 2.5.5（Build 54）\n\n本次版本优化 App Store 页面与分类浏览体验，增加类目内搜索，调整 Today 内容区，并完善关于页源码来源标注及 IPA、插件、证书、描述文件和 ZIP 导入管理。\n\n**系统要求：** iOS / iPadOS 16.0 或更高版本。\n**安装说明：** IPA 为未签名安装包，请使用自己的签名工具签名后安装。",
+      "version": "2.6.0",
+      "versionDate": "2026-12-23T03:09:12.948Z",
+      "versionDescription": "## ipazs 2.6.0（Build 60）\n\n本次版本修复 APP 内更新下载流程，统一使用 GitHub Release 原始下载直链，不再尝试第三方代理地址。\n\n【更新下载】\n• 新版检测后直接获取 GitHub Release 原始 IPA 下载直链，不再尝试第三方代理地址。\n• 保留 SHA256 文件完整性校验、下载重试和错误提示，下载完成后再进入安装流程。\n\n版本：2.6.0（Build 60）\n系统要求：iOS / iPadOS 16.0 或更高版本。\nIPA 为未签名安装包，请使用自己的签名工具签名后安装。",
       "downloadURL": "https://github.com/xiaoyun1995314/ipazs/releases/download/v2.5.0/ipazs-2.5.0.ipa",
-      "size": 53080004,
+      "size": 53122219,
       "description": "ipazs 是一款面向 iPhone 和 iPad 的免费、开源、无广告应用管理与侧载工具，支持 App Store 应用搜索、已购记录与已下架应用找回、历史版本查询、多地区价格比较、第三方 AltStore / SideStore 软件源、TestFlight 测试应用下载，以及 IPA 下载、管理、解密、签名和安装。支持 iOS / iPadOS 16 及以上系统，提供 11 种界面语言。\n\n主要功能：\n• 搜索 App Store 应用、查看历史版本与多地区价格\n• 浏览购买历史，找回已下架或当前地区不可用的应用\n• 添加和管理 AltStore / SideStore 格式的第三方软件源\n• 独立管理 TestFlight 测试应用，支持下载与后台续传\n• 管理下载任务、导入 IPA，并通过本机配对进行原生安装\n• 在专业模式下检查、解密和签名 IPA，管理证书、描述文件及插件注入\n\nipazs 为免费开源项目，与 Apple Inc. 无关。部分 TestFlight、解密及安装功能受 Apple 服务端策略、账号资格和设备环境限制。安装包未签名，请使用自己的签名工具签名后安装。"
     }
   ],
   "news": [],
-  "version": "2.5.5",
-  "versionDate": "2026-12-21T18:05:04.595Z",
-  "versionDescription": "## ipazs 2.5.5（Build 54）\n\n本次版本优化 App Store 页面与分类浏览体验，增加类目内搜索，调整 Today 内容区，并完善关于页源码来源标注及 IPA、插件、证书、描述文件和 ZIP 导入管理。\n\n**系统要求：** iOS / iPadOS 16.0 或更高版本。\n**安装说明：** IPA 为未签名安装包，请使用自己的签名工具签名后安装。",
-  "downloadURL": "https://github.com/xiaoyun1995314/ipazs/releases/download/v2.5.5/ipazs-2.5.5.ipa",
-  "size": 53080004
+  "version": "2.6.0",
+  "versionDate": "2026-12-23T03:09:12.948Z",
+  "versionDescription": "## ipazs 2.6.0（Build 60）\n\n本次版本修复 APP 内更新下载流程，统一使用 GitHub Release 原始下载直链，不再尝试第三方代理地址。\n\n【更新下载】\n• 新版检测后直接获取 GitHub Release 原始 IPA 下载直链，不再尝试第三方代理地址。\n• 保留 SHA256 文件完整性校验、下载重试和错误提示，下载完成后再进入安装流程。\n\n版本：2.6.0（Build 60）\n系统要求：iOS / iPadOS 16.0 或更高版本。\nIPA 为未签名安装包，请使用自己的签名工具签名后安装。",
+  "downloadURL": "https://github.com/xiaoyun1995314/ipazs/releases/download/v2.6.0/ipazs-2.6.0.ipa",
+  "size": 53122219
 }

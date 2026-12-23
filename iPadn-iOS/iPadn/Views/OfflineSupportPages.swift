@@ -102,42 +102,6 @@ struct OfflineSupportPageView: View {
         }
     }
 
-    private var englishOverview: some View {
-        Group {
-            panel {
-                heading("ipazs User Guide", "Current features and instructions")
-                paragraph("ipazs helps you search, download, install and manage App Store apps for iPhone, iPad, Apple TV and Mac. Requires iOS / iPadOS 16.0 or later.")
-            }
-            panel {
-                heading("Key features")
-                bullet("Search and Discover", "Search by app name, App ID or App Store URL. Switch storefronts and device platforms, and browse charts.")
-                bullet("Version history and watchlist", "Review release dates, package sizes and release notes, download older versions, and follow app updates, price drops and availability.")
-                bullet("Download manager", "Pause, resume and retry downloads, monitor speed and ETA, and configure Wi-Fi-only downloads or automatic installation.")
-                bullet("Purchased apps and accounts", "Browse apps acquired by your account, batch-download or back up available items, and switch between saved Apple Accounts.")
-                bullet("Installation and on-device apps", "Choose one-tap, native, local-certificate or proxy installation; inspect installed apps and check for updates.")
-                bullet("Sources and Signing Center", "Browse app sources and manage IPAs, certificates, provisioning profiles, plugins and ZIP archives.")
-                bullet("Pro mode", "Browse and extract package contents, compare versions, and locally decrypt and verify eligible FairPlay-protected IPAs.")
-                bullet("More", "Download Mac PKG packages, transfer files over Wi-Fi, compare regional prices, and use widgets, Shortcuts, app lock and backup tools.")
-            }
-            panel {
-                heading("Getting started")
-                bullet("1. Get ipazs", "Download the latest unsigned IPA from GitHub Releases. A lite build is available when App ID limits are a concern.")
-                bullet("2. Sign and install", "Sign the IPA with your own signing tool or developer certificate, then install it on your device.")
-                bullet("3. Sign in", "Open Account and sign in with your Apple Account. Enter a verification code from a trusted device when requested.")
-                bullet("4. Find an app", "Search by name, App ID or App Store URL. Tap Get for the latest version or choose an older version from its details.")
-                bullet("5. Manage downloads", "Use Downloads to monitor tasks, then install or share completed packages.")
-            }
-            panel {
-                heading("Your data")
-                paragraph("Account information is stored on your device. Downloaded and decrypted packages are not uploaded. Backups are created only when you explicitly export them. Never share account tokens, pairing files or unredacted diagnostics.")
-            }
-            panel {
-                heading("Important")
-                paragraph("Apple only serves apps your account is licensed to download. TestFlight, signing and installation are subject to Apple's server policies, certificate status, device pairing and OS requirements.")
-            }
-        }
-    }
-
     private var testFlightGuide: some View {
         Group {
             panel {

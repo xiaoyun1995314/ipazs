@@ -335,40 +335,53 @@ enum AppUpdateService {
         defer { try? FileManager.default.removeItem(at: folder) }
         var downloaded: URL?
         var lastError: Error = URLError(.badServerResponse)
+        var failures: [String] = []
         let expectedDigest = release.sha256(for: variant)
-        for candidate in downloadCandidates(for: url, expectedSHA256: expectedDigest) {
-            try Task.checkCancellation()
-            let downloader = Downloader(target: folder.appendingPathComponent("ipazs.ipa"), progress: progress)
-            let configuration = URLSessionConfiguration.ephemeral
-            // Fail over promptly when a public mirror is offline instead of waiting
-            // indefinitely for connectivity; the request timeout is an inactivity timeout.
-            configuration.timeoutIntervalForRequest = 30
-            configuration.timeoutIntervalForResource = 15 * 60
-            configuration.waitsForConnectivity = false
-            let session = URLSession(configuration: configuration, delegate: downloader, delegateQueue: nil)
-            do {
-                let file = try await withTaskCancellationHandler {
-                    try await withCheckedThrowingContinuation { continuation in
-                        downloader.start(session: session, url: candidate, continuation: continuation)
+        let candidates = downloadCandidates(for: url, expectedSHA256: expectedDigest)
+        // Try each independent route twice. A short pause helps with transient
+        // CDN/network resets without making the user restart the download.
+        for candidate in candidates {
+            for attempt in 1...2 {
+                try Task.checkCancellation()
+                let downloader = Downloader(target: folder.appendingPathComponent("ipazs.ipa"), progress: progress)
+                let configuration = URLSessionConfiguration.ephemeral
+                configuration.timeoutIntervalForRequest = 30
+                configuration.timeoutIntervalForResource = 15 * 60
+                configuration.waitsForConnectivity = false
+                let session = URLSession(configuration: configuration, delegate: downloader, delegateQueue: nil)
+                do {
+                    let file = try await withTaskCancellationHandler {
+                        try await withCheckedThrowingContinuation { continuation in
+                            downloader.start(session: session, url: candidate, continuation: continuation)
+                        }
+                    } onCancel: {
+                        downloader.cancel(session: session)
                     }
-                } onCancel: {
-                    downloader.cancel(session: session)
+                    session.finishTasksAndInvalidate()
+                    if let expectedDigest, try !Self.matchesSHA256(file, expected: expectedDigest) {
+                        try? FileManager.default.removeItem(at: file)
+                        lastError = ToolError.message(AppText.text("安装包完整性校验失败"))
+                        failures.append("\(candidate.host ?? "download"): SHA-256 mismatch")
+                        continue
+                    }
+                    downloaded = file
+                    break
+                } catch {
+                    session.invalidateAndCancel()
+                    lastError = error
+                    failures.append("\(candidate.host ?? "download") #\(attempt): \(AppleAuthentication.errorCode(error))")
+                    if Task.isCancelled { throw CancellationError() }
+                    if attempt == 1 { try await Task.sleep(nanoseconds: 700_000_000) }
                 }
-                session.finishTasksAndInvalidate()
-                if let expectedDigest, try !Self.matchesSHA256(file, expected: expectedDigest) {
-                    try? FileManager.default.removeItem(at: file)
-                    lastError = URLError(.cannotDecodeContentData)
-                    continue
-                }
-                downloaded = file
-                break
-            } catch {
-                session.invalidateAndCancel()
-                lastError = error
-                if Task.isCancelled { throw CancellationError() }
             }
+            if downloaded != nil { break }
+            // Keep progress from a failed route from appearing as progress on the next.
+            progress(0)
         }
-        guard let downloaded else { throw lastError }
+        guard let downloaded else {
+            let detail = failures.suffix(6).joined(separator: "；")
+            throw ToolError.message(AppText.text("所有下载线路均失败。\(detail.isEmpty ? lastError.localizedDescription : detail)"))
+        }
         var kept = packageFolder
         try FileManager.default.createDirectory(at: kept, withIntermediateDirectories: true)
         // Remove stale packages from earlier versions while keeping sibling variant of current release.

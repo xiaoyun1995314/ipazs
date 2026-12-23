@@ -1,3 +1,64 @@
+## ipazs 2.6.0 (Build 60)
+
+This release finalizes the direct GitHub Release download flow for in-app updates.
+
+- Uses the matching GitHub Release IPA asset URL when a newer version is detected, without third-party proxy routes.
+- Retains SHA-256 integrity verification, download retries and failure feedback before installation.
+
+**Version:** 2.6.0 (Build 60)  
+**Requirements:** iOS / iPadOS 16.0 or later.  
+**Installation:** The IPA is unsigned. Sign it with your own signing tool before installing.
+
+---
+
+## ipazs 2.6.0（Build 60）
+
+本次正式版完善 APP 内版本更新下载流程，统一使用 GitHub Release 原始下载直链。
+
+- 检测到新版后，直接获取对应 GitHub Release IPA 下载直链，不再尝试第三方代理地址。
+- 保留 SHA256 文件完整性校验、下载重试和错误提示，下载完成后再进入安装流程。
+
+**版本：** 2.6.0（Build 60）  
+**系统要求：** iOS / iPadOS 16.0 或更高版本。  
+**安装说明：** IPA 为未签名安装包，请使用自己的签名工具签名后安装。
+
+---
+
+## ipazs 2.5.6 (Build 55)
+
+This release improves the in-app administrator entry for 訫云 software source and cleans up duplicate project links.
+
+- Renames the app's administrator entry to **【后台-管理】** and adds a dedicated password gate with a persistent authorized state until logout or password change.
+- Opens the management page inside ipazs, retaining back, refresh and logout controls while removing the external-browser launch control.
+- Refines the administrator verification screen with a glass-material card and clearer administrator-only labeling.
+- Removes duplicate GitHub repository and license links from the Project Links section while retaining the source repository and GPL-2.0-or-later license under Open Source Information.
+- Removes the obsolete English README page route from the About section.
+
+**Version:** 2.5.6 (Build 55)  
+**Requirements:** iOS / iPadOS 16.0 or later.  
+**Installation:** The IPA is unsigned. Sign it with your own signing tool before installing.
+
+---
+
+## ipazs 2.5.6（Build 55）
+
+本次版本完善訫云软件源后台管理入口与关于页项目链接，优化 APP 内后台访问体验。
+
+### 后台管理
+- APP 后台入口统一为「【后台-管理】」，增加独立入口密码验证；验证状态持久保存，主动退出或入口密码变更后需重新验证。
+- 后台管理页面直接在 APP 内打开，保留返回、刷新和退出登录操作，不再显示外部浏览器打开入口。
+- 优化后台验证页布局与视觉样式，采用玻璃材质卡片和管理员专用入口提示。
+
+### 关于页
+- 移除「项目链接」区域重复的 GitHub 项目主页与开源许可证入口，保留「开源信息」中的项目源码及 GPL-2.0-or-later 协议信息。
+- 清理关于页中已移除的英文 README 页面入口。
+
+**版本：** 2.5.6（Build 55）  
+**系统要求：** iOS / iPadOS 16.0 或更高版本。  
+**安装说明：** IPA 为未签名安装包，请使用自己的签名工具签名后安装。
+
+---
+
 ## ipazs 2.5.5 (Build 54)
 
 This release improves App Store browsing, category search, the Today content area and package-import management.
