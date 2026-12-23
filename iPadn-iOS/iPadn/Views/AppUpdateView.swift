@@ -322,22 +322,24 @@ struct AppUpdateView: View {
                 $0.fingerprint?.replacingOccurrences(of: ":", with: "").uppercased() == fingerprint
             }
         }
+        // 更新页沿用签名中心的凭据选择方式：用户选中的有效描述文件就是签名配置，
+        // 不用下载 IPA 的原始 Bundle ID 反向筛掉用户自己的描述文件。
+        let isUsableProfile: (SigningProfile) -> Bool = { candidate in
+            (candidate.expiresAt == nil || candidate.expiresAt! > Date()) &&
+            (certificate.teamID.isEmpty || candidate.teamID.isEmpty || certificate.teamID == candidate.teamID) &&
+            selectedProfileAllowsCertificate(candidate)
+        }
         let profile: SigningProfile
-        if let selected = signing.selectedProfile,
-           selected.covers(bundleID: app.bundleID),
-           selected.expiresAt == nil || selected.expiresAt! > Date(),
-           (certificate.teamID.isEmpty || selected.teamID.isEmpty || certificate.teamID == selected.teamID),
-           selectedProfileAllowsCertificate(selected) {
+        if let selected = signing.selectedProfile, isUsableProfile(selected) {
             profile = selected
-        } else if let matched = signing.bestProfile(for: app.bundleID, certificate: certificate) {
-            profile = matched
+        } else if let fallback = signing.profiles
+            .filter(isUsableProfile)
+            .sorted(by: { ($0.expiresAt ?? .distantFuture) > ($1.expiresAt ?? .distantFuture) })
+            .first {
+            profile = fallback
         } else {
-            let availablePatterns = signing.profiles.map(\.bundleIDPattern).filter { !$0.isEmpty }.sorted()
-            let profileDetails = availablePatterns.isEmpty
-                ? "当前没有已导入的描述文件。" 
-                : "已导入描述文件的 Bundle ID 规则：\(availablePatterns.joined(separator: "、"))。" 
             throw UpdateInstallError.unavailable(
-                "找不到适用于新版 IPA 主应用的有效描述文件。实际 Bundle ID：\(app.bundleID)。\(profileDetails)请确认描述文件的 App ID 与此 Bundle ID 匹配，并且证书、Team ID 和有效期均正确。" 
+                "当前选择的签名证书没有可用的描述文件。请在「签名中心 → 证书管理」导入与该证书匹配且未过期的描述文件。"
             )
         }
 
@@ -369,23 +371,10 @@ struct AppUpdateView: View {
             throw UpdateInstallError.unavailable("无法从钥匙串读取证书密码，请重新导入证书。")
         }
 
-        var profileURLsByPattern: [String: String] = [:]
-        for candidate in signing.profiles {
-            guard !candidate.bundleIDPattern.isEmpty,
-                  candidate.expiresAt == nil || candidate.expiresAt! > Date(),
-                  certificate.teamID.isEmpty || candidate.teamID.isEmpty || candidate.teamID == certificate.teamID,
-                  selectedProfileAllowsCertificate(candidate) else { continue }
-            profileURLsByPattern[candidate.bundleIDPattern] = signing.profileURL(for: candidate).path
-        }
-        // 确保当前用于主应用的描述文件也进入扩展匹配候选集。
-        profileURLsByPattern[profile.bundleIDPattern] = profileURL.path
-
         let request = SigningRequest(
             ipaURL: package,
             certificateURL: certificateURL,
             profileURL: profileURL,
-            profileURLsByBundleIDPattern: profileURLsByPattern,
-            primaryProfileBundleIDPattern: profile.bundleIDPattern,
             password: password,
             sourceName: app.name,
             embedProvision: true,
