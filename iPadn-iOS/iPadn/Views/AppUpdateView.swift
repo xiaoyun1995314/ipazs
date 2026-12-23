@@ -172,6 +172,7 @@ struct AppUpdateView: View {
         guard downloading == nil else { return }
         let variant = selectedVariant
         usingBackupDownload = usingBackup
+        installAfterDownload = installWhenFinished
         UX.tapLight()
         progress = 0
         downloading = Task {
@@ -184,8 +185,13 @@ struct AppUpdateView: View {
                 progress = nil
                 downloaded = file
                 UX.success()
+                if installAfterDownload {
+                    installAfterDownload = false
+                    installDownloaded(file)
+                }
             } catch {
                 progress = nil
+                installAfterDownload = false
                 if !(error is CancellationError) { store.errorMessage = AppText.text("下载失败，请检查网络后重试。") }
             }
         }
@@ -199,8 +205,8 @@ struct AppUpdateView: View {
             defer { installing = false }
             do {
                 if AppUpdateService.installedByTrollStore {
-                    guard let url = AppUpdateService.trollStoreURL(for: release, variant: selectedVariant) else {
-                        throw UpdateInstallError.unavailable("当前版本没有可用的 TrollStore 安装地址。")
+                    guard let url = AppUpdateService.trollStoreURL(for: package) else {
+                        throw UpdateInstallError.unavailable("找不到刚刚下载的 IPA 文件，无法交给 TrollStore 安装。")
                     }
                     AppUpdateService.markPendingInstall(version: release.version)
                     let opened = await UIApplication.shared.open(url)
