@@ -7,7 +7,8 @@ struct AppUpdateView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let release: AppRelease
     @State private var selectedVariant: AppRelease.Variant
-    @State private var progress: Double?
+    @State private var mainDownloadProgress: Double?
+    @State private var backupDownloadProgress: Double?
     @State private var downloaded: URL?
     @State private var share: SharedFile?
     @State private var downloading: Task<Void, Never>?
@@ -24,6 +25,10 @@ struct AppUpdateView: View {
 
     private var selectedSize: Int64 {
         release.size(for: selectedVariant)
+    }
+
+    private var activeProgress: Double? {
+        usingBackupDownload ? backupDownloadProgress : mainDownloadProgress
     }
 
     var body: some View {
@@ -46,7 +51,7 @@ struct AppUpdateView: View {
                         Text("精简版").tag(AppRelease.Variant.lite)
                     }
                     .pickerStyle(.segmented)
-                    .disabled(progress != nil || installing || switchingDownload)
+                    .disabled(downloading != nil || installing || switchingDownload)
                     .accessibilityIdentifier("update.variant")
                 }
             }
@@ -66,7 +71,7 @@ struct AppUpdateView: View {
                         else if downloaded != nil { Text("已下载").font(.subheadline).foregroundStyle(.secondary) }
                     }
                 }
-                .disabled(installing || progress != nil || switchingDownload)
+                .disabled(installing || downloading != nil || switchingDownload)
                 .accessibilityIdentifier("update.install")
 
                 HStack(spacing: 10) {
@@ -74,14 +79,14 @@ struct AppUpdateView: View {
                         requestDownload(usingBackup: false)
                     } label: {
                         VStack(spacing: 5) {
-                            Label(usingBackupDownload && progress != nil ? "切换到主下载" : "下载安装包", systemImage: "arrow.down.circle")
+                            Label(usingBackupDownload && downloading != nil ? "切换到主下载" : "下载安装包", systemImage: "arrow.down.circle")
                             if switchingDownload {
                                 Text("正在切换…").font(.caption).foregroundStyle(.secondary)
-                            } else if let progress, !usingBackupDownload {
-                                Text(progress >= 0 ? "\(Int(progress * 100))%" : "正在接收…")
+                            } else if downloading != nil && !usingBackupDownload, let value = mainDownloadProgress {
+                                Text(value >= 0 ? "\(Int(value * 100))%" : "正在接收…")
                                     .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                             } else if downloaded != nil && completedDownloadUsingBackup == false {
-                                Text("已下载").font(.caption).foregroundStyle(.secondary)
+                                Text("下载完成").font(.caption).foregroundStyle(.secondary)
                             }
                         }
                         .frame(maxWidth: .infinity).frame(height: 64)
@@ -95,14 +100,14 @@ struct AppUpdateView: View {
                         requestDownload(usingBackup: true)
                     } label: {
                         VStack(spacing: 5) {
-                            Label(!usingBackupDownload && progress != nil ? "切换到备用下载" : "下载安装包（备用）", systemImage: "arrow.down.circle")
+                            Label(!usingBackupDownload && downloading != nil ? "切换到备用下载" : "下载安装包（备用）", systemImage: "arrow.down.circle")
                             if switchingDownload {
                                 Text("正在切换…").font(.caption).foregroundStyle(.secondary)
-                            } else if let progress, usingBackupDownload {
-                                Text(progress >= 0 ? "\(Int(progress * 100))%" : "正在接收…")
+                            } else if downloading != nil && usingBackupDownload, let value = backupDownloadProgress {
+                                Text(value >= 0 ? "\(Int(value * 100))%" : "正在接收…")
                                     .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                             } else if downloaded != nil && completedDownloadUsingBackup == true {
-                                Text("已下载").font(.caption).foregroundStyle(.secondary)
+                                Text("下载完成").font(.caption).foregroundStyle(.secondary)
                             }
                         }
                         .frame(maxWidth: .infinity).frame(height: 64)
@@ -113,12 +118,31 @@ struct AppUpdateView: View {
                     .accessibilityIdentifier("update.backupDownload")
                 }
 
-                if let progress {
-                    if progress >= 0 {
-                        ProgressView(value: progress).transition(.opacity)
-                    } else {
-                        ProgressView().transition(.opacity)
+                if downloading != nil {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text(usingBackupDownload ? "备用下载进度" : "主下载进度")
+                                .font(.subheadline.weight(.medium))
+                            Spacer()
+                            if let value = activeProgress, value >= 0 {
+                                Text("\(Int(value * 100))%")
+                                    .font(.subheadline.monospacedDigit().weight(.semibold))
+                            } else {
+                                Text("正在接收…").font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        if let value = activeProgress, value >= 0 {
+                            ProgressView(value: value).progressViewStyle(.linear).tint(.accentColor)
+                            if selectedSize > 0 {
+                                Text("约 \(Int64(Double(selectedSize) * value).byteLabel) / \(selectedSize.byteLabel)")
+                                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                            }
+                        } else {
+                            ProgressView().progressViewStyle(.linear)
+                        }
                     }
+                    .padding(.vertical, 4)
+                    .transition(.opacity)
                 }
 
                 if let downloaded {
@@ -156,10 +180,10 @@ struct AppUpdateView: View {
         }
         .navigationTitle("ipazs 更新")
         .navigationBarTitleDisplayMode(.inline)
-        .animation(reduceMotion ? nil : .compatibleSnappy(duration: 0.25), value: progress != nil)
+        .animation(reduceMotion ? nil : .compatibleSnappy(duration: 0.25), value: downloading != nil)
         .animation(reduceMotion ? nil : .compatibleSnappy(duration: 0.25), value: downloaded != nil)
         .compatibleOnChange(of: selectedVariant) { next in
-            guard progress == nil, !installing else { return }
+            guard downloading == nil, !installing else { return }
             downloaded = AppUpdateService.downloadedPackage(for: release, variant: next)
             completedDownloadUsingBackup = UserDefaults.standard.object(forKey: downloadSourceKey(for: next)) as? Bool
         }
@@ -201,7 +225,7 @@ struct AppUpdateView: View {
         Task { @MainActor in
             await activeDownload.value
             switchingDownload = false
-            progress = nil
+            if usingBackupDownload { backupDownloadProgress = nil } else { mainDownloadProgress = nil }
             downloading = nil
             guard !installing else { return }
             download(usingBackup: toBackup)
@@ -214,15 +238,19 @@ struct AppUpdateView: View {
         usingBackupDownload = usingBackup
         installAfterDownload = installWhenFinished
         UX.tapLight()
-        progress = 0
+        if usingBackup { backupDownloadProgress = 0 } else { mainDownloadProgress = 0 }
         downloading = Task {
             defer { downloading = nil }
             do {
                 let file = try await AppUpdateService.download(release, variant: variant, usingBackup: usingBackup) { value in
                     // A late report must not bring back a finished download's bar.
-                    Task { @MainActor in if progress != nil && usingBackupDownload == usingBackup { progress = value } }
+                    Task { @MainActor in
+                        guard downloading != nil, usingBackupDownload == usingBackup else { return }
+                        if usingBackup { backupDownloadProgress = value }
+                        else { mainDownloadProgress = value }
+                    }
                 }
-                progress = nil
+                if usingBackup { backupDownloadProgress = nil } else { mainDownloadProgress = nil }
                 downloaded = file
                 completedDownloadUsingBackup = usingBackup
                 UserDefaults.standard.set(usingBackup, forKey: downloadSourceKey(for: variant))
@@ -232,7 +260,7 @@ struct AppUpdateView: View {
                     installDownloaded(file)
                 }
             } catch {
-                progress = nil
+                if usingBackup { backupDownloadProgress = nil } else { mainDownloadProgress = nil }
                 installAfterDownload = false
                 if !(error is CancellationError) { store.errorMessage = AppText.text("下载失败，请检查网络后重试。") }
             }
