@@ -120,7 +120,7 @@ struct AppUpdateView: View {
                     }
                     Text(downloaded == nil
                          ? "点击下载安装包。下载完成后可选择「安装」自动处理，或选择「分享」手动交给其他工具。"
-                         : "安装会优先使用可用的 TrollStore；普通设备会自动匹配证书并通过 OTA 发起安装。也可以单独分享安装包。")
+                         : "巨魔设备会调用现有 TrollStore 安装链接（由 TrollStore 从发布地址获取安装包）；普通设备会自动匹配证书并通过 OTA 发起安装。也可以单独分享安装包。")
                 }
             }
 
@@ -198,7 +198,7 @@ struct AppUpdateView: View {
                     try PackageService.inspect(package)
                 }.value
                 guard let credentials = matchingCredentials(for: app.bundleID) else {
-                    throw UpdateInstallError.unavailable("没有找到与此应用匹配且有效的证书、描述文件和证书密码。请先在「证书管理」中导入并选中可用资料。")
+                    throw UpdateInstallError.unavailable("没有找到匹配的有效证书和描述文件，也没有检测到可调用的免证书安装通道。请先准备证书；越狱设备还需要有 ipazs 可调用的安装服务。")
                 }
 
                 let signedSibling = InstallCoordinator.signedSibling(of: package)
