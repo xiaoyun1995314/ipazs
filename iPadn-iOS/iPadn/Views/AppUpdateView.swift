@@ -30,10 +30,10 @@ struct AppUpdateView: View {
         Form {
             Section {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("ipazs \\(release.version)").font(.title2.weight(.bold))
+                    Text("ipazs \(release.version)").font(.title2.weight(.bold))
                     Text([release.published?.formatted(date: .abbreviated, time: .omitted),
                           selectedSize > 0 ? selectedSize.byteLabel : nil,
-                          AppText.text("当前 \\(AppUpdateService.currentVersion)")].compactMap { $0 }.joined(separator: " · "))
+                          AppText.text("当前 \(AppUpdateService.currentVersion)")].compactMap { $0 }.joined(separator: " · "))
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
                 .padding(.vertical, 4)
@@ -78,7 +78,7 @@ struct AppUpdateView: View {
                             if switchingDownload {
                                 Text("正在切换…").font(.caption).foregroundStyle(.secondary)
                             } else if let progress, !usingBackupDownload {
-                                Text(progress >= 0 ? "\\(Int(progress * 100))%" : "正在接收…")
+                                Text(progress >= 0 ? "\(Int(progress * 100))%" : "正在接收…")
                                     .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                             } else if downloaded != nil && completedDownloadUsingBackup == false {
                                 Text("已下载").font(.caption).foregroundStyle(.secondary)
@@ -99,7 +99,7 @@ struct AppUpdateView: View {
                             if switchingDownload {
                                 Text("正在切换…").font(.caption).foregroundStyle(.secondary)
                             } else if let progress, usingBackupDownload {
-                                Text(progress >= 0 ? "\\(Int(progress * 100))%" : "正在接收…")
+                                Text(progress >= 0 ? "\(Int(progress * 100))%" : "正在接收…")
                                     .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                             } else if downloaded != nil && completedDownloadUsingBackup == true {
                                 Text("已下载").font(.caption).foregroundStyle(.secondary)
@@ -304,7 +304,7 @@ struct AppUpdateView: View {
         } else if let matched = signing.bestProfile(for: app.bundleID, certificate: certificate) {
             profile = matched
         } else {
-            throw UpdateInstallError.unavailable("没有找到能签名此新版 IPA（\\(app.bundleID)）的有效描述文件，请先导入并选择匹配的描述文件。")
+            throw UpdateInstallError.unavailable("没有找到能签名此新版 IPA（\(app.bundleID)）的有效描述文件，请先导入并选择匹配的描述文件。")
         }
 
         if let expiry = profile.expiresAt, expiry <= Date() {
