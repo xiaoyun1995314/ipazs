@@ -97,7 +97,7 @@ struct AppUpdateView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.bordered)
-                    .disabled(release.backupURL(for: selectedVariant) == nil || installing || switchingDownload)
+                    .disabled(installing || switchingDownload)
                     .accessibilityIdentifier("update.backupDownload")
                 }
 
@@ -206,6 +206,10 @@ struct AppUpdateView: View {
     /// waits for its cancellation to finish, then starts the requested source.
     private func requestDownload(usingBackup: Bool) {
         guard !installing, !switchingDownload else { return }
+        if usingBackup, release.backupURL(for: selectedVariant) == nil {
+            store.errorMessage = AppText.text("备用下载地址未配置，或配置版本与当前发布版本不一致，请等待管理员更新。")
+            return
+        }
         guard downloading != nil else {
             download(usingBackup: usingBackup)
             return
