@@ -95,7 +95,7 @@ struct AppUpdateView: View {
                         requestDownload(usingBackup: true)
                     } label: {
                         VStack(spacing: 5) {
-                            Label(!usingBackupDownload && progress != nil ? "切换到备用下载" : "下载安装包（备用）", systemImage: "arrow.down.to.line")
+                            Label(!usingBackupDownload && progress != nil ? "切换到备用下载" : "下载安装包（备用）", systemImage: "arrow.down.circle")
                             if switchingDownload {
                                 Text("正在切换…").font(.caption).foregroundStyle(.secondary)
                             } else if let progress, usingBackupDownload {
