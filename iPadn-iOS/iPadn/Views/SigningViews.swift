@@ -1010,11 +1010,11 @@ struct SigningSignView: View {
             guard managedPluginIDs.contains(candidate.id),
                   candidate.rawFormat == nil, candidate.status == .completed,
                   let url = manager.fileURL(candidate) else { return false }
-            let kind = PackageKind(rawValue: candidate.packageKind ?? "") ?? .app
+            let kind = PackageKind(rawValue: candidate.packageKind ?? "") ?? .unknown
             let ext = url.pathExtension.lowercased()
-            if kind == .dylib { return ["dylib", "framework", "so"].contains(ext) }
-            if kind == .bundle { return ext == "bundle" }
-            return false
+            // 以文件扩展名和识别类型双重兜底，避免历史任务 packageKind 缺失/异常时插件被过滤。
+            guard ["dylib", "framework", "so", "bundle"].contains(ext) else { return false }
+            return kind.isPlugin && kind != .deb || ["dylib", "framework", "so", "bundle"].contains(ext)
         }
     }
 
