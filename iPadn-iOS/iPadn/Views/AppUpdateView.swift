@@ -11,6 +11,7 @@ struct AppUpdateView: View {
     @State private var downloaded: URL?
     @State private var share: SharedFile?
     @State private var downloading: Task<Void, Never>?
+    @State private var usingBackupDownload = false
 
     init(release: AppRelease) {
         self.release = release
@@ -61,7 +62,7 @@ struct AppUpdateView: View {
                         if release.url(for: selectedVariant) != nil {
                             Button { download(usingBackup: false) } label: {
                                 HStack {
-                                    Label(progress == nil ? "主直链下载" : "正在下载…", systemImage: "arrow.down.circle")
+                                    Label(progress == nil ? "主直链下载" : (usingBackupDownload ? "主直链下载" : "正在下载主直链…"), systemImage: "arrow.down.circle")
                                     Spacer()
                                     if let progress {
                                         if progress >= 0 {
@@ -77,7 +78,7 @@ struct AppUpdateView: View {
                         }
                         if release.backupURL(for: selectedVariant) != nil {
                             Button { download(usingBackup: true) } label: {
-                                Label("备用直链下载", systemImage: "arrow.down.to.line")
+                                Label(progress != nil && usingBackupDownload ? "正在下载备用直链…" : "备用直链下载", systemImage: "arrow.down.to.line")
                             }
                             .disabled(progress != nil)
                             .accessibilityIdentifier("update.backupDownload")
@@ -140,6 +141,7 @@ struct AppUpdateView: View {
     private func download(usingBackup: Bool = false) {
         guard downloading == nil else { return }
         let variant = selectedVariant
+        usingBackupDownload = usingBackup
         UX.tapLight()
         progress = 0
         downloading = Task {
