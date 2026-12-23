@@ -1,4 +1,5 @@
 name: Build ipazs
+# Formal release workflow: main only.
 on:
   workflow_dispatch:
   push:
