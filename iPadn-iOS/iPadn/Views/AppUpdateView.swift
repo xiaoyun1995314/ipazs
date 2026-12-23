@@ -172,8 +172,7 @@ struct AppUpdateView: View {
         }
     }
 
-    /// Automatically signs the downloaded update in an isolated update folder, then
-    /// hands it to the existing OTA service. Signing details are intentionally hidden.
+    /// Reuse the installation method selected in Settings, just like package installation.
     private func installDownloaded(_ package: URL) {
         guard !installing else { return }
         installing = true
@@ -197,51 +196,38 @@ struct AppUpdateView: View {
                 let app = try await Task.detached(priority: .userInitiated) {
                     try PackageService.inspect(package)
                 }.value
-                guard let credentials = matchingCredentials(for: app.bundleID) else {
-                    throw UpdateInstallError.unavailable("没有找到匹配的有效证书和描述文件，也没有检测到可调用的免证书安装通道。请先准备证书；越狱设备还需要有 ipazs 可调用的安装服务。")
+                let job = DownloadJob(
+                    app: StoreApp(id: app.bundleID, name: app.name, bundleID: app.bundleID, version: app.version),
+                    status: .completed
+                )
+
+                if store.settings.usesNativeInstallation {
+                    let outcome = try await NativeInstaller.install(package: package, bundleID: app.bundleID) { _ in }
+                    guard outcome.after?.installed ?? true else {
+                        throw UpdateInstallError.unavailable("原生安装没有完成，安装包已保留。")
+                    }
+                    AppUpdateService.markPendingInstall(version: release.version)
+                    store.infoMessage = AppText.text(outcome.upgraded ? "已发起覆盖安装，请等待系统完成。" : "已发起安装，请等待系统完成。")
+                    return
                 }
 
-                let signedSibling = InstallCoordinator.signedSibling(of: package)
-                try? FileManager.default.removeItem(at: signedSibling)
-                let request = SigningRequest(
-                    ipaURL: package,
-                    certificateURL: signing.certificateURL(for: credentials.certificate),
-                    profileURL: signing.profileURL(for: credentials.profile),
-                    password: credentials.password,
-                    sourceName: "",
-                    bundleIdentifier: "",
-                    displayName: "",
-                    version: "",
-                    appIconURL: nil,
-                    embedProvision: true,
-                    injections: [],
-                    embeddedPluginsToRemove: [],
-                    entitlementsData: nil,
-                    outputDirectory: package.deletingLastPathComponent()
-                )
-                let signed = try await Task.detached(priority: .userInitiated) {
-                    try SigningEngine.sign(request: request)
-                }.value
+                let installURL: URL
+                if store.settings.automaticInstallation {
+                    installURL = try await store.installation.automaticInstallURL(job: job, file: package)
+                } else if store.settings.localInstallation {
+                    installURL = try await store.installation.localInstallURL(
+                        job: job, file: package, host: store.settings.localInstallHost
+                    )
+                } else {
+                    installURL = try await store.installation.installURL(
+                        job: job, file: package, plistServer: store.settings.plistServer
+                    )
+                }
 
-                guard signed.standardizedFileURL == signedSibling.standardizedFileURL else {
-                    throw UpdateInstallError.unavailable("签名文件路径异常，已保留安装包，请重试。")
-                }
-                // accept 使用原始包作为查找锚点；Coordinator 会解析同目录的 -signed.ipa。
-                // 在调用前再次确认它实际解析到的文件就是本次签名产物，避免误把原包交给安装流程。
-                guard let installerPackage = InstallCoordinator.resolvableSignedPackage(for: package),
-                      installerPackage.standardizedFileURL == signed.standardizedFileURL else {
-                    throw UpdateInstallError.unavailable("安装器未能识别刚生成的签名文件，已保留安装包，请重试。")
-                }
-                let outcome = try await InstallCoordinator.shared.accept(
-                    package: package,
-                    bundleID: app.bundleID,
-                    source: .local,
-                    method: .overTheAir,
-                    installation: store.installation,
-                    progress: { _ in }
-                )
-                guard outcome.signedOrOTA else {
-                    throw UpdateInstallError.unavailable("安装入口未能成功打开，安装包已保留。")
+                let opened = await UIApplication.shared.open(installURL)
+                guard opened else {
+                    store.installation.stopHosting()
+                    throw UpdateInstallError.unavailable("无法打开当前安装方式的系统安装入口，安装包已保留。")
                 }
                 AppUpdateService.markPendingInstall(version: release.version)
                 store.infoMessage = AppText.text("已发起安装，请在系统弹出的安装页面中确认。")
@@ -249,30 +235,6 @@ struct AppUpdateView: View {
                 store.errorMessage = error.localizedDescription
             }
         }
-    }
-
-    /// Use the same profile compatibility rules as the regular signing flow.
-    /// The update flow must not reject profiles that SigningStore.bestProfile accepts.
-    private func matchingCredentials(for bundleID: String) -> (certificate: SigningCertificate, profile: SigningProfile, password: String)? {
-        let selected = signing.selectedCertificate
-        let candidates = ([selected].compactMap { $0 } + signing.certificates.filter { $0.id != selected?.id })
-
-        for certificate in candidates {
-            if let expiry = certificate.expiresAt, expiry <= Date() { continue }
-
-            let certificateURL = signing.certificateURL(for: certificate)
-            guard FileManager.default.fileExists(atPath: certificateURL.path),
-                  let password = signing.password(for: certificate) else { continue }
-
-            // This is the same compatibility matcher used by the signing UI.
-            guard let profile = signing.bestProfile(for: bundleID, certificate: certificate),
-                  FileManager.default.fileExists(atPath: signing.profileURL(for: profile).path) else {
-                continue
-            }
-
-            return (certificate, profile, password)
-        }
-        return nil
     }
 }
 
