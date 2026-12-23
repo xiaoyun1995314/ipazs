@@ -304,7 +304,13 @@ struct AppUpdateView: View {
         } else if let matched = signing.bestProfile(for: app.bundleID, certificate: certificate) {
             profile = matched
         } else {
-            throw UpdateInstallError.unavailable("没有找到能签名此新版 IPA（\(app.bundleID)）的有效描述文件，请先导入并选择匹配的描述文件。")
+            let availablePatterns = signing.profiles.map(\.bundleIDPattern).filter { !$0.isEmpty }.sorted()
+            let profileDetails = availablePatterns.isEmpty
+                ? "当前没有已导入的描述文件。" 
+                : "已导入描述文件的 Bundle ID 规则：\(availablePatterns.joined(separator: "、"))。" 
+            throw UpdateInstallError.unavailable(
+                "找不到适用于新版 IPA 主应用的有效描述文件。实际 Bundle ID：\(app.bundleID)。\(profileDetails)请确认描述文件的 App ID 与此 Bundle ID 匹配，并且证书、Team ID 和有效期均正确。" 
+            )
         }
 
         if let expiry = profile.expiresAt, expiry <= Date() {
