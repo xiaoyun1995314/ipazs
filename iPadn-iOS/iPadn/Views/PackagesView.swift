@@ -1919,7 +1919,7 @@ struct PackagesView: View {
         let supportedURLs = isZIPLibrary
             ? urls.filter { $0.pathExtension.lowercased() == "zip" }
             : (isPluginLibrary
-                ? urls.filter { ["dylib", "framework"].contains($0.pathExtension.lowercased()) }
+                ? urls.filter { ["dylib", "framework", "so", "bundle"].contains($0.pathExtension.lowercased()) }
                 : urls)
         for rejected in urls where !supportedURLs.contains(rejected) {
             if rejected.resolvingSymlinksInPath().path.hasPrefix(temporary) { try? FileManager.default.removeItem(at: rejected) }
@@ -1967,7 +1967,13 @@ struct PackagesView: View {
                         }
                     }
                     try await manager.importFile(url, originalFilename: chosenFilename)
-                    importedIDs.formUnion(Set(manager.jobs.map(\.id)).subtracting(before))
+                    let newlyImportedIDs = Set(manager.jobs.map(\.id)).subtracting(before)
+                    importedIDs.formUnion(newlyImportedIDs)
+                    if isPluginLibrary {
+                        var ids = managedPluginIDs
+                        ids.formUnion(newlyImportedIDs)
+                        saveManagedPluginIDs(ids)
+                    }
                 } catch {
                     importIssue = (importIssue.map { $0 + "\n" } ?? "") + url.lastPathComponent + ": " + error.localizedDescription
                 }
