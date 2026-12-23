@@ -47,7 +47,7 @@ struct AppUpdateView: View {
             }
 
             Section {
-                if release.url(for: selectedVariant) != nil {
+                if release.url(for: selectedVariant) != nil || release.backupURL(for: selectedVariant) != nil {
                     if let downloaded {
                         Button { share = SharedFile(url: downloaded) } label: {
                             HStack {
@@ -58,21 +58,30 @@ struct AppUpdateView: View {
                         }
                         .accessibilityIdentifier("update.share")
                     } else {
-                        Button { download() } label: {
-                            HStack {
-                                Label(progress == nil ? "下载安装包" : "正在下载…", systemImage: "arrow.down.circle")
-                                Spacer()
-                                if let progress {
-                                    if progress >= 0 {
-                                        Text("\(Int(progress * 100))%").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
-                                    } else {
-                                        Text("已连接，正在接收数据…").font(.subheadline).foregroundStyle(.secondary)
+                        if release.url(for: selectedVariant) != nil {
+                            Button { download(usingBackup: false) } label: {
+                                HStack {
+                                    Label(progress == nil ? "主直链下载" : "正在下载…", systemImage: "arrow.down.circle")
+                                    Spacer()
+                                    if let progress {
+                                        if progress >= 0 {
+                                            Text("\(Int(progress * 100))%").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                                        } else {
+                                            Text("已连接，正在接收数据…").font(.subheadline).foregroundStyle(.secondary)
+                                        }
                                     }
                                 }
                             }
+                            .disabled(progress != nil)
+                            .accessibilityIdentifier("update.download")
                         }
-                        .disabled(progress != nil)
-                        .accessibilityIdentifier("update.download")
+                        if release.backupURL(for: selectedVariant) != nil {
+                            Button { download(usingBackup: true) } label: {
+                                Label("备用直链下载", systemImage: "arrow.down.to.line.compact")
+                            }
+                            .disabled(progress != nil)
+                            .accessibilityIdentifier("update.backupDownload")
+                        }
                         if let progress {
                             if progress >= 0 {
                                 ProgressView(value: progress)
@@ -99,7 +108,7 @@ struct AppUpdateView: View {
                         Text("标准版含灵动岛实时活动与桌面小组件（签名需 2 个 App ID）；精简版移除扩展（只需 1 个 App ID），其余功能一致。")
                     }
                     Text(downloaded == nil
-                         ? "安装包未签名。下载后在分享面板中选择你安装 iPadn 时用的签名工具（例如 TrollStore、轻松签），按原来的方式安装新版本即可。"
+                         ? "安装包未签名。默认使用主下载直链；如果主直链速度较慢或无法下载，可尝试备用直链。下载后在分享面板中选择你安装 iPadn 时用的签名工具。"
                          : "安装包已保存在本机，离开这个页面也不用重新下载。点「安装新版本」后，在分享面板中选择你安装 iPadn 时用的签名工具。")
                 }
             }
@@ -128,7 +137,7 @@ struct AppUpdateView: View {
         .onDisappear { if share == nil { downloading?.cancel() } }
     }
 
-    private func download() {
+    private func download(usingBackup: Bool = false) {
         guard downloading == nil else { return }
         let variant = selectedVariant
         UX.tapLight()
@@ -136,7 +145,7 @@ struct AppUpdateView: View {
         downloading = Task {
             defer { downloading = nil }
             do {
-                let file = try await AppUpdateService.download(release, variant: variant) { value in
+                let file = try await AppUpdateService.download(release, variant: variant, usingBackup: usingBackup) { value in
                     // A late report must not bring back a finished download's bar.
                     Task { @MainActor in if progress != nil { progress = value } }
                 }
