@@ -836,7 +836,10 @@ struct PackagesView: View {
         for job in manager.jobs {
             guard importedIDs.contains(job.id) else { continue }
             if job.status == .completed {
-                if isPluginLibrary && kind(of: job).isPlugin {
+                if isPluginLibrary,
+                   let url = manager.fileURL(job),
+                   ["dylib", "framework", "so", "bundle"].contains(url.pathExtension.lowercased()) {
+                    // 以已完成导入的实际文件扩展名登记，避免 packageKind 未及时更新时插件未加入签名可选列表。
                     var ids = managedPluginIDs
                     ids.insert(job.id)
                     saveManagedPluginIDs(ids)
