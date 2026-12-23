@@ -131,8 +131,8 @@ struct AppUpdateView: View {
                     .accessibilityIdentifier("update.share")
                 }
 
-                Button {
-                    UIApplication.shared.open(release.page)
+                NavigationLink {
+                    WebBrowserView(url: release.page)
                 } label: {
                     Label("在 GitHub 查看", systemImage: "arrow.up.forward.square")
                 }
