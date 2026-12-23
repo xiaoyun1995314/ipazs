@@ -7,7 +7,7 @@
 **在 iPhone 和 iPad 上搜索、下载、安装你拥有的 App。**
 支持 iPhone、iPad、Apple TV 与 Mac 应用，包括历史版本与已下架应用。
 
-✨ **v2.6.0 正式版 · 优化版本更新直链下载** · 📢 **反馈与问题请在 GitHub Issues 提交**
+✨ **v2.6.11 测试版 · 修复签名中心插件导入与注入识别** · 📢 **反馈与问题请在 GitHub Issues 提交**
 
 [![最新版本](https://img.shields.io/github/v/release/xiaoyun1995314/ipazs?label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC&logo=github&logoColor=white&labelColor=2E3136&color=3A6EA5)](https://github.com/xiaoyun1995314/ipazs/releases/latest)
 [![新版下载量](https://img.shields.io/github/downloads/xiaoyun1995314/ipazs/total?label=%E4%B8%8B%E8%BD%BD%E9%87%8F&logo=icloud&logoColor=white&labelColor=2E3136&color=2D8A68)](https://github.com/xiaoyun1995314/ipazs/releases)
@@ -38,6 +38,20 @@
   <img src="docs/images/zh/07-native-install.jpg" width="24%" alt="原生安装">
   <img src="docs/images/zh/08-languages.jpg" width="24%" alt="阿拉伯语界面">
 </p>
+
+## 2.6.11 测试版更新（Build 62）
+
+本次测试版本重点验证签名中心插件导入与注入识别修复。
+
+- 插件库导入支持 dylib、framework、so、bundle 类型。
+- 插件导入成功后立即登记到插件列表，供签名页选择注入。
+- 签名页按已登记插件及文件类型识别可注入项目，重点验证插件导入后列表为空的问题。
+
+**版本：** 2.6.11（Build 62）  
+**系统要求：** iOS / iPadOS 16.0 或更高版本。  
+**安装说明：** IPA 为未签名安装包，请使用自己的签名工具签名后安装。
+
+---
 
 ## 2.6.0 正式版更新（Build 60）
 
