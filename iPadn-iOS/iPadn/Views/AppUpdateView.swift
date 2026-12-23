@@ -65,9 +65,9 @@ struct AppUpdateView: View {
                             Label(usingBackupDownload && downloading != nil ? "切换到主下载" : "下载安装包", systemImage: "arrow.down.circle")
                             if switchingDownload {
                                 Text("正在切换…").font(.caption).foregroundStyle(.secondary)
-                            } else if downloading != nil && !usingBackupDownload, let value = mainDownloadProgress {
-                                Text(value >= 0 ? "\(Int(value * 100))%" : "正在接收…")
-                                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                            } else if downloading != nil && !usingBackupDownload {
+                                Text("正在下载")
+                                    .font(.caption).foregroundStyle(.secondary)
                             } else if downloaded != nil && completedDownloadUsingBackup == false {
                                 Text("下载完成").font(.caption).foregroundStyle(.secondary)
                             }
@@ -86,9 +86,9 @@ struct AppUpdateView: View {
                             Label(!usingBackupDownload && downloading != nil ? "切换到备用下载" : "下载安装包（备用）", systemImage: "arrow.down.circle")
                             if switchingDownload {
                                 Text("正在切换…").font(.caption).foregroundStyle(.secondary)
-                            } else if downloading != nil && usingBackupDownload, let value = backupDownloadProgress {
-                                Text(value >= 0 ? "\(Int(value * 100))%" : "正在接收…")
-                                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                            } else if downloading != nil && usingBackupDownload {
+                                Text("正在下载")
+                                    .font(.caption).foregroundStyle(.secondary)
                             } else if downloaded != nil && completedDownloadUsingBackup == true {
                                 Text("下载完成").font(.caption).foregroundStyle(.secondary)
                             }
