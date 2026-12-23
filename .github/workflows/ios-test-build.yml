@@ -5,8 +5,6 @@ on:
   push:
     branches:
       - "开发与优化"
-      - "main"
-      - "fix/update-download-fallback-256"
     paths:
       - "iPadn-iOS/iPadn/Services/AppUpdateService.swift"
       - "iPadn-iOS/iPadn.xcodeproj/project.pbxproj"
