@@ -65,7 +65,7 @@ jobs:
       - name: Prepare versioned IPA
         run: |
           test -s build/ipazs-unsigned.ipa
-          mv build/ipazs-unsigned.ipa build/ipazs-2.5.8.ipa
+          mv build/ipazs-unsigned.ipa build/ipazs-2.6.0.ipa
 
       - name: Upload IPA Artifact
         id: ipa
@@ -79,16 +79,16 @@ jobs:
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.5.8
+          tag_name: v2.6.0
           target_commitish: ${{ github.sha }}
-          name: ipazs 2.5.8
+          name: ipazs 2.6.0
           draft: false
           prerelease: false
           make_latest: true
           fail_on_unmatched_files: true
-          files: iPadn-iOS/build/ipazs-2.5.8.ipa
+          files: iPadn-iOS/build/ipazs-2.6.0.ipa
           body: |
-            ## ipazs 2.5.8（Build 58）
+            ## ipazs 2.6.0（Build 60）
 
             本次版本修复 APP 内更新下载流程，统一使用 GitHub Release 原始下载直链，不再尝试第三方代理地址。
 
@@ -97,7 +97,7 @@ jobs:
             - 保留 SHA256 文件完整性校验、下载重试和错误提示，下载完成后再进入安装流程。
 
             ### 版本信息
-            - 版本：2.5.8（Build 58）
+            - 版本：2.6.0（Build 60）
             - 系统要求：iOS / iPadOS 16.0 或更高版本
             - IPA 为未签名安装包，请使用自己的签名工具签名后安装。
       - name: Sync AltStore source package metadata
@@ -106,7 +106,7 @@ jobs:
         with:
           script: |
             const fs = require('fs');
-            const packagePath = 'iPadn-iOS/build/ipazs-2.5.8.ipa';
+            const packagePath = 'iPadn-iOS/build/ipazs-2.6.0.ipa';
             const packageSize = fs.statSync(packagePath).size;
             const owner = context.repo.owner;
             const repo = context.repo.repo;
@@ -116,16 +116,16 @@ jobs:
             const app = source.apps.find(item => item.bundleIdentifier === 'app.local.ipazs');
             if (!app) throw new Error('ipazs app entry is missing from altstore-source.json');
             app.versions ||= [];
-            let version = app.versions.find(item => item.version === '2.5.8');
+            let version = app.versions.find(item => item.version === '2.6.0');
             const previousVersion = app.versions.find(item => item.version === app.version) || app.versions[0];
             if (!version) {
-              if (!previousVersion) throw new Error('No existing version entry available to create 2.5.8');
-              version = { ...previousVersion, version: '2.5.8' };
+              if (!previousVersion) throw new Error('No existing version entry available to create 2.6.0');
+              version = { ...previousVersion, version: '2.6.0' };
               app.versions.unshift(version);
             }
             const versionDate = new Date().toISOString();
             const versionDescription = [
-              '## ipazs 2.5.8（Build 58）',
+              '## ipazs 2.6.0（Build 60）',
               '',
               '本次版本修复 APP 内更新下载流程，统一使用 GitHub Release 原始下载直链，不再尝试第三方代理地址。',
               '',
@@ -133,27 +133,27 @@ jobs:
               '• 新版检测后直接获取 GitHub Release 原始 IPA 下载直链，不再尝试第三方代理地址。',
               '• 保留 SHA256 文件完整性校验、下载重试和错误提示，下载完成后再进入安装流程。',
               '',
-              '版本：2.5.8（Build 58）',
+              '版本：2.6.0（Build 60）',
               '系统要求：iOS / iPadOS 16.0 或更高版本。',
               'IPA 为未签名安装包，请使用自己的签名工具签名后安装。'
             ].join('\n');
-            version.buildVersion = '58';
-            version.downloadURL = 'https://github.com/xiaoyun1995314/ipazs/releases/download/v2.5.8/ipazs-2.5.8.ipa';
+            version.buildVersion = '60';
+            version.downloadURL = 'https://github.com/xiaoyun1995314/ipazs/releases/download/v2.6.0/ipazs-2.6.0.ipa';
             version.size = packageSize;
             version.date = versionDate;
             version.localizedDescription = versionDescription;
-            app.version = '2.5.8';
+            app.version = '2.6.0';
             app.versionDate = versionDate;
             app.versionDescription = versionDescription;
             app.size = packageSize;
-            source.version = '2.5.8';
+            source.version = '2.6.0';
             source.versionDate = versionDate;
             source.versionDescription = versionDescription;
             source.downloadURL = version.downloadURL;
             source.size = packageSize;
             await github.rest.repos.createOrUpdateFileContents({
               owner, repo, path, branch: 'main', sha: current.data.sha,
-              message: 'chore: sync v2.5.8 IPA size in source catalog',
+              message: 'chore: sync v2.6.0 IPA size in source catalog',
               content: Buffer.from(JSON.stringify(source, null, 2)).toString('base64')
             });
 
@@ -171,7 +171,7 @@ jobs:
               return;
             }
             const fs = require('fs');
-            const packagePath = 'iPadn-iOS/build/ipazs-2.5.8.ipa';
+            const packagePath = 'iPadn-iOS/build/ipazs-2.6.0.ipa';
             const packageSize = fs.statSync(packagePath).size;
             const owner = 'xiaoyun1995314';
             const repo = 'my-source';
@@ -181,24 +181,24 @@ jobs:
             const app = source.apps.find(item => item.bundleID === 'app.local.ipazs');
             if (!app) throw new Error('ipazs entry (bundleID app.local.ipazs) is missing from my-source/appstore.json');
             const versionDate = new Date().toISOString();
-            app.version = '2.5.8';
+            app.version = '2.6.0';
             app.versionDate = versionDate;
             app.size = packageSize;
-            app.downloadURL = 'https://github.com/xiaoyun1995314/ipazs/releases/download/v2.5.8/ipazs-2.5.8.ipa';
+            app.downloadURL = 'https://github.com/xiaoyun1995314/ipazs/releases/download/v2.6.0/ipazs-2.6.0.ipa';
             app.versionDescription = [
-              'ipazs 2.5.8 更新内容（Build 58）',
+              'ipazs 2.6.0 更新内容（Build 60）',
               '',
               '【更新下载】',
               '• 新版检测后直接获取 GitHub Release 原始 IPA 下载直链，不再尝试第三方代理地址。',
               '• 保留 SHA256 文件完整性校验、下载重试和错误提示，下载完成后再进入安装流程。',
               '',
-              '版本：2.5.8（Build 58）',
+              '版本：2.6.0（Build 60）',
               '系统要求：iOS / iPadOS 16.0 或更高版本。',
               'IPA 为未签名安装包，请使用自己的签名工具签名后安装。'
             ].join('\n');
             await github.rest.repos.createOrUpdateFileContents({
               owner, repo, path, branch: 'main', sha: current.data.sha,
-              message: 'chore: publish ipazs 2.5.8 in 訫云 software source',
+              message: 'chore: publish ipazs 2.6.0 in 訫云 software source',
               content: Buffer.from(JSON.stringify(source, null, 2)).toString('base64')
             });
 
