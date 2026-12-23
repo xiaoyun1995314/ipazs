@@ -64,7 +64,7 @@ struct AppUpdateView: View {
                                 HStack {
                                     Label(progress == nil ? "主直链下载" : (usingBackupDownload ? "主直链下载" : "正在下载主直链…"), systemImage: "arrow.down.circle")
                                     Spacer()
-                                    if let progress {
+                                    if let progress, !usingBackupDownload {
                                         if progress >= 0 {
                                             Text("\(Int(progress * 100))%").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
                                         } else {
