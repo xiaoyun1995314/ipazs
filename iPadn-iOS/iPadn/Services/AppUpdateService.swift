@@ -265,6 +265,32 @@ enum AppUpdateService {
         try? FileManager.default.removeItem(at: packageFolder)
     }
 
+    private static let pendingInstallVersionKey = "app_update_pending_install_version"
+
+    /// Records the target version; files are retained until a later launch confirms it is installed.
+    static func markPendingInstall(version: String) {
+        UserDefaults.standard.set(version, forKey: pendingInstallVersionKey)
+    }
+
+    static func clearPendingInstall() {
+        UserDefaults.standard.removeObject(forKey: pendingInstallVersionKey)
+    }
+
+    /// Called when the update page appears. Opening an OTA/TrollStore URL is not proof
+    /// that installation finished, so only remove temporary packages after version changes.
+    @discardableResult
+    static func cleanupPendingInstallIfInstalled() -> Bool {
+        guard let target = UserDefaults.standard.string(forKey: pendingInstallVersionKey)?
+            .trimmingCharacters(in: .whitespacesAndNewlines), !target.isEmpty else { return false }
+        let installed = currentVersion.trimmingCharacters(in: .whitespacesAndNewlines)
+        let normalizedTarget = target.hasPrefix("v") || target.hasPrefix("V") ? String(target.dropFirst()) : target
+        let normalizedInstalled = installed.hasPrefix("v") || installed.hasPrefix("V") ? String(installed.dropFirst()) : installed
+        guard normalizedInstalled.compare(normalizedTarget, options: .numeric) != .orderedAscending else { return false }
+        removeDownloads()
+        clearPendingInstall()
+        return true
+    }
+
     /// The main download always uses the exact GitHub Release URL.
     /// A manually configured backup URL is exposed separately in the update screen.
     static func downloadCandidates(for original: URL, expectedSHA256 _: String? = nil) -> [URL] {
