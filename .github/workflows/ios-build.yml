@@ -1,6 +1,13 @@
 name: Build ipazs
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/ios-build.yml"
+      - "iPadn-iOS/iPadn.xcodeproj/project.pbxproj"
+      - "iPadn-iOS/iPadn/Services/AppUpdateService.swift"
 
 permissions:
   contents: write
@@ -58,7 +65,7 @@ jobs:
       - name: Prepare versioned IPA
         run: |
           test -s build/ipazs-unsigned.ipa
-          mv build/ipazs-unsigned.ipa build/ipazs-2.5.6.ipa
+          mv build/ipazs-unsigned.ipa build/ipazs-2.5.8.ipa
 
       - name: Upload IPA Artifact
         id: ipa
@@ -72,30 +79,25 @@ jobs:
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.5.6
+          tag_name: v2.5.8
           target_commitish: ${{ github.sha }}
-          name: ipazs 2.5.6
+          name: ipazs 2.5.8
           draft: false
           prerelease: false
           make_latest: true
           fail_on_unmatched_files: true
-          files: iPadn-iOS/build/ipazs-2.5.6.ipa
+          files: iPadn-iOS/build/ipazs-2.5.8.ipa
           body: |
-            ## ipazs 2.5.6（Build 55）
+            ## ipazs 2.5.8（Build 58）
 
-            本次版本完善訫云软件源后台管理入口与关于页项目链接，优化 APP 内后台访问体验。
+            本次版本修复 APP 内更新下载流程，统一使用 GitHub Release 原始下载直链，不再尝试第三方代理地址。
 
-            ### 后台管理
-            - APP 后台入口统一为「【后台-管理】」，增加独立入口密码验证；验证状态持久保存，主动退出或入口密码变更后需重新验证。
-            - 后台管理页面直接在 APP 内打开，保留返回、刷新和退出登录操作，不再显示外部浏览器打开入口。
-            - 优化后台验证页布局与视觉样式，采用玻璃材质卡片和管理员专用入口提示。
-
-            ### 关于页
-            - 移除「项目链接」区域重复的 GitHub 项目主页与开源许可证入口，保留「开源信息」中的项目源码及 GPL-2.0-or-later 协议信息。
-            - 清理关于页中已移除的英文 README 页面入口。
+            ### 更新下载
+            - 新版检测后直接获取 GitHub Release 原始 IPA 下载直链，不再尝试第三方代理地址。
+            - 保留 SHA256 文件完整性校验、下载重试和错误提示，下载完成后再进入安装流程。
 
             ### 版本信息
-            - 版本：2.5.6（Build 55）
+            - 版本：2.5.8（Build 58）
             - 系统要求：iOS / iPadOS 16.0 或更高版本
             - IPA 为未签名安装包，请使用自己的签名工具签名后安装。
       - name: Sync AltStore source package metadata
@@ -104,7 +106,7 @@ jobs:
         with:
           script: |
             const fs = require('fs');
-            const packagePath = 'iPadn-iOS/build/ipazs-2.5.6.ipa';
+            const packagePath = 'iPadn-iOS/build/ipazs-2.5.8.ipa';
             const packageSize = fs.statSync(packagePath).size;
             const owner = context.repo.owner;
             const repo = context.repo.repo;
@@ -114,49 +116,44 @@ jobs:
             const app = source.apps.find(item => item.bundleIdentifier === 'app.local.ipazs');
             if (!app) throw new Error('ipazs app entry is missing from altstore-source.json');
             app.versions ||= [];
-            let version = app.versions.find(item => item.version === '2.5.6');
+            let version = app.versions.find(item => item.version === '2.5.8');
             const previousVersion = app.versions.find(item => item.version === app.version) || app.versions[0];
             if (!version) {
-              if (!previousVersion) throw new Error('No existing version entry available to create 2.5.6');
-              version = { ...previousVersion, version: '2.5.6' };
+              if (!previousVersion) throw new Error('No existing version entry available to create 2.5.8');
+              version = { ...previousVersion, version: '2.5.8' };
               app.versions.unshift(version);
             }
             const versionDate = new Date().toISOString();
             const versionDescription = [
-              '## ipazs 2.5.6（Build 55）',
+              '## ipazs 2.5.8（Build 58）',
               '',
-              '本次版本完善訫云软件源后台管理入口与关于页项目链接，优化 APP 内后台访问体验。',
+              '本次版本修复 APP 内更新下载流程，统一使用 GitHub Release 原始下载直链，不再尝试第三方代理地址。',
               '',
-              '【后台管理】',
-              '• APP 后台入口统一为「【后台-管理】」，增加独立入口密码验证；验证状态持久保存，主动退出或入口密码变更后需重新验证。',
-              '• 后台管理页面直接在 APP 内打开，保留返回、刷新和退出登录操作，不再显示外部浏览器打开入口。',
-              '• 优化后台验证页布局与视觉样式，采用玻璃材质卡片和管理员专用入口提示。',
+              '【更新下载】',
+              '• 新版检测后直接获取 GitHub Release 原始 IPA 下载直链，不再尝试第三方代理地址。',
+              '• 保留 SHA256 文件完整性校验、下载重试和错误提示，下载完成后再进入安装流程。',
               '',
-              '【关于页】',
-              '• 移除「项目链接」区域重复的 GitHub 项目主页与开源许可证入口，保留「开源信息」中的项目源码及 GPL-2.0-or-later 协议信息。',
-              '• 清理关于页中已移除的英文 README 页面入口。',
-              '',
-              '版本：2.5.6（Build 55）',
+              '版本：2.5.8（Build 58）',
               '系统要求：iOS / iPadOS 16.0 或更高版本。',
               'IPA 为未签名安装包，请使用自己的签名工具签名后安装。'
             ].join('\n');
-            version.buildVersion = '55';
-            version.downloadURL = 'https://github.com/xiaoyun1995314/ipazs/releases/download/v2.5.6/ipazs-2.5.6.ipa';
+            version.buildVersion = '58';
+            version.downloadURL = 'https://github.com/xiaoyun1995314/ipazs/releases/download/v2.5.8/ipazs-2.5.8.ipa';
             version.size = packageSize;
             version.date = versionDate;
             version.localizedDescription = versionDescription;
-            app.version = '2.5.6';
+            app.version = '2.5.8';
             app.versionDate = versionDate;
             app.versionDescription = versionDescription;
             app.size = packageSize;
-            source.version = '2.5.6';
+            source.version = '2.5.8';
             source.versionDate = versionDate;
             source.versionDescription = versionDescription;
             source.downloadURL = version.downloadURL;
             source.size = packageSize;
             await github.rest.repos.createOrUpdateFileContents({
               owner, repo, path, branch: 'main', sha: current.data.sha,
-              message: 'chore: sync v2.5.6 IPA size in source catalog',
+              message: 'chore: sync v2.5.8 IPA size in source catalog',
               content: Buffer.from(JSON.stringify(source, null, 2)).toString('base64')
             });
 
@@ -174,7 +171,7 @@ jobs:
               return;
             }
             const fs = require('fs');
-            const packagePath = 'iPadn-iOS/build/ipazs-2.5.6.ipa';
+            const packagePath = 'iPadn-iOS/build/ipazs-2.5.8.ipa';
             const packageSize = fs.statSync(packagePath).size;
             const owner = 'xiaoyun1995314';
             const repo = 'my-source';
@@ -184,29 +181,24 @@ jobs:
             const app = source.apps.find(item => item.bundleID === 'app.local.ipazs');
             if (!app) throw new Error('ipazs entry (bundleID app.local.ipazs) is missing from my-source/appstore.json');
             const versionDate = new Date().toISOString();
-            app.version = '2.5.6';
+            app.version = '2.5.8';
             app.versionDate = versionDate;
             app.size = packageSize;
-            app.downloadURL = 'https://github.com/xiaoyun1995314/ipazs/releases/download/v2.5.6/ipazs-2.5.6.ipa';
+            app.downloadURL = 'https://github.com/xiaoyun1995314/ipazs/releases/download/v2.5.8/ipazs-2.5.8.ipa';
             app.versionDescription = [
-              'ipazs 2.5.6 更新内容（Build 55）',
+              'ipazs 2.5.8 更新内容（Build 58）',
               '',
-              '【后台管理】',
-              '• APP 后台入口统一为「【后台-管理】」，增加独立入口密码验证并持久保存验证状态。',
-              '• 后台管理页面直接在 APP 内打开，保留返回、刷新和退出登录操作。',
-              '• 优化后台验证页视觉样式。',
+              '【更新下载】',
+              '• 新版检测后直接获取 GitHub Release 原始 IPA 下载直链，不再尝试第三方代理地址。',
+              '• 保留 SHA256 文件完整性校验、下载重试和错误提示，下载完成后再进入安装流程。',
               '',
-              '【关于页】',
-              '• 移除项目链接区域重复的 GitHub 项目主页与开源许可证入口，保留开源信息。',
-              '• 清理已移除的英文 README 页面入口。',
-              '',
-              '版本：2.5.6（Build 55）',
+              '版本：2.5.8（Build 58）',
               '系统要求：iOS / iPadOS 16.0 或更高版本。',
               'IPA 为未签名安装包，请使用自己的签名工具签名后安装。'
             ].join('\n');
             await github.rest.repos.createOrUpdateFileContents({
               owner, repo, path, branch: 'main', sha: current.data.sha,
-              message: 'chore: publish ipazs 2.5.6 in 訫云 software source',
+              message: 'chore: publish ipazs 2.5.8 in 訫云 software source',
               content: Buffer.from(JSON.stringify(source, null, 2)).toString('base64')
             });
 

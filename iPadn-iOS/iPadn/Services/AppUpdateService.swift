@@ -222,30 +222,10 @@ enum AppUpdateService {
         try? FileManager.default.removeItem(at: packageFolder)
     }
 
-    /// Public mirrors are untrusted transport only. Their bytes are accepted only
-    /// when GitHub's release API supplied an expected SHA-256 digest.
-    private static let publicGitHubMirrors = [
-        // Refresh this small pool periodically: public GitHub proxies frequently disappear.
-        "https://edgeone.gh-proxy.org/https://github.com/",
-        "https://hk.gh-proxy.org/https://github.com/",
-        "https://gh-proxy.org/https://github.com/",
-        "https://cdn.gh-proxy.org/https://github.com/"
-    ]
-
-    /// Return direct and public-proxy candidates for this repository's own assets.
-    /// Chinese-region device settings try mirrors first; elsewhere GitHub stays first.
+    /// Always download release assets from the original GitHub Release URL.
+    /// No third-party proxy or mirror is used.
     static func downloadCandidates(for original: URL, expectedSHA256: String? = nil) -> [URL] {
-        guard original.scheme?.lowercased() == "https",
-              original.host?.lowercased() == "github.com",
-              original.user == nil, original.password == nil,
-              original.query == nil, original.fragment == nil,
-              let digest = expectedSHA256?.lowercased(),
-              digest.count == 64, digest.allSatisfy({ $0.isHexDigit }) else { return [original] }
-        let path = original.absoluteString
-        guard path.hasPrefix("https://github.com/\(repository)/releases/download/") else { return [original] }
-        let mirrors = publicGitHubMirrors.compactMap { URL(string: $0 + String(path.dropFirst("https://github.com/".count))) }
-        let isChinaRegion = Locale.current.region?.identifier == "CN"
-        return isChinaRegion ? mirrors + [original] : [original] + mirrors
+        [original]
     }
 
     /// Stream the file through CryptoKit so large IPA files are never loaded into memory.
@@ -276,40 +256,53 @@ enum AppUpdateService {
         defer { try? FileManager.default.removeItem(at: folder) }
         var downloaded: URL?
         var lastError: Error = URLError(.badServerResponse)
+        var failures: [String] = []
         let expectedDigest = release.sha256(for: variant)
-        for candidate in downloadCandidates(for: url, expectedSHA256: expectedDigest) {
-            try Task.checkCancellation()
-            let downloader = Downloader(target: folder.appendingPathComponent("iPadn.ipa"), progress: progress)
-            let configuration = URLSessionConfiguration.ephemeral
-            // Fail over promptly when a public mirror is offline instead of waiting
-            // indefinitely for connectivity; the request timeout is an inactivity timeout.
-            configuration.timeoutIntervalForRequest = 30
-            configuration.timeoutIntervalForResource = 15 * 60
-            configuration.waitsForConnectivity = false
-            let session = URLSession(configuration: configuration, delegate: downloader, delegateQueue: nil)
-            do {
-                let file = try await withTaskCancellationHandler {
-                    try await withCheckedThrowingContinuation { continuation in
-                        downloader.start(session: session, url: candidate, continuation: continuation)
+        let candidates = downloadCandidates(for: url, expectedSHA256: expectedDigest)
+        // Try each independent route twice. A short pause helps with transient
+        // CDN/network resets without making the user restart the download.
+        for candidate in candidates {
+            for attempt in 1...2 {
+                try Task.checkCancellation()
+                let downloader = Downloader(target: folder.appendingPathComponent("iPadn.ipa"), progress: progress)
+                let configuration = URLSessionConfiguration.ephemeral
+                configuration.timeoutIntervalForRequest = 30
+                configuration.timeoutIntervalForResource = 15 * 60
+                configuration.waitsForConnectivity = false
+                let session = URLSession(configuration: configuration, delegate: downloader, delegateQueue: nil)
+                do {
+                    let file = try await withTaskCancellationHandler {
+                        try await withCheckedThrowingContinuation { continuation in
+                            downloader.start(session: session, url: candidate, continuation: continuation)
+                        }
+                    } onCancel: {
+                        downloader.cancel(session: session)
                     }
-                } onCancel: {
-                    downloader.cancel(session: session)
+                    session.finishTasksAndInvalidate()
+                    if let expectedDigest, try !Self.matchesSHA256(file, expected: expectedDigest) {
+                        try? FileManager.default.removeItem(at: file)
+                        lastError = ToolError.message(AppText.text("安装包完整性校验失败"))
+                        failures.append("\(candidate.host ?? "download"): SHA-256 mismatch")
+                        continue
+                    }
+                    downloaded = file
+                    break
+                } catch {
+                    session.invalidateAndCancel()
+                    lastError = error
+                    failures.append("\(candidate.host ?? "download") #\(attempt): \(AppleAuthentication.errorCode(error))")
+                    if Task.isCancelled { throw CancellationError() }
+                    if attempt == 1 { try await Task.sleep(nanoseconds: 700_000_000) }
                 }
-                session.finishTasksAndInvalidate()
-                if let expectedDigest, try !Self.matchesSHA256(file, expected: expectedDigest) {
-                    try? FileManager.default.removeItem(at: file)
-                    lastError = URLError(.cannotDecodeContentData)
-                    continue
-                }
-                downloaded = file
-                break
-            } catch {
-                session.invalidateAndCancel()
-                lastError = error
-                if Task.isCancelled { throw CancellationError() }
             }
+            if downloaded != nil { break }
+            // Keep progress from a failed route from appearing as progress on the next.
+            progress(0)
         }
-        guard let downloaded else { throw lastError }
+        guard let downloaded else {
+            let detail = failures.suffix(6).joined(separator: "；")
+            throw ToolError.message(AppText.text("所有下载线路均失败。\(detail.isEmpty ? lastError.localizedDescription : detail)"))
+        }
         var kept = packageFolder
         try FileManager.default.createDirectory(at: kept, withIntermediateDirectories: true)
         // Remove stale packages from earlier versions while keeping sibling variant of current release.
@@ -384,8 +377,11 @@ enum AppUpdateService {
             progress(fraction)
         }
         func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
-            guard let response = downloadTask.response as? HTTPURLResponse, (200..<300).contains(response.statusCode) else {
-                finish(.failure(ToolError.message(AppText.text("下载失败，请稍后重试")))); return
+            guard let response = downloadTask.response as? HTTPURLResponse else {
+                finish(.failure(ToolError.message(AppText.text("下载服务器没有返回有效响应")))); return
+            }
+            guard (200..<300).contains(response.statusCode) else {
+                finish(.failure(HTTPStatusError(code: response.statusCode))); return
             }
             // The file is gone once this returns: move it now.
             do {
