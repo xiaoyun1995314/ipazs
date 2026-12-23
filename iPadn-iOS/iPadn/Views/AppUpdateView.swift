@@ -77,7 +77,7 @@ struct AppUpdateView: View {
                         }
                         if release.backupURL(for: selectedVariant) != nil {
                             Button { download(usingBackup: true) } label: {
-                                Label("备用直链下载", systemImage: "arrow.down.to.line.compact")
+                                Label("备用直链下载", systemImage: "arrow.down.to.line")
                             }
                             .disabled(progress != nil)
                             .accessibilityIdentifier("update.backupDownload")
