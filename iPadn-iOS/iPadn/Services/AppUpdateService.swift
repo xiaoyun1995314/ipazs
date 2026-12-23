@@ -20,6 +20,9 @@ struct AppRelease: Codable, Equatable {
     var litePackage: URL?
     var litePackageSize: Int64
     var litePackageSHA256: String?
+    /// Optional manually configured mirror maintained in 訫云软件源.
+    var backupPackage: URL?
+    var backupLitePackage: URL?
     var published: Date?
 
     init(
@@ -32,7 +35,9 @@ struct AppRelease: Codable, Equatable {
         litePackageSize: Int64 = 0,
         packageSHA256: String? = nil,
         litePackageSHA256: String? = nil,
-        published: Date?
+        published: Date?,
+        backupPackage: URL? = nil,
+        backupLitePackage: URL? = nil
     ) {
         self.version = version
         self.notes = notes
@@ -43,11 +48,13 @@ struct AppRelease: Codable, Equatable {
         self.litePackage = litePackage
         self.litePackageSize = litePackageSize
         self.litePackageSHA256 = litePackageSHA256
+        self.backupPackage = backupPackage
+        self.backupLitePackage = backupLitePackage
         self.published = published
     }
 
     private enum CodingKeys: String, CodingKey {
-        case version, notes, page, package, packageSize, packageSHA256, litePackage, litePackageSize, litePackageSHA256, published
+        case version, notes, page, package, packageSize, packageSHA256, litePackage, litePackageSize, litePackageSHA256, backupPackage, backupLitePackage, published
     }
 
     init(from decoder: Decoder) throws {
@@ -61,6 +68,8 @@ struct AppRelease: Codable, Equatable {
         litePackage = try c.decodeIfPresent(URL.self, forKey: .litePackage)
         litePackageSize = try c.decodeIfPresent(Int64.self, forKey: .litePackageSize) ?? 0
         litePackageSHA256 = try c.decodeIfPresent(String.self, forKey: .litePackageSHA256)
+        backupPackage = try c.decodeIfPresent(URL.self, forKey: .backupPackage)
+        backupLitePackage = try c.decodeIfPresent(URL.self, forKey: .backupLitePackage)
         published = try c.decodeIfPresent(Date.self, forKey: .published)
     }
 
@@ -71,6 +80,13 @@ struct AppRelease: Codable, Equatable {
         switch variant {
         case .standard: return package ?? litePackage
         case .lite: return litePackage ?? package
+        }
+    }
+
+    func backupURL(for variant: Variant) -> URL? {
+        switch variant {
+        case .standard: return backupPackage
+        case .lite: return backupLitePackage
         }
     }
 
@@ -136,7 +152,10 @@ enum AppUpdateService {
                 if response.statusCode == 429 || response.value(forHTTPHeaderField: "X-RateLimit-Remaining") == "0" {
                     metadata += "; rate-limited=true"
                 }
-                if response.statusCode == 200, let release = source == "api" ? parse(data) : AppReleaseFeed.parse(data) {
+                if response.statusCode == 200, var release = source == "api" ? parse(data) : AppReleaseFeed.parse(data) {
+                    let backups = await configuredBackupLinks(for: release.version, session: session)
+                    release.backupPackage = backups.standard
+                    release.backupLitePackage = backups.lite
                     diagnostics.append(metadata + "; result=valid")
                     report(diagnostics.joined(separator: "\n"))
                     return release
@@ -151,6 +170,32 @@ enum AppUpdateService {
             report(diagnostics.joined(separator: "\n"))
         }
         return nil
+    }
+
+    /// Reads optional per-version backup IPA links from the software-source admin data.
+    /// If the source is unavailable or the version does not match, the normal GitHub update remains usable.
+    private static func configuredBackupLinks(for version: String, session: URLSession) async -> (standard: URL?, lite: URL?) {
+        guard let url = URL(string: "https://raw.githubusercontent.com/xiaoyun1995314/my-source/main/appstore.json") else { return (nil, nil) }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        do {
+            let (data, response) = try await session.data(for: request)
+            guard (response as? HTTPURLResponse)?.statusCode == 200,
+                  let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let apps = root["apps"] as? [[String: Any]],
+                  let app = apps.first(where: { ($0["bundleID"] as? String) == "app.local.ipazs" || ($0["name"] as? String)?.lowercased() == "ipazs" }),
+                  (app["version"] as? String) == version else { return (nil, nil) }
+            func safeHTTPSURL(_ key: String) -> URL? {
+                guard let raw = app[key] as? String,
+                      let candidate = URL(string: raw),
+                      candidate.scheme?.lowercased() == "https",
+                      candidate.host != nil, candidate.user == nil, candidate.password == nil else { return nil }
+                return candidate
+            }
+            return (safeHTTPSURL("backupDownloadURL"), safeHTTPSURL("backupLiteDownloadURL"))
+        } catch {
+            return (nil, nil)
+        }
     }
 
     private static func isLiteAssetName(_ name: String) -> Bool {
@@ -266,9 +311,11 @@ enum AppUpdateService {
     static func download(
         _ release: AppRelease,
         variant: AppRelease.Variant = .standard,
+        usingBackup: Bool = false,
         progress: @escaping @Sendable (Double) -> Void
     ) async throws -> URL {
-        guard let url = release.url(for: variant) else { throw ToolError.message(AppText.text("这个版本没有可下载的安装包")) }
+        let selectedURL = usingBackup ? release.backupURL(for: variant) : release.url(for: variant)
+        guard let url = selectedURL else { throw ToolError.message(AppText.text(usingBackup ? "这个版本没有配置备用下载地址" : "这个版本没有可下载的安装包")) }
         try Task.checkCancellation()
         // Its own folder while downloading; moved into place once complete.
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
