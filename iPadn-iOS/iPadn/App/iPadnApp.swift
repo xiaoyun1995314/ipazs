@@ -68,6 +68,18 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         #endif
         return true
     }
+    /// Receives files opened by iOS document handoff (for example, an IPA shared
+    /// from the update screen). SwiftUI's onOpenURL remains the scene-based path;
+    /// this delegate callback covers UIKit's application URL delivery path.
+    func application(_ application: UIApplication, open url: URL,
+                     options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
+        guard url.isFileURL || url.scheme == "ipazs" else { return false }
+        MainActor.assumeIsolated {
+            AppContainer.shared.receiveExternalURL(url)
+        }
+        return true
+    }
+
     func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String,
                      completionHandler: @escaping () -> Void) {
         #if canImport(TestFlightKit)
