@@ -222,30 +222,10 @@ enum AppUpdateService {
         try? FileManager.default.removeItem(at: packageFolder)
     }
 
-    /// Public mirrors are untrusted transport only. Their bytes are accepted only
-    /// when GitHub's release API supplied an expected SHA-256 digest.
-    private static let publicGitHubMirrors = [
-        // Refresh this small pool periodically: public GitHub proxies frequently disappear.
-        "https://edgeone.gh-proxy.org/https://github.com/",
-        "https://hk.gh-proxy.org/https://github.com/",
-        "https://gh-proxy.org/https://github.com/",
-        "https://cdn.gh-proxy.org/https://github.com/"
-    ]
-
-    /// Return direct and public-proxy candidates for this repository's own assets.
-    /// Chinese-region device settings try mirrors first; elsewhere GitHub stays first.
+    /// Always download release assets from the original GitHub Release URL.
+    /// No third-party proxy or mirror is used.
     static func downloadCandidates(for original: URL, expectedSHA256: String? = nil) -> [URL] {
-        guard original.scheme?.lowercased() == "https",
-              original.host?.lowercased() == "github.com",
-              original.user == nil, original.password == nil,
-              original.query == nil, original.fragment == nil,
-              let digest = expectedSHA256?.lowercased(),
-              digest.count == 64, digest.allSatisfy({ $0.isHexDigit }) else { return [original] }
-        let path = original.absoluteString
-        guard path.hasPrefix("https://github.com/\(repository)/releases/download/") else { return [original] }
-        let mirrors = publicGitHubMirrors.compactMap { URL(string: $0 + String(path.dropFirst("https://github.com/".count))) }
-        let isChinaRegion = Locale.current.region?.identifier == "CN"
-        return isChinaRegion ? mirrors + [original] : [original] + mirrors
+        [original]
     }
 
     /// Stream the file through CryptoKit so large IPA files are never loaded into memory.
