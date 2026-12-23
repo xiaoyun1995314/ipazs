@@ -5,6 +5,7 @@ import UIKit
 struct AppUpdateView: View {
     @EnvironmentObject private var store: ToolStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject private var signing = SigningStore.shared
     let release: AppRelease
     @State private var selectedVariant: AppRelease.Variant
     @State private var progress: Double?
@@ -12,6 +13,7 @@ struct AppUpdateView: View {
     @State private var share: SharedFile?
     @State private var downloading: Task<Void, Never>?
     @State private var usingBackupDownload = false
+    @State private var installing = false
 
     init(release: AppRelease) {
         self.release = release
@@ -42,7 +44,7 @@ struct AppUpdateView: View {
                         Text("精简版").tag(AppRelease.Variant.lite)
                     }
                     .pickerStyle(.segmented)
-                    .disabled(progress != nil)
+                    .disabled(progress != nil || installing)
                     .accessibilityIdentifier("update.variant")
                 }
             }
@@ -50,13 +52,25 @@ struct AppUpdateView: View {
             Section {
                 if release.url(for: selectedVariant) != nil || release.backupURL(for: selectedVariant) != nil {
                     if let downloaded {
-                        Button { share = SharedFile(url: downloaded) } label: {
+                        Button {
+                            installDownloaded(downloaded)
+                        } label: {
                             HStack {
-                                Label("安装新版本", systemImage: "square.and.arrow.up")
+                                Label(installing ? "正在准备安装…" : "安装", systemImage: "arrow.down.app")
                                 Spacer()
-                                Text("已下载").font(.subheadline).foregroundStyle(.secondary)
+                                if installing { ProgressView() }
+                                else { Text("已下载").font(.subheadline).foregroundStyle(.secondary) }
                             }
                         }
+                        .disabled(installing)
+                        .accessibilityIdentifier("update.install")
+
+                        Button {
+                            share = SharedFile(url: downloaded)
+                        } label: {
+                            Label("分享", systemImage: "square.and.arrow.up")
+                        }
+                        .disabled(installing)
                         .accessibilityIdentifier("update.share")
                     } else {
                         if release.url(for: selectedVariant) != nil {
@@ -73,14 +87,14 @@ struct AppUpdateView: View {
                                     }
                                 }
                             }
-                            .disabled(progress != nil)
+                            .disabled(progress != nil || installing)
                             .accessibilityIdentifier("update.download")
                         }
                         if release.backupURL(for: selectedVariant) != nil {
                             Button { download(usingBackup: true) } label: {
                                 Label(progress != nil && usingBackupDownload ? "正在下载备用安装包…" : "下载安装包（备用）", systemImage: "arrow.down.to.line")
                             }
-                            .disabled(progress != nil)
+                            .disabled(progress != nil || installing)
                             .accessibilityIdentifier("update.backupDownload")
                         }
                         if let progress {
@@ -90,14 +104,6 @@ struct AppUpdateView: View {
                             } else {
                                 ProgressView()
                                     .transition(.opacity)
-                            }
-                        }
-                    }
-                    if AppUpdateService.installedByTrollStore,
-                       let url = AppUpdateService.trollStoreURL(for: release, variant: selectedVariant) {
-                        Button("用 TrollStore 安装", systemImage: "square.and.arrow.down") {
-                            UIApplication.shared.open(url) { opened in
-                                if !opened { store.errorMessage = AppText.text("没有打开 TrollStore，请在 TrollStore 设置中开启 URL Scheme，或下载后通过分享安装。") }
                             }
                         }
                     }
@@ -113,8 +119,8 @@ struct AppUpdateView: View {
                         Text("标准版含灵动岛实时活动与桌面小组件（签名需 2 个 App ID）；精简版移除扩展（只需 1 个 App ID），其余功能一致。")
                     }
                     Text(downloaded == nil
-                         ? "安装包未签名。点击「下载安装包」下载；如果下载失败或速度较慢，可尝试「下载安装包（备用）」。下载完成后，在分享面板中选择你安装 ipazs 时使用的签名工具。"
-                         : "安装包已保存在本机，离开这个页面也不用重新下载。点击「安装新版本」，然后在分享面板中选择你安装 ipazs 时使用的签名工具。")
+                         ? "点击下载安装包。下载完成后可选择「安装」自动处理，或选择「分享」手动交给其他工具。"
+                         : "安装会优先使用可用的 TrollStore；普通设备会自动匹配证书并通过 OTA 发起安装。也可以单独分享安装包。")
                 }
             }
 
@@ -130,11 +136,12 @@ struct AppUpdateView: View {
         .animation(reduceMotion ? nil : .compatibleSnappy(duration: 0.25), value: progress != nil)
         .animation(reduceMotion ? nil : .compatibleSnappy(duration: 0.25), value: downloaded != nil)
         .compatibleOnChange(of: selectedVariant) { next in
-            guard progress == nil else { return }
+            guard progress == nil, !installing else { return }
             downloaded = AppUpdateService.downloadedPackage(for: release, variant: next)
         }
         .sheet(item: $share) { file in ShareSheet(items: [file.url]) }
         .onAppear {
+            _ = AppUpdateService.cleanupPendingInstallIfInstalled()
             if downloaded == nil {
                 downloaded = AppUpdateService.downloadedPackage(for: release, variant: selectedVariant)
             }
@@ -158,11 +165,127 @@ struct AppUpdateView: View {
                 progress = nil
                 downloaded = file
                 UX.success()
-                share = SharedFile(url: file)
             } catch {
                 progress = nil
                 if !(error is CancellationError) { store.errorMessage = AppText.text("下载失败，请检查网络后重试。") }
             }
+        }
+    }
+
+    /// Automatically signs the downloaded update in an isolated update folder, then
+    /// hands it to the existing OTA service. Signing details are intentionally hidden.
+    private func installDownloaded(_ package: URL) {
+        guard !installing else { return }
+        installing = true
+        Task { @MainActor in
+            defer { installing = false }
+            do {
+                if AppUpdateService.installedByTrollStore {
+                    guard let url = AppUpdateService.trollStoreURL(for: release, variant: selectedVariant) else {
+                        throw UpdateInstallError.unavailable("当前版本没有可用的 TrollStore 安装地址。")
+                    }
+                    AppUpdateService.markPendingInstall(version: release.version)
+                    let opened = await UIApplication.shared.open(url)
+                    guard opened else {
+                        AppUpdateService.clearPendingInstall()
+                        throw UpdateInstallError.unavailable("没有成功打开 TrollStore 安装入口，请检查 TrollStore URL Scheme。")
+                    }
+                    store.infoMessage = AppText.text("已交给 TrollStore，请按提示确认安装。")
+                    return
+                }
+
+                let app = try await Task.detached(priority: .userInitiated) {
+                    try PackageService.inspect(package)
+                }.value
+                guard let credentials = matchingCredentials(for: app.bundleID) else {
+                    throw UpdateInstallError.unavailable("没有找到与此应用匹配且有效的证书、描述文件和证书密码。请先在「证书管理」中导入并选中可用资料。")
+                }
+
+                let signedSibling = InstallCoordinator.signedSibling(of: package)
+                try? FileManager.default.removeItem(at: signedSibling)
+                let request = SigningRequest(
+                    ipaURL: package,
+                    certificateURL: signing.certificateURL(for: credentials.certificate),
+                    profileURL: signing.profileURL(for: credentials.profile),
+                    password: credentials.password,
+                    sourceName: "",
+                    bundleIdentifier: "",
+                    displayName: "",
+                    version: "",
+                    appIconURL: nil,
+                    embedProvision: true,
+                    injections: [],
+                    embeddedPluginsToRemove: [],
+                    entitlementsData: nil,
+                    outputDirectory: package.deletingLastPathComponent()
+                )
+                let signed = try await Task.detached(priority: .userInitiated) {
+                    try SigningEngine.sign(request: request)
+                }.value
+
+                guard signed.standardizedFileURL == signedSibling.standardizedFileURL else {
+                    throw UpdateInstallError.unavailable("签名文件路径异常，已保留安装包，请重试。")
+                }
+                let outcome = try await InstallCoordinator.shared.accept(
+                    package: package,
+                    bundleID: app.bundleID,
+                    source: .local,
+                    method: .overTheAir,
+                    installation: store.installation,
+                    progress: { _ in }
+                )
+                guard outcome.signedOrOTA else {
+                    throw UpdateInstallError.unavailable("安装入口未能成功打开，安装包已保留。")
+                }
+                AppUpdateService.markPendingInstall(version: release.version)
+                store.infoMessage = AppText.text("已发起安装，请在系统弹出的安装页面中确认。")
+            } catch {
+                store.errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    /// Keep the user's current certificate preference, but automatically pair it with
+    /// a compatible profile; if it cannot work, try other imported certificates.
+    private func matchingCredentials(for bundleID: String) -> (certificate: SigningCertificate, profile: SigningProfile, password: String)? {
+        let selected = signing.selectedCertificate
+        let candidates = ([selected].compactMap { $0 } + signing.certificates.filter { $0.id != selected?.id })
+        for certificate in candidates {
+            if let expiry = certificate.expiresAt, expiry <= Date() { continue }
+            let certificateURL = signing.certificateURL(for: certificate)
+            guard FileManager.default.fileExists(atPath: certificateURL.path),
+                  let password = signing.password(for: certificate) else { continue }
+
+            let best = signing.bestProfile(for: bundleID, certificate: certificate)
+            let profiles = ([signing.selectedProfile, best].compactMap { $0 } + signing.profiles)
+            var seen = Set<UUID>()
+            for profile in profiles where seen.insert(profile.id).inserted {
+                if let expiry = profile.expiresAt, expiry <= Date() { continue }
+                guard profile.covers(bundleID: bundleID),
+                      FileManager.default.fileExists(atPath: signing.profileURL(for: profile).path) else { continue }
+                if !certificate.teamID.isEmpty && !profile.teamID.isEmpty && certificate.teamID != profile.teamID {
+                    continue
+                }
+                if let allowed = profile.certificates, !allowed.isEmpty {
+                    guard let rawFingerprint = certificate.fingerprint else { continue }
+                    let fingerprint = rawFingerprint.replacingOccurrences(of: ":", with: "").uppercased()
+                    let allowedFingerprints = allowed.compactMap {
+                        $0.fingerprint?.replacingOccurrences(of: ":", with: "").uppercased()
+                    }
+                    guard !fingerprint.isEmpty, allowedFingerprints.contains(fingerprint) else { continue }
+                }
+                return (certificate, profile, password)
+            }
+        }
+        return nil
+    }
+}
+
+private enum UpdateInstallError: LocalizedError {
+    case unavailable(String)
+    var errorDescription: String? {
+        switch self {
+        case .unavailable(let message): return message
         }
     }
 }
