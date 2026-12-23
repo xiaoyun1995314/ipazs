@@ -12,6 +12,7 @@ struct AppUpdateView: View {
     @State private var share: SharedFile?
     @State private var downloading: Task<Void, Never>?
     @State private var usingBackupDownload = false
+    @State private var completedDownloadUsingBackup: Bool?
     @State private var switchingDownload = false
     @State private var installing = false
     @State private var installAfterDownload = false
@@ -79,7 +80,7 @@ struct AppUpdateView: View {
                             } else if let progress, !usingBackupDownload {
                                 Text(progress >= 0 ? "\\(Int(progress * 100))%" : "正在接收…")
                                     .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                            } else if downloaded != nil {
+                            } else if downloaded != nil && completedDownloadUsingBackup == false {
                                 Text("已下载").font(.caption).foregroundStyle(.secondary)
                             }
                         }
@@ -100,7 +101,7 @@ struct AppUpdateView: View {
                             } else if let progress, usingBackupDownload {
                                 Text(progress >= 0 ? "\\(Int(progress * 100))%" : "正在接收…")
                                     .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                            } else if downloaded != nil {
+                            } else if downloaded != nil && completedDownloadUsingBackup == true {
                                 Text("已下载").font(.caption).foregroundStyle(.secondary)
                             }
                         }
@@ -160,6 +161,7 @@ struct AppUpdateView: View {
         .compatibleOnChange(of: selectedVariant) { next in
             guard progress == nil, !installing else { return }
             downloaded = AppUpdateService.downloadedPackage(for: release, variant: next)
+            completedDownloadUsingBackup = UserDefaults.standard.object(forKey: downloadSourceKey(for: next)) as? Bool
         }
         .sheet(item: $share) { file in ShareSheet(items: [file.url]) }
         .onAppear {
@@ -167,8 +169,13 @@ struct AppUpdateView: View {
             if downloaded == nil {
                 downloaded = AppUpdateService.downloadedPackage(for: release, variant: selectedVariant)
             }
+            completedDownloadUsingBackup = UserDefaults.standard.object(forKey: downloadSourceKey(for: selectedVariant)) as? Bool
         }
         .onDisappear { if share == nil { downloading?.cancel() } }
+    }
+
+    private func downloadSourceKey(for variant: AppRelease.Variant) -> String {
+        "app_update_download_source_backup_\(release.version)_\(variant.rawValue)"
     }
 
     /// Tapping the other source while downloading cancels the active transfer,
@@ -217,6 +224,8 @@ struct AppUpdateView: View {
                 }
                 progress = nil
                 downloaded = file
+                completedDownloadUsingBackup = usingBackup
+                UserDefaults.standard.set(usingBackup, forKey: downloadSourceKey(for: variant))
                 UX.success()
                 if installAfterDownload {
                     installAfterDownload = false
