@@ -226,6 +226,12 @@ struct AppUpdateView: View {
                 guard signed.standardizedFileURL == signedSibling.standardizedFileURL else {
                     throw UpdateInstallError.unavailable("签名文件路径异常，已保留安装包，请重试。")
                 }
+                // accept 使用原始包作为查找锚点；Coordinator 会解析同目录的 -signed.ipa。
+                // 在调用前再次确认它实际解析到的文件就是本次签名产物，避免误把原包交给安装流程。
+                guard let installerPackage = InstallCoordinator.resolvableSignedPackage(for: package),
+                      installerPackage.standardizedFileURL == signed.standardizedFileURL else {
+                    throw UpdateInstallError.unavailable("安装器未能识别刚生成的签名文件，已保留安装包，请重试。")
+                }
                 let outcome = try await InstallCoordinator.shared.accept(
                     package: package,
                     bundleID: app.bundleID,
