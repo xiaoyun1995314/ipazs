@@ -132,7 +132,7 @@ struct AppUpdateView: View {
                 }
 
                 NavigationLink {
-                    WebBrowserView(url: release.page)
+                    WebBrowserView(url: release.page, embedded: true)
                 } label: {
                     Label("在 GitHub 查看", systemImage: "arrow.up.forward.square")
                 }
