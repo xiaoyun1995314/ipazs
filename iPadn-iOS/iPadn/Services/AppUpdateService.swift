@@ -108,7 +108,9 @@ struct AppRelease: Codable, Equatable {
 enum AppUpdateService {
     static let repository = "xiaoyun1995314/ipazs"
     static var currentVersion: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+        _ = cleanupPendingInstallIfInstalled(installedVersion: version)
+        return version
     }
 
     /// Detects whether the currently running iPadn bundle embeds the Live Activity extension.
@@ -280,9 +282,15 @@ enum AppUpdateService {
     /// that installation finished, so only remove temporary packages after version changes.
     @discardableResult
     static func cleanupPendingInstallIfInstalled() -> Bool {
+        let installed = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+        return cleanupPendingInstallIfInstalled(installedVersion: installed)
+    }
+
+    @discardableResult
+    private static func cleanupPendingInstallIfInstalled(installedVersion: String) -> Bool {
         guard let target = UserDefaults.standard.string(forKey: pendingInstallVersionKey)?
             .trimmingCharacters(in: .whitespacesAndNewlines), !target.isEmpty else { return false }
-        let installed = currentVersion.trimmingCharacters(in: .whitespacesAndNewlines)
+        let installed = installedVersion.trimmingCharacters(in: .whitespacesAndNewlines)
         let normalizedTarget = target.hasPrefix("v") || target.hasPrefix("V") ? String(target.dropFirst()) : target
         let normalizedInstalled = installed.hasPrefix("v") || installed.hasPrefix("V") ? String(installed.dropFirst()) : installed
         guard normalizedInstalled.compare(normalizedTarget, options: .numeric) != .orderedAscending else { return false }
