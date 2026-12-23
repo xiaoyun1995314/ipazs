@@ -12,7 +12,8 @@ struct AppUpdateView: View {
     @State private var share: SharedFile?
     @State private var downloading: Task<Void, Never>?
     @State private var usingBackupDownload = false
-    @State private var installing = false\n    @State private var installAfterDownload = false
+    @State private var installing = false
+    @State private var installAfterDownload = false
 
     init(release: AppRelease) {
         self.release = release
