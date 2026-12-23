@@ -102,7 +102,11 @@ struct AppUpdateView: View {
                         }
                     }
                 }
-                Link(destination: release.page) { Label("在 GitHub 查看", systemImage: "arrow.up.forward.square") }
+                Button {
+                    UIApplication.shared.open(release.page)
+                } label: {
+                    Label("在 GitHub 查看", systemImage: "arrow.up.forward.square")
+                }
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
                     if release.hasBothVariants {
