@@ -12,6 +12,7 @@ struct AppUpdateView: View {
     @State private var share: SharedFile?
     @State private var downloading: Task<Void, Never>?
     @State private var usingBackupDownload = false
+    @State private var switchingDownload = false
     @State private var installing = false
     @State private var installAfterDownload = false
 
@@ -28,10 +29,10 @@ struct AppUpdateView: View {
         Form {
             Section {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("ipazs \(release.version)").font(.title2.weight(.bold))
+                    Text("ipazs \\(release.version)").font(.title2.weight(.bold))
                     Text([release.published?.formatted(date: .abbreviated, time: .omitted),
                           selectedSize > 0 ? selectedSize.byteLabel : nil,
-                          AppText.text("当前 \(AppUpdateService.currentVersion)")].compactMap { $0 }.joined(separator: " · "))
+                          AppText.text("当前 \\(AppUpdateService.currentVersion)")].compactMap { $0 }.joined(separator: " · "))
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
                 .padding(.vertical, 4)
@@ -44,89 +45,91 @@ struct AppUpdateView: View {
                         Text("精简版").tag(AppRelease.Variant.lite)
                     }
                     .pickerStyle(.segmented)
-                    .disabled(progress != nil || installing)
+                    .disabled(progress != nil || installing || switchingDownload)
                     .accessibilityIdentifier("update.variant")
                 }
             }
 
             Section {
-                if true {
-                    Button {
-                        if let downloaded {
-                            installDownloaded(downloaded)
-                        } else {
-                            download(usingBackup: false, installWhenFinished: true)
-                        }
-                    } label: {
-                        HStack {
-                            Label(installing ? "正在准备安装…" : "安装", systemImage: "arrow.down.app")
-                            Spacer()
-                            if installing { ProgressView() }
-                            else if downloaded != nil { Text("已下载").font(.subheadline).foregroundStyle(.secondary) }
-                        }
-                    }
-                    .disabled(installing || progress != nil)
-                    .accessibilityIdentifier("update.install")
-
-                    HStack(spacing: 10) {
-                        Button {
-                            download(usingBackup: false)
-                        } label: {
-                            VStack(spacing: 5) {
-                                Label("下载安装包", systemImage: "arrow.down.circle")
-                                if let progress, !usingBackupDownload {
-                                    Text(progress >= 0 ? "\(Int(progress * 100))%" : "正在接收…")
-                                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                                } else if downloaded != nil {
-                                    Text("已下载").font(.caption).foregroundStyle(.secondary)
-                                }
-                            }
-                            .frame(maxWidth: .infinity, minHeight: 48)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.bordered)
-                        .disabled(release.url(for: selectedVariant) == nil || progress != nil || installing)
-                        .accessibilityIdentifier("update.download")
-
-                        Button {
-                            download(usingBackup: true)
-                        } label: {
-                            VStack(spacing: 5) {
-                                Label("下载安装包（备用）", systemImage: "arrow.down.to.line")
-                                if let progress, usingBackupDownload {
-                                    Text(progress >= 0 ? "\(Int(progress * 100))%" : "正在接收…")
-                                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                                } else if downloaded != nil {
-                                    Text("已下载").font(.caption).foregroundStyle(.secondary)
-                                }
-                            }
-                            .frame(maxWidth: .infinity, minHeight: 48)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.bordered)
-                        .disabled(release.backupURL(for: selectedVariant) == nil || progress != nil || installing)
-                        .accessibilityIdentifier("update.backupDownload")
-                    }
-                    .disabled(progress != nil || installing)
-
-                    if let progress {
-                        if progress >= 0 {
-                            ProgressView(value: progress).transition(.opacity)
-                        } else {
-                            ProgressView().transition(.opacity)
-                        }
-                    }
-
+                Button {
                     if let downloaded {
-                        Button {
-                            share = SharedFile(url: downloaded)
-                        } label: {
-                            Label("分享安装包", systemImage: "square.and.arrow.up")
-                        }
-                        .disabled(installing)
-                        .accessibilityIdentifier("update.share")
+                        installDownloaded(downloaded)
+                    } else {
+                        download(usingBackup: false, installWhenFinished: true)
+                    }
+                } label: {
+                    HStack {
+                        Label(installing ? "正在准备安装…" : "安装", systemImage: "arrow.down.app")
+                        Spacer()
+                        if installing { ProgressView() }
+                        else if downloaded != nil { Text("已下载").font(.subheadline).foregroundStyle(.secondary) }
                     }
                 }
+                .disabled(installing || progress != nil || switchingDownload)
+                .accessibilityIdentifier("update.install")
+
+                HStack(spacing: 10) {
+                    Button {
+                        requestDownload(usingBackup: false)
+                    } label: {
+                        VStack(spacing: 5) {
+                            Label(usingBackupDownload && progress != nil ? "切换到主下载" : "下载安装包", systemImage: "arrow.down.circle")
+                            if switchingDownload {
+                                Text("正在切换…").font(.caption).foregroundStyle(.secondary)
+                            } else if let progress, !usingBackupDownload {
+                                Text(progress >= 0 ? "\\(Int(progress * 100))%" : "正在接收…")
+                                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                            } else if downloaded != nil {
+                                Text("已下载").font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(release.url(for: selectedVariant) == nil || installing || switchingDownload)
+                    .accessibilityIdentifier("update.download")
+
+                    Button {
+                        requestDownload(usingBackup: true)
+                    } label: {
+                        VStack(spacing: 5) {
+                            Label(!usingBackupDownload && progress != nil ? "切换到备用下载" : "下载安装包（备用）", systemImage: "arrow.down.to.line")
+                            if switchingDownload {
+                                Text("正在切换…").font(.caption).foregroundStyle(.secondary)
+                            } else if let progress, usingBackupDownload {
+                                Text(progress >= 0 ? "\\(Int(progress * 100))%" : "正在接收…")
+                                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                            } else if downloaded != nil {
+                                Text("已下载").font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(release.backupURL(for: selectedVariant) == nil || installing || switchingDownload)
+                    .accessibilityIdentifier("update.backupDownload")
+                }
+
+                if let progress {
+                    if progress >= 0 {
+                        ProgressView(value: progress).transition(.opacity)
+                    } else {
+                        ProgressView().transition(.opacity)
+                    }
+                }
+
+                if let downloaded {
+                    Button {
+                        share = SharedFile(url: downloaded)
+                    } label: {
+                        Label("分享安装包", systemImage: "square.and.arrow.up")
+                    }
+                    .disabled(installing)
+                    .accessibilityIdentifier("update.share")
+                }
+
                 Button {
                     UIApplication.shared.open(release.page)
                 } label: {
@@ -166,6 +169,36 @@ struct AppUpdateView: View {
             }
         }
         .onDisappear { if share == nil { downloading?.cancel() } }
+    }
+
+    /// Tapping the other source while downloading cancels the active transfer,
+    /// waits for its cancellation to finish, then starts the requested source.
+    private func requestDownload(usingBackup: Bool) {
+        guard !installing, !switchingDownload else { return }
+        guard downloading != nil else {
+            download(usingBackup: usingBackup)
+            return
+        }
+        guard usingBackup != usingBackupDownload else { return }
+        switchDownload(toBackup: usingBackup)
+    }
+
+    private func switchDownload(toBackup: Bool) {
+        guard let activeDownload = downloading else {
+            download(usingBackup: toBackup)
+            return
+        }
+        switchingDownload = true
+        installAfterDownload = false
+        activeDownload.cancel()
+        Task { @MainActor in
+            await activeDownload.value
+            switchingDownload = false
+            progress = nil
+            downloading = nil
+            guard !installing else { return }
+            download(usingBackup: toBackup)
+        }
     }
 
     private func download(usingBackup: Bool = false, installWhenFinished: Bool = false) {
@@ -262,7 +295,7 @@ struct AppUpdateView: View {
         } else if let matched = signing.bestProfile(for: app.bundleID, certificate: certificate) {
             profile = matched
         } else {
-            throw UpdateInstallError.unavailable("没有找到能签名此新版 IPA（\(app.bundleID)）的有效描述文件，请先导入并选择匹配的描述文件。")
+            throw UpdateInstallError.unavailable("没有找到能签名此新版 IPA（\\(app.bundleID)）的有效描述文件，请先导入并选择匹配的描述文件。")
         }
 
         if let expiry = profile.expiresAt, expiry <= Date() {
