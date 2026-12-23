@@ -460,9 +460,13 @@ enum AppUpdateService {
     /// TrollStore installs an IPA from a link through this URL scheme. Without
     /// TrollStore the system Magnifier app answers it, so offer it only when
     /// TrollStore installed iPadn.
-    static func trollStoreURL(for release: AppRelease, variant: AppRelease.Variant = .standard) -> URL? {
-        guard let package = release.url(for: variant)?.absoluteString,
-              let encoded = package.addingPercentEncoding(withAllowedCharacters: .alphanumerics) else { return nil }
+    /// Installs the exact IPA already downloaded into this app's update folder.
+    /// A file URL avoids TrollStore silently fetching the primary release URL when
+    /// the user actually downloaded the backup package.
+    static func trollStoreURL(for package: URL) -> URL? {
+        guard package.isFileURL,
+              FileManager.default.fileExists(atPath: package.path),
+              let encoded = package.absoluteString.addingPercentEncoding(withAllowedCharacters: .alphanumerics) else { return nil }
         return URL(string: "apple-magnifier://install?url=" + encoded)
     }
     /// TrollStore leaves a marker file next to the bundles it installs.
