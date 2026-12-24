@@ -136,9 +136,13 @@ struct PackagesView: View {
         PackageKind(rawValue: job.packageKind ?? "") ?? .app
     }
 
-    /// 可直接注入的独立动态库与资源包；DEB 原始包单独留在插件提取页。
+    /// 插件库按实际本地文件扩展名识别，避免任务中的 packageKind 缺失或过期时整库被过滤为空。
+    /// DEB 原始包仍单独留在插件提取页，不列入可注入插件库。
     private var pluginJobs: [DownloadJob] {
-        allOriginals.filter { kind(of: $0).isPlugin && kind(of: $0) != .deb }
+        allOriginals.filter { job in
+            guard let url = manager.fileURL(job) else { return false }
+            return ["dylib", "framework", "so", "bundle"].contains(url.pathExtension.lowercased())
+        }
     }
 
     /// 原始 DEB 仅作为提取来源管理，不进入插件分类或签名注入列表。
