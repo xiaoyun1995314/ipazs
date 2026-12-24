@@ -45,8 +45,6 @@ jobs:
           rustc --version
 
       - name: Build unsigned IPA
-        env:
-          IPAZS_BUILD_VERSION: "2.6.13"
         run: |
           set -o pipefail
           mkdir -p build
@@ -54,6 +52,7 @@ jobs:
           echo "==================== build log tail ===================="
           tail -n 200 build/build.log
         env:
+          IPAZS_BUILD_VERSION: "2.6.13"
           CODE_SIGNING_ALLOWED: "NO"
           CODE_SIGN_IDENTITY: ""
 
