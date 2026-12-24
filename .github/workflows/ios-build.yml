@@ -58,7 +58,7 @@ jobs:
       - name: Prepare versioned IPA
         run: |
           test -s build/ipazs-unsigned.ipa
-          mv build/ipazs-unsigned.ipa build/ipazs-2.6.11.ipa
+          mv build/ipazs-unsigned.ipa build/ipazs-2.6.12.ipa
 
       - name: Upload IPA Artifact
         id: ipa
@@ -72,18 +72,18 @@ jobs:
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.6.11
+          tag_name: v2.6.12
           target_commitish: ${{ github.sha }}
-          name: ipazs 2.6.11
+          name: ipazs 2.6.12
           draft: false
           prerelease: false
           make_latest: true
           fail_on_unmatched_files: true
-          files: iPadn-iOS/build/ipazs-2.6.11.ipa
+          files: iPadn-iOS/build/ipazs-2.6.12.ipa
           body: |
-            ## ipazs 2.6.11（Build 62）
+            ## ipazs 2.6.12（Build 63）
 
-            本次测试版本重点验证签名中心插件导入与注入识别修复。
+            本次版本包含签名中心插件导入与注入识别修复。
 
             ### 签名中心插件
             - 插件库导入支持 dylib、framework、so、bundle 类型。
@@ -91,7 +91,7 @@ jobs:
             - 签名页按已登记插件及文件类型识别可注入项目，重点验证此前插件导入后列表为空的问题。
 
             ### 版本信息
-            - 版本：2.6.11（Build 62）
+            - 版本：2.6.12（Build 63）
             - 系统要求：iOS / iPadOS 16.0 或更高版本
             - IPA 为未签名安装包，请使用自己的签名工具签名后安装。
       - name: Sync AltStore source package metadata
@@ -100,7 +100,7 @@ jobs:
         with:
           script: |
             const fs = require('fs');
-            const packagePath = 'iPadn-iOS/build/ipazs-2.6.11.ipa';
+            const packagePath = 'iPadn-iOS/build/ipazs-2.6.12.ipa';
             const packageSize = fs.statSync(packagePath).size;
             const owner = context.repo.owner;
             const repo = context.repo.repo;
@@ -110,45 +110,45 @@ jobs:
             const app = source.apps.find(item => item.bundleIdentifier === 'app.local.ipazs');
             if (!app) throw new Error('ipazs app entry is missing from altstore-source.json');
             app.versions ||= [];
-            let version = app.versions.find(item => item.version === '2.6.11');
+            let version = app.versions.find(item => item.version === '2.6.12');
             const previousVersion = app.versions.find(item => item.version === app.version) || app.versions[0];
             if (!version) {
-              if (!previousVersion) throw new Error('No existing version entry available to create 2.6.11');
-              version = { ...previousVersion, version: '2.6.11' };
+              if (!previousVersion) throw new Error('No existing version entry available to create 2.6.12');
+              version = { ...previousVersion, version: '2.6.12' };
               app.versions.unshift(version);
             }
             const versionDate = new Date().toISOString();
             const versionDescription = [
-              '## ipazs 2.6.11（Build 62）',
+              '## ipazs 2.6.12（Build 63）',
               '',
-              '本次测试版本重点验证签名中心插件导入与注入识别修复。',
+              '本次版本包含签名中心插件导入与注入识别修复。',
               '',
               '【签名中心插件】',
               '• 插件库导入支持 dylib、framework、so、bundle 类型。',
               '• 插件导入成功后立即登记到插件列表，供签名页选择注入。',
               '• 签名页按已登记插件及文件类型识别可注入项目，重点验证此前插件导入后列表为空的问题。',
               '',
-              '版本：2.6.11（Build 62）',
+              '版本：2.6.12（Build 63）',
               '系统要求：iOS / iPadOS 16.0 或更高版本。',
               'IPA 为未签名安装包，请使用自己的签名工具签名后安装。'
             ].join('\n');
             version.buildVersion = '62';
-            version.downloadURL = 'https://github.com/xiaoyun1995314/ipazs/releases/download/v2.6.11/ipazs-2.6.11.ipa';
+            version.downloadURL = 'https://github.com/xiaoyun1995314/ipazs/releases/download/v2.6.12/ipazs-2.6.12.ipa';
             version.size = packageSize;
             version.date = versionDate;
             version.localizedDescription = versionDescription;
-            app.version = '2.6.11';
+            app.version = '2.6.12';
             app.versionDate = versionDate;
             app.versionDescription = versionDescription;
             app.size = packageSize;
-            source.version = '2.6.11';
+            source.version = '2.6.12';
             source.versionDate = versionDate;
             source.versionDescription = versionDescription;
             source.downloadURL = version.downloadURL;
             source.size = packageSize;
             await github.rest.repos.createOrUpdateFileContents({
               owner, repo, path, branch: 'main', sha: current.data.sha,
-              message: 'chore: sync v2.6.11 IPA size in source catalog',
+              message: 'chore: sync v2.6.12 IPA size in source catalog',
               content: Buffer.from(JSON.stringify(source, null, 2)).toString('base64')
             });
 
@@ -166,7 +166,7 @@ jobs:
               return;
             }
             const fs = require('fs');
-            const packagePath = 'iPadn-iOS/build/ipazs-2.6.11.ipa';
+            const packagePath = 'iPadn-iOS/build/ipazs-2.6.12.ipa';
             const packageSize = fs.statSync(packagePath).size;
             const owner = 'xiaoyun1995314';
             const repo = 'my-source';
@@ -176,25 +176,25 @@ jobs:
             const app = source.apps.find(item => item.bundleID === 'app.local.ipazs');
             if (!app) throw new Error('ipazs entry (bundleID app.local.ipazs) is missing from my-source/appstore.json');
             const versionDate = new Date().toISOString();
-            app.version = '2.6.11';
+            app.version = '2.6.12';
             app.versionDate = versionDate;
             app.size = packageSize;
-            app.downloadURL = 'https://github.com/xiaoyun1995314/ipazs/releases/download/v2.6.11/ipazs-2.6.11.ipa';
+            app.downloadURL = 'https://github.com/xiaoyun1995314/ipazs/releases/download/v2.6.12/ipazs-2.6.12.ipa';
             app.versionDescription = [
-              'ipazs 2.6.11 测试版更新内容（Build 62）',
+              'ipazs 2.6.12 更新内容（Build 63）',
               '',
               '【签名中心插件】',
               '• 插件库导入支持 dylib、framework、so、bundle 类型。',
               '• 插件导入成功后立即登记到插件列表，供签名页选择注入。',
               '• 签名页按已登记插件及文件类型识别可注入项目，重点验证此前插件导入后列表为空的问题。',
               '',
-              '版本：2.6.11（Build 62）',
+              '版本：2.6.12（Build 63）',
               '系统要求：iOS / iPadOS 16.0 或更高版本。',
               'IPA 为未签名安装包，请使用自己的签名工具签名后安装。'
             ].join('\n');
             await github.rest.repos.createOrUpdateFileContents({
               owner, repo, path, branch: 'main', sha: current.data.sha,
-              message: 'chore: publish ipazs 2.6.11 in 訫云 software source',
+              message: 'chore: publish ipazs 2.6.12 in 訫云 software source',
               content: Buffer.from(JSON.stringify(source, null, 2)).toString('base64')
             });
 
