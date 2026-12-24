@@ -1800,7 +1800,13 @@ struct AppMarkView: View {
             if let image = AppMark.image {
                 Image(uiImage: image).resizable().interpolation(.high)
             } else {
-                RoundedRectangle(cornerRadius: size * 0.225, style: .continuous).fill(.gray)
+                ZStack {
+                    RoundedRectangle(cornerRadius: size * 0.225, style: .continuous)
+                        .fill(LinearGradient(colors: [Color(red: 0.12, green: 0.48, blue: 0.98), Color(red: 0.04, green: 0.28, blue: 0.78)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    Text("ip")
+                        .font(.system(size: size * 0.48, weight: .heavy, design: .rounded))
+                        .foregroundStyle(.white)
+                }
             }
         }
         .frame(width: size, height: size)
