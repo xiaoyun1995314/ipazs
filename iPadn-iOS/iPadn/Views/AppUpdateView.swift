@@ -95,7 +95,7 @@ struct AppUpdateView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.bordered)
-                    .disabled(installing || switchingDownload)
+                    .disabled(switchingDownload)
                     .accessibilityIdentifier("update.backupDownload")
                 }
 
@@ -175,7 +175,7 @@ struct AppUpdateView: View {
         .animation(reduceMotion ? nil : .compatibleSnappy(duration: 0.25), value: downloading != nil)
         .animation(reduceMotion ? nil : .compatibleSnappy(duration: 0.25), value: downloaded != nil)
         .compatibleOnChange(of: selectedVariant) { next in
-            guard downloading == nil, !installing else { return }
+            guard downloading == nil else { return }
             downloaded = AppUpdateService.downloadedPackage(for: release, variant: next)
             completedDownloadUsingBackup = UserDefaults.standard.object(forKey: downloadSourceKey(for: next)) as? Bool
         }
@@ -222,7 +222,7 @@ struct AppUpdateView: View {
             switchingDownload = false
             if usingBackupDownload { backupDownloadProgress = nil } else { mainDownloadProgress = nil }
             downloading = nil
-            guard !installing else { return }
+            guard !switchingDownload else { return }
             download(usingBackup: toBackup)
         }
     }
