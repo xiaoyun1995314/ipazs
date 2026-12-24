@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   build-test:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[build-test-2.6.13]')
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[build-test-2.6.12]')
     runs-on: macos-15-intel
     timeout-minutes: 60
     defaults:
@@ -56,13 +56,13 @@ jobs:
         env:
           CODE_SIGNING_ALLOWED: "NO"
           CODE_SIGN_IDENTITY: ""
-          IPAZS_BUILD_VERSION: "2.6.13"
+          IPAZS_BUILD_VERSION: "2.6.12"
 
       - name: Upload test IPA artifact
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: ipazs-2.6.13-test-${{ github.sha }}
+          name: ipazs-2.6.12-test-${{ github.sha }}
           path: iPadn-iOS/build/ipazs-unsigned.ipa
           if-no-files-found: error
           retention-days: 14
@@ -71,7 +71,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ipazs-2.6.13-test-build-log-${{ github.sha }}
+          name: ipazs-2.6.12-test-build-log-${{ github.sha }}
           path: iPadn-iOS/build/test-build.log
           if-no-files-found: ignore
           retention-days: 14
