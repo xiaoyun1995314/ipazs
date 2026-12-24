@@ -136,9 +136,10 @@ struct AppUpdateView: View {
                     }
                 } label: {
                     HStack {
-                        Label("安装新版本", systemImage: "arrow.down.app")
+                        Label(installing ? "正在准备安装…" : "安装", systemImage: "arrow.down.app")
                         Spacer()
-                        if downloaded != nil { Text("已下载").font(.subheadline).foregroundStyle(.secondary) }
+                        if installing { ProgressView() }
+                        else if downloaded != nil { Text("已下载").font(.subheadline).foregroundStyle(.secondary) }
                     }
                 }
                 .disabled(installing || downloading != nil || switchingDownload)
@@ -165,8 +166,8 @@ struct AppUpdateView: View {
                         Text("标准版含灵动岛实时活动与桌面小组件（签名需 2 个 App ID）；精简版移除扩展（只需 1 个 App ID），其余功能一致。")
                     }
                     Text(downloaded == nil
-                         ? "先下载新版 IPA；下载完成后，点击「安装新版本」会使用签名中心证书和匹配描述文件签名，并通过一键安装流程发起安装。"
-                         : "新版 IPA 已保存到本机。点击「安装新版本」会自动签名并通过原来的一键安装流程发起安装；也可以单独分享安装包。")
+                         ? "点击「安装」会自动下载新版 IPA，使用签名中心证书和匹配描述文件签名后，通过一键安装流程发起安装；也可以单独下载或分享安装包。"
+                         : "点击「安装」会先用签名中心已选的证书和匹配描述文件自动签名，再通过原来的一键安装流程发起安装。也可以单独分享安装包。")
                 }
             }
 
