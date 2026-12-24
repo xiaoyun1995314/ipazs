@@ -254,12 +254,29 @@ enum AppUpdateService {
         let suffix = variant == .lite ? "-lite" : ""
         return packageFolder.appendingPathComponent("ipazs-\(release.version)\(suffix).ipa")
     }
-    /// The release's package if it was downloaded completely before.
+    /// Compare the version embedded in an IPA with the release being displayed.
+    private static func isExpectedReleasePackage(_ file: URL, release: AppRelease) -> Bool {
+        guard let app = try? PackageService.inspect(file),
+              !app.bundleID.isEmpty,
+              app.bundleID == (Bundle.main.bundleIdentifier ?? "") else { return false }
+        let expected = release.version.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: #"^[vV]"#, with: "", options: .regularExpression)
+        let actual = app.version.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: #"^[vV]"#, with: "", options: .regularExpression)
+        return !expected.isEmpty && !actual.isEmpty &&
+            actual.compare(expected, options: [.numeric, .caseInsensitive]) == .orderedSame
+    }
+
+    /// The release's package if it was downloaded completely before. Re-check
+    /// its digest (when published) and its embedded app identity/version every time.
     static func downloadedPackage(for release: AppRelease, variant: AppRelease.Variant = .standard) -> URL? {
         let file = packageFile(for: release, variant: variant)
         let expected = release.size(for: variant)
         guard let size = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.size] as? NSNumber,
-              size.int64Value > 0, expected <= 0 || size.int64Value == expected else { return nil }
+              size.int64Value > 0, expected <= 0 || size.int64Value == expected,
+              isExpectedReleasePackage(file, release: release) else { return nil }
+        if let digest = release.sha256(for: variant),
+           (try? matchesSHA256(file, expected: digest)) != true { return nil }
         return file
     }
     /// Removes kept packages, for example once the update is installed.
@@ -362,6 +379,12 @@ enum AppUpdateService {
                         try? FileManager.default.removeItem(at: file)
                         lastError = ToolError.message(AppText.text("安装包完整性校验失败"))
                         failures.append("\(candidate.host ?? "download"): SHA-256 mismatch")
+                        continue
+                    }
+                    guard Self.isExpectedReleasePackage(file, release: release) else {
+                        try? FileManager.default.removeItem(at: file)
+                        lastError = ToolError.message(AppText.text("下载的 IPA 版本或应用标识与当前发布版本不一致"))
+                        failures.append("\(candidate.host ?? "download"): IPA version or bundle ID mismatch")
                         continue
                     }
                     downloaded = file
