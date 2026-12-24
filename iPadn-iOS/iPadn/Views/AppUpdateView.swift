@@ -394,7 +394,6 @@ private enum UpdateInstallError: LocalizedError {
     }
 }
 
-}
 
 /// Release notes from Markdown: section headings, bullets and paragraphs,
 /// with inline links and emphasis.
