@@ -7,7 +7,7 @@
 **在 iPhone 和 iPad 上搜索、下载、安装你拥有的 App。**
 支持 iPhone、iPad、Apple TV 与 Mac 应用，包括历史版本与已下架应用。
 
-✨ **v2.6.12 正式版 · 更新下载、签名中心与软件源体验优化** · 📢 **反馈与问题请在 GitHub Issues 提交**
+✨ **v2.6.15 正式版 · 更新下载、签名中心与软件源体验优化** · 📢 **反馈与问题请在 GitHub Issues 提交**
 
 [![最新版本](https://img.shields.io/github/v/release/xiaoyun1995314/ipazs?label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC&logo=github&logoColor=white&labelColor=2E3136&color=3A6EA5)](https://github.com/xiaoyun1995314/ipazs/releases/latest)
 [![新版下载量](https://img.shields.io/github/downloads/xiaoyun1995314/ipazs/total?label=%E4%B8%8B%E8%BD%BD%E9%87%8F&logo=icloud&logoColor=white&labelColor=2E3136&color=2D8A68)](https://github.com/xiaoyun1995314/ipazs/releases)
@@ -39,21 +39,21 @@
   <img src="docs/images/zh/08-languages.jpg" width="24%" alt="阿拉伯语界面">
 </p>
 
-## 2.6.12 正式版更新（Build 63）
+## 2.6.15 正式版更新
 
-本节整合 2.5.x 至 2.6.12 期间的重要功能更新、体验优化与问题修复，不再逐个列出中间版本。
+本节整合 2.5.x 至 2.6.15 期间的重要功能更新、体验优化与问题修复，不再逐个列出中间版本。
 
 ### ⬇️ 更新下载与安装体验
 - **主下载与备用下载**：更新页面提供两个独立下载入口；备用下载地址可由软件源后台单独配置。
 - **新版一键安装**：使用刚下载的新版 IPA 继续执行签名与安装流程，避免误装设备上已有的旧版本。
 - **下载可靠性**：保留下载重试与 SHA-256 完整性校验，完善下载失败提示、备用线路处理及安装完成后的临时文件清理。
-- **签名安装处理**：完善多层 App / Extension 的描述文件匹配与嵌入处理，改进签名后的安装包管理。
+- **下载灵动岛图标**：修复下载实时活动图标显示灰色占位图的问题，调整图标资源的呈现方式。
 
 ### ✍️ 签名中心与安装包管理
 - **独立签名中心**：集中管理 IPA 项目、已签名项目、插件、ZIP、证书和描述文件。
 - **IPA 导入与展示**：支持选择覆盖同名 IPA 或保留原文件；列表展示 App 名称、图标、版本、大小、Bundle ID、原始文件名及加密状态。
 - **批量签名与结果管理**：改进多个 IPA 及其扩展的签名处理，签名结果可继续查看、管理和导出。
-- **插件与 ZIP 管理**：支持从 IPA 提取 framework、dylib 和 deb，多个插件可打包为 ZIP；支持插件库与用户文件夹，并避免同名插件或 ZIP 被意外覆盖。
+- **插件与 ZIP 管理**：支持从 IPA 提取 framework、dylib 和 deb，多个插件可打包为 ZIP；修复插件库主页与签名插件选择器数据筛选不一致，避免已导入插件在选择器中遗漏。
 - **证书与描述文件**：完善证书、描述文件及 ZIP 压缩包的导入和管理体验。
 
 ### 🛍️ App Store 与软件源
@@ -73,7 +73,7 @@
 - 改进 TestFlight 多平台测试包展示与下载，并修复大型或多变体安装包校验问题。
 - 修复 FairPlay 解密误判、首次获取免费应用后加载历史版本失败，以及批量导入 IPA 时队列被中断等问题。
 
-**版本：** 2.6.12（Build 63）  
+**版本：** 2.6.15  
 **系统要求：** iOS / iPadOS 16.0 或更高版本。  
 **安装说明：** IPA 为未签名安装包，请使用自己的签名工具签名后安装。
 
