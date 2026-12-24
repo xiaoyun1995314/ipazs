@@ -1005,7 +1005,7 @@ struct SigningSignView: View {
     }
 
     /// 与插件库主页使用相同规则：按已完成的本地文件及实际扩展名识别插件。
-    /// 不再依赖 signing_managed_plugin_ids 登记名单，避免主页已显示的插件在签名选择器中遗漏。
+    /// 不再依赖 signing_managed_plugin_ids 登记名单，避免主页已显示的插件在签名选择器中遗漏（2.6.12 测试修复）。
     private var injectablePlugins: [DownloadJob] {
         manager.jobs.filter { candidate in
             guard candidate.rawFormat == nil, candidate.status == .completed,
