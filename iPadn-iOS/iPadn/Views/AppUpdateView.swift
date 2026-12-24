@@ -15,8 +15,6 @@ struct AppUpdateView: View {
     @State private var usingBackupDownload = false
     @State private var completedDownloadUsingBackup: Bool?
     @State private var switchingDownload = false
-    @State private var installing = false
-    @State private var installAfterDownload = false
 
     init(release: AppRelease) {
         self.release = release
@@ -51,7 +49,7 @@ struct AppUpdateView: View {
                         Text("精简版").tag(AppRelease.Variant.lite)
                     }
                     .pickerStyle(.segmented)
-                    .disabled(downloading != nil || installing || switchingDownload)
+                    .disabled(downloading != nil || switchingDownload)
                     .accessibilityIdentifier("update.variant")
                 }
             }
@@ -76,7 +74,7 @@ struct AppUpdateView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.bordered)
-                    .disabled(release.url(for: selectedVariant) == nil || installing || switchingDownload)
+                    .disabled(release.url(for: selectedVariant) == nil || switchingDownload)
                     .accessibilityIdentifier("update.download")
 
                     Button {
@@ -129,20 +127,15 @@ struct AppUpdateView: View {
                 }
 
                 Button {
-                    if let downloaded {
-                        installDownloaded(downloaded)
-                    } else {
-                        download(usingBackup: false, installWhenFinished: true)
-                    }
+                    openInstallerPicker()
                 } label: {
                     HStack {
-                        Label(installing ? "正在准备安装…" : "安装", systemImage: "arrow.down.app")
+                        Label("安装新版本", systemImage: "arrow.down.app")
                         Spacer()
-                        if installing { ProgressView() }
-                        else if downloaded != nil { Text("已下载").font(.subheadline).foregroundStyle(.secondary) }
+                        if downloaded != nil { Text("已下载").font(.subheadline).foregroundStyle(.secondary) }
                     }
                 }
-                .disabled(installing || downloading != nil || switchingDownload)
+                .disabled(downloaded == nil || downloading != nil || switchingDownload)
                 .accessibilityIdentifier("update.install")
 
                 if let downloaded {
@@ -151,7 +144,6 @@ struct AppUpdateView: View {
                     } label: {
                         Label("分享安装包", systemImage: "square.and.arrow.up")
                     }
-                    .disabled(installing)
                     .accessibilityIdentifier("update.share")
                 }
 
@@ -166,8 +158,8 @@ struct AppUpdateView: View {
                         Text("标准版含灵动岛实时活动与桌面小组件（签名需 2 个 App ID）；精简版移除扩展（只需 1 个 App ID），其余功能一致。")
                     }
                     Text(downloaded == nil
-                         ? "点击「安装」会自动下载新版 IPA，使用签名中心证书和匹配描述文件签名后，通过一键安装流程发起安装；也可以单独下载或分享安装包。"
-                         : "点击「安装」会先用签名中心已选的证书和匹配描述文件自动签名，再通过原来的一键安装流程发起安装。也可以单独分享安装包。")
+                         ? "先下载新版 IPA；下载完成后，点击「安装新版本」会弹出系统分享面板，可选择已安装的签名工具继续签名和安装。"
+                         : "新版 IPA 已保存到本机。点击「安装新版本」后，在系统分享面板中选择签名工具；也可以单独分享安装包。")
                 }
             }
 
@@ -205,7 +197,7 @@ struct AppUpdateView: View {
     /// Tapping the other source while downloading cancels the active transfer,
     /// waits for its cancellation to finish, then starts the requested source.
     private func requestDownload(usingBackup: Bool) {
-        guard !installing, !switchingDownload else { return }
+        guard !switchingDownload else { return }
         if usingBackup, release.backupURL(for: selectedVariant) == nil {
             store.errorMessage = AppText.text("备用下载地址未配置，或配置版本与当前发布版本不一致，请等待管理员更新。")
             return
@@ -224,7 +216,6 @@ struct AppUpdateView: View {
             return
         }
         switchingDownload = true
-        installAfterDownload = false
         activeDownload.cancel()
         Task { @MainActor in
             await activeDownload.value
@@ -236,11 +227,10 @@ struct AppUpdateView: View {
         }
     }
 
-    private func download(usingBackup: Bool = false, installWhenFinished: Bool = false) {
+    private func download(usingBackup: Bool = false) {
         guard downloading == nil else { return }
         let variant = selectedVariant
         usingBackupDownload = usingBackup
-        installAfterDownload = installWhenFinished
         UX.tapLight()
         if usingBackup { backupDownloadProgress = 0 } else { mainDownloadProgress = 0 }
         downloading = Task {
@@ -259,144 +249,24 @@ struct AppUpdateView: View {
                 completedDownloadUsingBackup = usingBackup
                 UserDefaults.standard.set(usingBackup, forKey: downloadSourceKey(for: variant))
                 UX.success()
-                if installAfterDownload {
-                    installAfterDownload = false
-                    installDownloaded(file)
-                }
             } catch {
                 if usingBackup { backupDownloadProgress = nil } else { mainDownloadProgress = nil }
-                installAfterDownload = false
                 if !(error is CancellationError) { store.errorMessage = AppText.text("下载失败，请检查网络后重试。") }
             }
         }
     }
 
-    /// Sign the freshly downloaded IPA with the saved P12/profile, then use the
-    /// existing one-tap OTA installer. This update flow intentionally does not
-    /// route through NativeInstaller, TrollStore, local-certificate or proxy modes.
-    private func installDownloaded(_ package: URL) {
-        guard !installing else { return }
-        installing = true
-        Task { @MainActor in
-            defer { installing = false }
-            do {
-                // Always inspect and sign the exact downloaded IPA, not the installed app.
-                let app = try await Task.detached(priority: .userInitiated) {
-                    try PackageService.inspect(package)
-                }.value
-                let signedPackage = try await signUpdatePackage(package, app: app)
-                let job = DownloadJob(
-                    app: StoreApp(id: app.bundleID, name: app.name, bundleID: app.bundleID, version: app.version),
-                    status: .completed
-                )
-
-                // Reuse the original one-tap installation route with the signed local IPA.
-                let installURL = try await store.installation.automaticInstallURL(
-                    job: job,
-                    file: signedPackage
-                )
-                let opened = await UIApplication.shared.open(installURL)
-                guard opened else {
-                    store.installation.stopHosting()
-                    throw UpdateInstallError.unavailable("无法打开一键安装入口，已签名的新版 IPA 已保留。")
-                }
-                AppUpdateService.markPendingInstall(version: release.version)
-                store.infoMessage = AppText.text("新版 IPA 已使用签名中心证书自动签名，并已发起一键安装，请在系统弹出的安装页面中确认。")
-            } catch {
-                store.errorMessage = error.localizedDescription
-            }
+    /// Validate the saved release package again, then let the user choose a signing tool.
+    private func openInstallerPicker() {
+        guard let verified = AppUpdateService.downloadedPackage(for: release, variant: selectedVariant) else {
+            downloaded = nil
+            store.errorMessage = AppText.text("安装包校验未通过或文件已失效，请重新下载新版 IPA。")
+            return
         }
+        downloaded = verified
+        share = SharedFile(url: verified)
     }
 
-    /// Reuses the same certificate, provisioning-profile and Zsign engine as the Signing page.
-    @MainActor
-    private func signUpdatePackage(_ package: URL, app: StoreApp) async throws -> URL {
-        let signing = SigningStore.shared
-        guard let certificate = signing.selectedCertificate else {
-            throw UpdateInstallError.unavailable("尚未选择签名证书，请先到「签名中心 → 证书管理」选择证书。")
-        }
-        if let expiry = certificate.expiresAt, expiry <= Date() {
-            throw UpdateInstallError.unavailable("所选签名证书已过期，请更换证书后再安装。")
-        }
-
-        let selectedProfileAllowsCertificate: (SigningProfile) -> Bool = { candidate in
-            guard let allowed = candidate.certificates, !allowed.isEmpty else { return true }
-            guard let fingerprint = certificate.fingerprint?.replacingOccurrences(of: ":", with: "").uppercased() else { return false }
-            return allowed.contains {
-                $0.fingerprint?.replacingOccurrences(of: ":", with: "").uppercased() == fingerprint
-            }
-        }
-        // 更新页沿用签名中心的凭据选择方式：用户选中的有效描述文件就是签名配置，
-        // 不用下载 IPA 的原始 Bundle ID 反向筛掉用户自己的描述文件。
-        let isUsableProfile: (SigningProfile) -> Bool = { candidate in
-            (candidate.expiresAt == nil || candidate.expiresAt! > Date()) &&
-            (certificate.teamID.isEmpty || candidate.teamID.isEmpty || certificate.teamID == candidate.teamID) &&
-            selectedProfileAllowsCertificate(candidate)
-        }
-        let profile: SigningProfile
-        if let selected = signing.selectedProfile, isUsableProfile(selected) {
-            profile = selected
-        } else if let fallback = signing.profiles
-            .filter(isUsableProfile)
-            .sorted(by: { ($0.expiresAt ?? .distantFuture) > ($1.expiresAt ?? .distantFuture) })
-            .first {
-            profile = fallback
-        } else {
-            throw UpdateInstallError.unavailable(
-                "当前选择的签名证书没有可用的描述文件。请在「签名中心 → 证书管理」导入与该证书匹配且未过期的描述文件。"
-            )
-        }
-
-        if let expiry = profile.expiresAt, expiry <= Date() {
-            throw UpdateInstallError.unavailable("匹配的描述文件已过期，请更换描述文件后再安装。")
-        }
-        if !certificate.teamID.isEmpty, !profile.teamID.isEmpty, certificate.teamID != profile.teamID {
-            throw UpdateInstallError.unavailable("签名证书与描述文件的 Team ID 不匹配。")
-        }
-        if let allowed = profile.certificates, !allowed.isEmpty {
-            guard let fingerprint = certificate.fingerprint?.replacingOccurrences(of: ":", with: "").uppercased() else {
-                throw UpdateInstallError.unavailable("无法读取证书指纹，不能确认此证书是否受描述文件授权。")
-            }
-            let allowedFingerprints = allowed.compactMap {
-                $0.fingerprint?.replacingOccurrences(of: ":", with: "").uppercased()
-            }
-            guard allowedFingerprints.contains(fingerprint) else {
-                throw UpdateInstallError.unavailable("当前签名证书不在描述文件允许的证书列表中。")
-            }
-        }
-
-        let certificateURL = signing.certificateURL(for: certificate)
-        let profileURL = signing.profileURL(for: profile)
-        guard FileManager.default.fileExists(atPath: certificateURL.path),
-              FileManager.default.fileExists(atPath: profileURL.path) else {
-            throw UpdateInstallError.unavailable("签名证书或描述文件文件缺失，请重新导入。")
-        }
-        guard let password = signing.password(for: certificate) else {
-            throw UpdateInstallError.unavailable("无法从钥匙串读取证书密码，请重新导入证书。")
-        }
-
-        let request = SigningRequest(
-            ipaURL: package,
-            certificateURL: certificateURL,
-            profileURL: profileURL,
-            password: password,
-            sourceName: app.name,
-            embedProvision: true,
-            outputDirectory: signing.signedOutputDirectory
-        )
-        return try await Task.detached(priority: .userInitiated) {
-            try SigningEngine.sign(request: request)
-        }.value
-    }
-}
-
-private enum UpdateInstallError: LocalizedError {
-    case unavailable(String)
-    var errorDescription: String? {
-        switch self {
-        case .unavailable(let message): return message
-        }
-    }
 }
 
 /// Release notes from Markdown: section headings, bullets and paragraphs,
