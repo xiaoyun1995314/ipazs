@@ -1004,13 +1004,11 @@ struct SigningSignView: View {
         return Set(values.compactMap { UUID(uuidString: $0) })
     }
 
-    /// 只把用户在「插件」页手动添加的插件交给签名注入流程。
+    /// 与插件库主页使用相同规则：按已完成的本地文件及实际扩展名识别插件。
+    /// 不再依赖 signing_managed_plugin_ids 登记名单，避免主页已显示的插件在签名选择器中遗漏。
     private var injectablePlugins: [DownloadJob] {
         manager.jobs.filter { candidate in
-            // 签名注入以插件库的显式登记 ID 和本地文件类型为准，不依赖 packageKind
-            // 的识别结果，避免历史任务或识别延迟将已添加的插件过滤为空。
-            guard managedPluginIDs.contains(candidate.id),
-                  candidate.rawFormat == nil, candidate.status == .completed,
+            guard candidate.rawFormat == nil, candidate.status == .completed,
                   let url = manager.fileURL(candidate) else { return false }
             return ["dylib", "framework", "so", "bundle"].contains(url.pathExtension.lowercased())
         }
