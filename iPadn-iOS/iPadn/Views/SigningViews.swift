@@ -1662,7 +1662,7 @@ struct SigningSignView: View {
                         progress = update.progress
                         phase = update.phase
                         detail = update.detail
-                        signingLog.append([update.phase, update.detail].filter { !$0.isEmpty }.joined(separator: " │ "))
+                        signingLog.append([update.phase, update.detail].filter { !$0.isEmpty }.joined(separator: " · "))
                         if signingLog.count > 100 { signingLog.removeFirst(signingLog.count - 100) }
                     }
                 }
@@ -1786,7 +1786,7 @@ struct SigningSignView: View {
                         progress = update.progress
                         phase = update.phase
                         detail = update.detail
-                        signingLog.append([update.phase, update.detail].filter { !$0.isEmpty }.joined(separator: " │ "))
+                        signingLog.append([update.phase, update.detail].filter { !$0.isEmpty }.joined(separator: " · "))
                         if signingLog.count > 40 { signingLog.removeFirst(signingLog.count - 40) }
                     }
                 }
