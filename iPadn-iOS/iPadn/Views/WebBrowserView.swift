@@ -8,6 +8,7 @@ struct WebBrowserView: View {
     let url: URL
     var embedded = false
     var showsExternalBrowser = true
+    var showsPageActions = true
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var store: ToolStore
     @State private var canGoBack = false
@@ -15,6 +16,12 @@ struct WebBrowserView: View {
     @State private var errorText: String?
     @State private var dynamicTitle: String?
     @State private var reloadToken = 0
+    @State private var currentURL: URL?
+    @ObservedObject private var bookmarkStore = WebBookmarkStore.shared
+    @State private var showingPageActions = false
+    @State private var showingBookmarkEditor = false
+    @State private var bookmarkTitle = ""
+    @State private var bookmarkAddress = ""
 
     /// 识别到真实文件直链（.ipa/.zip/.deb/.dylib 或文件响应）时回调，由外层接入内部下载队列。
     private func enqueueIfFile(_ fileURL: URL) {
@@ -35,10 +42,17 @@ struct WebBrowserView: View {
         }
     }
 
+    private var pageNavigationTitle: String {
+        guard let title = dynamicTitle?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty else {
+            return ""
+        }
+        return title
+    }
+
     private var browserContent: some View {
         ZStack {
             WebViewBridge(url: url, reloadToken: reloadToken, canGoBack: $canGoBack, loading: $loading,
-                          errorText: $errorText, title: $dynamicTitle,
+                          errorText: $errorText, title: $dynamicTitle, currentURL: $currentURL,
                           onFileDirectLink: enqueueIfFile)
             if loading { ProgressView().controlSize(.large) }
             if let errorText, !loading {
@@ -56,7 +70,7 @@ struct WebBrowserView: View {
                 }
             }
         }
-        .navigationTitle(dynamicTitle ?? "网页")
+        .navigationTitle(pageNavigationTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .navigationBarTrailing) {
@@ -69,17 +83,48 @@ struct WebBrowserView: View {
                 }
                 .accessibilityLabel("刷新")
                 .accessibilityIdentifier("store.web.refresh")
-                if showsExternalBrowser {
-                    Button { openInSafari() } label: { Image(systemName: "safari") }
-                        .help("用 Safari 打开")
+                if showsPageActions {
+                    Button {
+                        showingPageActions = true
+                    } label: {
+                        Image(systemName: "plus")
+                    }
+                    .accessibilityLabel("网页操作")
+                    .accessibilityIdentifier("store.web.actions")
                 }
             }
         }
+        .confirmationDialog("网页操作", isPresented: $showingPageActions, titleVisibility: .visible) {
+            Button("保存书签", systemImage: "bookmark") {
+                let target = currentURL ?? url
+                bookmarkTitle = dynamicTitle ?? target.host ?? target.absoluteString
+                bookmarkAddress = target.absoluteString
+                showingBookmarkEditor = true
+            }
+            Button("浏览器打开", systemImage: "safari") {
+                openInSafari()
+            }
+            Button("复制地址", systemImage: "doc.on.doc") {
+                #if canImport(UIKit)
+                UIPasteboard.general.string = (currentURL ?? url).absoluteString
+                UX.feedback()
+                #endif
+            }
+            Button("取消", role: .cancel) {}
+        }
+        .sheet(isPresented: $showingBookmarkEditor) {
+            EditWebBookmarkSheet(
+                title: $bookmarkTitle,
+                address: $bookmarkAddress
+            ) { savedTitle, savedURL in
+                bookmarkStore.save(savedURL, title: savedTitle)
+                UX.success()
+            }
+        }
     }
-
     private func openInSafari() {
         #if canImport(UIKit)
-        UIApplication.shared.open(url, options: [:]) { ok in
+        UIApplication.shared.open(currentURL ?? url, options: [:]) { ok in
             if !ok { errorText = "无法打开外部浏览器" }
         }
         #endif
@@ -93,6 +138,7 @@ private struct WebViewBridge: UIViewRepresentable {
     @Binding var loading: Bool
     @Binding var errorText: String?
     @Binding var title: String?
+    @Binding var currentURL: URL?
     let onFileDirectLink: (URL) -> Void
 
     /// 真实文件直链后缀：IPA + 插件（zip/deb/dylib）。
@@ -281,6 +327,7 @@ private struct WebViewBridge: UIViewRepresentable {
             parent.loading = false
             parent.canGoBack = webView.canGoBack
             parent.title = webView.title
+            parent.currentURL = webView.url
             parent.errorText = nil
         }
         // 子 frame / 重定向中途取消、WebKit 取消类错误不是整页失败，不盖错误页。
@@ -302,5 +349,232 @@ private struct WebViewBridge: UIViewRepresentable {
             guard !isCancelled(error) else { return }
             parent.errorText = error.localizedDescription
         }
+    }
+}
+
+
+/// Persistent list of websites saved from the in-app browser.
+struct WebBookmark: Identifiable, Codable, Equatable {
+    var id: UUID
+    var title: String
+    var urlString: String
+
+    var url: URL? { URL(string: urlString) }
+}
+
+@MainActor
+final class WebBookmarkStore: ObservableObject {
+    static let shared = WebBookmarkStore()
+    @Published private(set) var items: [WebBookmark] = []
+    private let defaultsKey = "ipazs.webBookmarks"
+
+    private init() {
+        guard let data = UserDefaults.standard.data(forKey: defaultsKey),
+              let decoded = try? JSONDecoder().decode([WebBookmark].self, from: data) else { return }
+        items = decoded
+    }
+
+    func contains(_ url: URL) -> Bool {
+        items.contains { $0.urlString == url.absoluteString }
+    }
+
+    func save(_ url: URL, title: String) {
+        let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let value = cleanTitle.isEmpty ? (url.host ?? url.absoluteString) : cleanTitle
+        if let index = items.firstIndex(where: { $0.urlString == url.absoluteString }) {
+            items[index].title = value
+            items[index].urlString = url.absoluteString
+            let updated = items.remove(at: index)
+            items.insert(updated, at: 0)
+        } else {
+            items.insert(WebBookmark(id: UUID(), title: value, urlString: url.absoluteString), at: 0)
+        }
+        persist()
+    }
+
+    func toggle(_ url: URL, title: String) {
+        if let existing = items.first(where: { $0.urlString == url.absoluteString }) {
+            items.removeAll { $0.id == existing.id }
+            persist()
+        } else {
+            save(url, title: title)
+        }
+    }
+
+    func remove(at offsets: IndexSet) {
+        items.remove(atOffsets: offsets)
+        persist()
+    }
+
+    private func persist() {
+        guard let data = try? JSONEncoder().encode(items) else { return }
+        UserDefaults.standard.set(data, forKey: defaultsKey)
+    }
+}
+
+
+/// Edit the title and address before saving the current page as a bookmark.
+private struct EditWebBookmarkSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Binding var title: String
+    @Binding var address: String
+    let onSave: (String, URL) -> Void
+
+    private var normalizedURL: URL? {
+        var value = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty else { return nil }
+        if !value.contains("://") { value = "https://" + value }
+        guard let components = URLComponents(string: value),
+              let scheme = components.scheme?.lowercased(),
+              scheme == "http" || scheme == "https",
+              components.host != nil else { return nil }
+        return components.url
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("书签信息") {
+                    TextField("书签名称", text: $title)
+                    TextField("网页地址", text: $address, axis: .vertical)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .keyboardType(.URL)
+                }
+            }
+            .navigationTitle("保存书签")
+            .navigationBarTitleDisplayMode(.inline)
+            .safeAreaInset(edge: .bottom) {
+                HStack {
+                    Button("取消") { dismiss() }
+                    Spacer(minLength: 60)
+                    Button("保存") {
+                        guard let target = normalizedURL else { return }
+                        onSave(title, target)
+                        dismiss()
+                    }
+                    .fontWeight(.semibold)
+                    .disabled(normalizedURL == nil)
+                }
+                .padding(.horizontal, 28)
+                .padding(.vertical, 14)
+                .background(.bar)
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+    }
+}
+
+/// The bookmark list is opened from the Downloads toolbar.
+struct WebBookmarkListView: View {
+    @ObservedObject private var store = WebBookmarkStore.shared
+    @State private var showingAddBookmark = false
+    @State private var newBookmarkTitle = ""
+    @State private var newBookmarkAddress = ""
+    let onClose: () -> Void
+
+    var body: some View {
+        List {
+            if store.items.isEmpty {
+                VStack(spacing: 10) {
+                    Image(systemName: "bookmark").font(.largeTitle).foregroundStyle(.secondary)
+                    Text("暂无书签").font(.headline)
+                    Text("点击右上角 + 添加书签，或在浏览器中通过 + 保存书签。")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity, minHeight: 220)
+                .listRowSeparator(.hidden)
+            } else {
+                ForEach(store.items) { item in
+                    if let target = item.url {
+                        NavigationLink {
+                            WebBrowserView(url: target, embedded: true, showsExternalBrowser: false)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(item.title).lineLimit(1)
+                                Text(item.urlString).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                        }
+                    }
+                }
+                .onDelete(perform: store.remove)
+            }
+        }
+        .navigationTitle("我的书签")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    newBookmarkTitle = ""
+                    newBookmarkAddress = ""
+                    showingAddBookmark = true
+                } label: {
+                    Image(systemName: "plus")
+                }
+                .accessibilityLabel("添加书签")
+                .accessibilityIdentifier("bookmarks.add")
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("完成", action: onClose)
+            }
+        }
+        .sheet(isPresented: $showingAddBookmark) {
+            EditWebBookmarkSheet(
+                title: $newBookmarkTitle,
+                address: $newBookmarkAddress
+            ) { title, url in
+                store.save(url, title: title)
+            }
+        }
+    }
+}
+
+/// Enter a normal HTTP(S) address and open it inside ipazs.
+struct OpenWebsiteSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var address = ""
+    @State private var path = NavigationPath()
+
+    private var normalizedURL: URL? {
+        var value = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty else { return nil }
+        if !value.contains("://") { value = "https://" + value }
+        guard let components = URLComponents(string: value),
+              let scheme = components.scheme?.lowercased(),
+              scheme == "http" || scheme == "https",
+              components.host != nil else { return nil }
+        return components.url
+    }
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            Form {
+                Section("网址") {
+                    TextField("https://example.com", text: $address)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .keyboardType(.URL)
+                        .textContentType(.URL)
+                }
+                Button("打开") {
+                    if let target = normalizedURL { path.append(target) }
+                }
+                .disabled(normalizedURL == nil)
+            }
+            .navigationTitle("打开网址")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { dismiss() }
+                }
+            }
+            .navigationDestination(for: URL.self) { target in
+                WebBrowserView(url: target, embedded: true, showsExternalBrowser: false)
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 }

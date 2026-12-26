@@ -815,7 +815,7 @@ private struct AdminPasswordGateView: View {
     var body: some View {
         Group {
             if authorized {
-                WebBrowserView(url: SupportLinks.sourceAdmin, embedded: true, showsExternalBrowser: false)
+                WebBrowserView(url: SupportLinks.sourceAdmin, embedded: true, showsExternalBrowser: false, showsPageActions: false)
             } else {
                 ScrollView {
                     VStack(spacing: 22) {

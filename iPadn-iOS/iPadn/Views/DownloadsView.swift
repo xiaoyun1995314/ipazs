@@ -11,6 +11,7 @@ struct DownloadsView: View {
     @State private var term = ""
     @State private var showingActions = false
     @State private var addLink = false
+    @State private var showingBookmarks = false
     @State private var link = ""
     @State private var share: SharedFile?
     @State private var presentedShareURL: URL?
@@ -203,9 +204,19 @@ struct DownloadsView: View {
                     }.accessibilityLabel(AppText.text("筛选下载任务，当前\(filter.title)")).accessibilityIdentifier("download.filter.menu")
                 }
             }
-            ToolbarItem(placement: .compatibleTopBarTrailing) {
-                Button { showingActions = true } label: { Image(systemName: "plus").frame(minWidth: 44, minHeight: 44) }
-                    .disabled(actionBusy || editing).accessibilityLabel("添加下载").accessibilityIdentifier("downloads.add")
+            ToolbarItemGroup(placement: .compatibleTopBarTrailing) {
+                Button { showingBookmarks = true } label: {
+                    Image(systemName: "bookmark").frame(minWidth: 44, minHeight: 44)
+                }
+                .disabled(editing)
+                .accessibilityLabel("书签")
+                .accessibilityIdentifier("downloads.bookmarks")
+                Button { showingActions = true } label: {
+                    Image(systemName: "plus").frame(minWidth: 44, minHeight: 44)
+                }
+                .disabled(actionBusy || editing)
+                .accessibilityLabel("添加下载")
+                .accessibilityIdentifier("downloads.add")
             }
         }
         .safeAreaInset(edge: .bottom) {
@@ -416,6 +427,11 @@ struct DownloadsView: View {
         #endif
         .sheet(item: $installing) { job in
             PackageInstallationView(job: job).sheetNotice().environmentObject(store).environmentObject(manager)
+        }
+        .sheet(isPresented: $showingBookmarks) {
+            NavigationStack {
+                WebBookmarkListView(onClose: { showingBookmarks = false })
+            }
         }
         #if canImport(TestFlightKit)
         .sheet(item: $installingTFItem) { item in
@@ -1807,6 +1823,7 @@ private struct AddDownloadSheet: View {
     let onError: (String) -> Void
 
     @State private var picker: PickerKind?
+    @State private var showingOpenWebsite = false
 
     private enum PickerKind: String, Identifiable {
         case ipa, decrypt
@@ -1828,6 +1845,12 @@ private struct AddDownloadSheet: View {
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 }
                 .buttonStyle(.plain)
+                Button { showingOpenWebsite = true } label: {
+                    Label("打开网址", systemImage: "globe")
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("downloads.open-website")
                 if proMode {
                 Button(action: onPackages) {
                     Label("管理与解密 IPA", systemImage: "shippingbox")
@@ -1863,6 +1886,9 @@ private struct AddDownloadSheet: View {
                 }
             }
             .ignoresSafeArea()
+        }
+        .sheet(isPresented: $showingOpenWebsite) {
+            OpenWebsiteSheet()
         }
     }
 }
