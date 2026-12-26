@@ -757,6 +757,7 @@ struct DownloadsView: View {
                                                    enabled: !actionBusy && job.status != .processing && job.status != .pausing,
                                                    restored: manager.recentlyRestoredIDs.contains(job.id),
                                                    [.delete(fills: true) { swipeDelete(job.id) }] + shareAction(job))
+                                    .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
                                     .contextMenu {
                                         if let latest = updates[job.id] {
                                             Button("下载新版本 \(latest.version)", systemImage: "arrow.down.circle") { downloadUpdate(job) }
@@ -1510,7 +1511,7 @@ struct DownloadTaskRow: View {
         return HStack(alignment: .center, spacing: 14) {
             AppIcon(url: displayedApp.iconURL, size: 64)
             VStack(alignment: .leading, spacing: 4) {
-                Text(displayedApp.name).font(.body.weight(.medium)).lineLimit(2)
+                Text(displayedApp.name).font(.body.weight(.medium)).lineLimit(nil).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 6) {
                     platformIcon
                     if !versionText.isEmpty || !sizeText.isEmpty {
@@ -1518,8 +1519,8 @@ struct DownloadTaskRow: View {
                         HStack(spacing: 4) {
                             if !versionText.isEmpty {
                                 Text(verbatim: versionText)
-                                    .lineLimit(1)
-                                    .truncationMode(.tail)
+                                    .lineLimit(nil)
+                                    .fixedSize(horizontal: false, vertical: true)
                                     .layoutPriority(0)
                             }
                             if !versionText.isEmpty && !sizeText.isEmpty {
@@ -1743,7 +1744,6 @@ struct DownloadTaskRow: View {
                 .transition(.opacity)
             }
         }
-        .padding(.vertical, 8)
         .animation(reduceMotion ? nil : .compatibleSnappy(duration: 0.34), value: controlKey)
         .animation(reduceMotion ? nil : .compatibleSnappy(duration: 0.34), value: celebrating)
         .animation(reduceMotion ? nil : .compatibleSnappy(duration: 0.34), value: job.error)
