@@ -12,7 +12,6 @@ struct DownloadsView: View {
     @State private var showingActions = false
     @State private var addLink = false
     @State private var showingBookmarks = false
-    @State private var showingOpenWebsite = false
     @State private var link = ""
     @State private var share: SharedFile?
     @State private var presentedShareURL: URL?
@@ -290,10 +289,6 @@ struct DownloadsView: View {
                     pendingAddLink = true
                     showingActions = false
                 },
-                onOpenWebsite: {
-                    showingOpenWebsite = true
-                    showingActions = false
-                },
                 onPauseAll: {
                     showingActions = false
                     manager.pauseAll()
@@ -437,9 +432,6 @@ struct DownloadsView: View {
             NavigationStack {
                 WebBookmarkListView(onClose: { showingBookmarks = false })
             }
-        }
-        .sheet(isPresented: $showingOpenWebsite) {
-            OpenWebsiteSheet()
         }
         #if canImport(TestFlightKit)
         .sheet(item: $installingTFItem) { item in
@@ -1826,12 +1818,12 @@ private struct AddDownloadSheet: View {
     let proMode: Bool
     let onPackages: () -> Void
     let onLink: () -> Void
-    let onOpenWebsite: () -> Void
     let onPauseAll: () -> Void
     let onResumeAll: () -> Void
     let onError: (String) -> Void
 
     @State private var picker: PickerKind?
+    @State private var showingOpenWebsite = false
 
     private enum PickerKind: String, Identifiable {
         case ipa, decrypt
@@ -1853,7 +1845,7 @@ private struct AddDownloadSheet: View {
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 }
                 .buttonStyle(.plain)
-                Button(action: onOpenWebsite) {
+                Button { showingOpenWebsite = true } label: {
                     Label("打开网址", systemImage: "globe")
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 }
@@ -1894,6 +1886,9 @@ private struct AddDownloadSheet: View {
                 }
             }
             .ignoresSafeArea()
+        }
+        .sheet(isPresented: $showingOpenWebsite) {
+            OpenWebsiteSheet()
         }
     }
 }
