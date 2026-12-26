@@ -2009,6 +2009,9 @@ private struct PluginInjectionExtractionView: View {
     @State private var extracting = false
     @State private var pickingDEB = false
     @State private var pendingDeleteDEB: EmbeddedPluginSource?
+    @State private var showingExtractionChoices = false
+    @State private var showingPluginDestination = false
+    @StateObject private var extractionFolderStore = PluginLibraryFolderStore()
     @State private var message = "请选择一个 IPA 项目或导入 DEB 原始包。"
     @State private var issue: String?
 
@@ -2162,7 +2165,7 @@ private struct PluginInjectionExtractionView: View {
                                 .font(.caption).foregroundStyle(.secondary)
                             Spacer()
                             Button("提取并导入", systemImage: "square.and.arrow.down") {
-                                Task { await extractSelectedPlugins() }
+                                showingExtractionChoices = true
                             }
                             .disabled(selectedPaths.isEmpty || extracting)
                         }
@@ -2205,6 +2208,24 @@ private struct PluginInjectionExtractionView: View {
                     }
                 }
                 .ignoresSafeArea()
+            }
+            .confirmationDialog("提取后如何保存？", isPresented: $showingExtractionChoices, titleVisibility: .visible) {
+                Button("提取到插件") { showingPluginDestination = true }
+                Button("保存到 ZIP") { Task { await extractSelectedPlugins(to: .zip) } }
+                Button("取消", role: .cancel) {}
+            } message: {
+                Text("选择插件库文件夹，或将本次勾选的插件打包保存到 ZIP 库。")
+            }
+            .sheet(isPresented: $showingPluginDestination) {
+                PluginExtractionDestinationSheet(
+                    folders: extractionFolderStore.folders,
+                    onCreateFolder: { extractionFolderStore.add($0) },
+                    onSelect: { folder in
+                        showingPluginDestination = false
+                        Task { await extractSelectedPlugins(to: .plugin(folder)) }
+                    }
+                )
+                .presentationDetents([.medium, .large])
             }
             .confirmationDialog("删除原始 DEB？", isPresented: Binding(
                 get: { pendingDeleteDEB != nil },
@@ -2269,7 +2290,12 @@ private struct PluginInjectionExtractionView: View {
         scanning = false
     }
 
-    private func extractSelectedPlugins() async {
+    private enum ExtractionDestination {
+        case plugin(String?)
+        case zip
+    }
+
+    private func extractSelectedPlugins(to destination: ExtractionDestination) async {
         guard let sourceIPAURL, !selectedPaths.isEmpty else { return }
         extracting = true
         issue = nil
@@ -2295,11 +2321,57 @@ private struct PluginInjectionExtractionView: View {
                 return
             }
             defer { try? FileManager.default.removeItem(at: archiveURL) }
-            do {
-                try await manager.importFile(archiveURL)
-                message = "已将本次勾选的 \(paths.count) 个插件打包为一个 ZIP，并保存到 ZIP 库。"
-            } catch {
-                issue = "ZIP 保存失败：\(error.localizedDescription)"
+
+            switch destination {
+            case .zip:
+                let importedID = try await manager.importFile(archiveURL)
+                try? manager.setPluginFolder(nil, for: importedID)
+                message = "已将本次勾选的 \(paths.count) 个插件打包保存到 ZIP 库。"
+            case .plugin(let folder):
+                let unpackDirectory = FileManager.default.temporaryDirectory
+                    .appendingPathComponent("ipazs-plugin-import-\(UUID().uuidString)", isDirectory: true)
+                defer { try? FileManager.default.removeItem(at: unpackDirectory) }
+                try FileManager.default.createDirectory(at: unpackDirectory, withIntermediateDirectories: true)
+                try FileManager.default.unzipItem(at: archiveURL, to: unpackDirectory)
+
+                guard let enumerator = FileManager.default.enumerator(
+                    at: unpackDirectory,
+                    includingPropertiesForKeys: [.isDirectoryKey],
+                    options: [.skipsHiddenFiles]
+                ) else {
+                    throw NSError(domain: "ipazs.plugin.extract", code: 1,
+                                  userInfo: [NSLocalizedDescriptionKey: "无法读取提取后的插件文件。"])
+                }
+
+                var pluginURLs: [URL] = []
+                for case let url as URL in enumerator {
+                    let ext = url.pathExtension.lowercased()
+                    let isDirectory = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+                    if ["framework", "bundle"].contains(ext), isDirectory {
+                        pluginURLs.append(url)
+                        enumerator.skipDescendants()
+                    } else if ["dylib", "so"].contains(ext), !isDirectory {
+                        pluginURLs.append(url)
+                    }
+                }
+
+                var succeeded = 0
+                var failures: [String] = []
+                for pluginURL in pluginURLs {
+                    do {
+                        let importedID = try await manager.importFile(pluginURL)
+                        try manager.setPluginFolder(folder, for: importedID)
+                        succeeded += 1
+                    } catch {
+                        failures.append("\(pluginURL.lastPathComponent)：\(error.localizedDescription)")
+                    }
+                }
+                if failures.isEmpty {
+                    message = "已成功提取并导入 \(succeeded) 个插件\(folder.map { "到「\($0)」文件夹" } ?? "到默认插件库")。"
+                } else {
+                    message = "成功导入 \(succeeded) 个插件，失败 \(failures.count) 个。"
+                    issue = failures.joined(separator: "\n")
+                }
             }
         } catch {
             issue = "提取失败：\(error.localizedDescription)"
@@ -2327,6 +2399,69 @@ private final class PluginLibraryFolderStore: ObservableObject {
     }
     func remove(_ name: String) { folders.removeAll { $0 == name }; save() }
     private func save() { UserDefaults.standard.set(folders, forKey: key) }
+}
+
+
+/// 选择插件提取后的目标文件夹，并允许在此处新建插件库文件夹。
+private struct PluginExtractionDestinationSheet: View {
+    let folders: [String]
+    let onCreateFolder: (String) -> Void
+    let onSelect: (String?) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var showingCreateFolder = false
+    @State private var folderName = ""
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("保存位置") {
+                    Button {
+                        onSelect(nil)
+                        dismiss()
+                    } label: {
+                        Label("默认插件库", systemImage: "folder")
+                    }
+                    ForEach(folders, id: \.self) { folder in
+                        Button {
+                            onSelect(folder)
+                            dismiss()
+                        } label: {
+                            Label(folder, systemImage: "folder")
+                        }
+                    }
+                }
+                Section {
+                    Button {
+                        folderName = ""
+                        showingCreateFolder = true
+                    } label: {
+                        Label("新建插件库文件夹", systemImage: "folder.badge.plus")
+                    }
+                } footer: {
+                    Text("选择文件夹后，本次勾选的插件会直接导入该位置。")
+                }
+            }
+            .navigationTitle("选择插件库文件夹")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { dismiss() }
+                }
+            }
+            .alert("新建插件库文件夹", isPresented: $showingCreateFolder) {
+                TextField("文件夹名称", text: $folderName)
+                Button("取消", role: .cancel) {}
+                Button("创建") {
+                    let name = folderName.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !name.isEmpty,
+                          !folders.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) else { return }
+                    onCreateFolder(name)
+                }
+            } message: {
+                Text("创建后会自动显示在上方文件夹列表中，请再点选它作为保存位置。")
+            }
+        }
+    }
 }
 
 
