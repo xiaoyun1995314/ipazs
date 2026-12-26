@@ -1872,6 +1872,8 @@ private func selectableRow(
 /// 高级签名设置：把较少使用的修改能力收纳到分类页面，避免主签名页过长。
 private struct SigningAdvancedSettingsView: View {
     @Environment(\.dismiss) private var dismiss
+    @State private var loadingAppInfo = false
+    @State private var appInfoReadMessage: String?
     @Binding var bundleID: String
     @Binding var displayName: String
     @Binding var version: String
@@ -1977,12 +1979,48 @@ private struct SigningAdvancedSettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
+    private func loadIPAApplicationInfo() async {
+        guard let sourceIPAURL else {
+            appInfoReadMessage = "找不到当前 IPA，无法自动读取应用信息。"
+            return
+        }
+        loadingAppInfo = true
+        appInfoReadMessage = nil
+        defer { loadingAppInfo = false }
+        do {
+            let ipaURL = sourceIPAURL
+            let app = try await Task.detached(priority: .utility) {
+                try PackageService.inspect(ipaURL, preferInfoPlistName: true)
+            }.value
+            // 只填充空字段，避免覆盖用户已经输入的自定义内容。
+            if displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !app.name.isEmpty {
+                displayName = app.name
+            }
+            if bundleID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !app.bundleID.isEmpty {
+                bundleID = app.bundleID
+            }
+            if version.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !app.version.isEmpty {
+                version = app.version
+            }
+            appInfoReadMessage = "已读取 IPA 信息，可按需修改。"
+        } catch {
+            appInfoReadMessage = "读取 IPA 信息失败：\\(error.localizedDescription)"
+        }
+    }
+
     private var appInfoPage: some View {
         Form {
             Section("应用信息") {
-                TextField("应用名称（留空保持原样）", text: $displayName)
-                TextField("Bundle ID（留空保持原样）", text: $bundleID).textInputAutocapitalization(.never).autocorrectionDisabled()
-                TextField("版本号（留空保持原样）", text: $version).textInputAutocapitalization(.never)
+                if loadingAppInfo {
+                    ProgressView("正在读取 IPA 信息…")
+                } else if let appInfoReadMessage {
+                    Text(appInfoReadMessage)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                TextField("应用名称", text: $displayName)
+                TextField("Bundle ID", text: $bundleID).textInputAutocapitalization(.never).autocorrectionDisabled()
+                TextField("版本号", text: $version).textInputAutocapitalization(.never)
             }
             Section("应用图标") {
                 PhotosPicker(selection: $photoItem, matching: .images, photoLibrary: .shared()) {
@@ -1992,7 +2030,9 @@ private struct SigningAdvancedSettingsView: View {
                 Text("选择新图标后，会替换现有 PNG，并按 Contents.json 补齐缺失的图标尺寸。若应用只在 Assets.car 中保存图标，当前会明确提示暂不支持。")
                     .font(.footnote).foregroundStyle(.secondary)
             }
-        }.navigationTitle("应用信息修改")
+        }
+        .navigationTitle("应用信息修改")
+        .task(id: sourceIPAURL) { await loadIPAApplicationInfo() }
     }
 
     @State private var permissionSearchText = ""
