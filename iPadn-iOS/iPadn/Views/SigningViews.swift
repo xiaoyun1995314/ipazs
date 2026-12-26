@@ -1150,7 +1150,7 @@ struct SigningSignView: View {
                         job.conciseVersionLabel,
                         job.app.size > 0 ? job.app.size.byteLabel : "",
                         job.app.bundleID
-                    ].filter { !$0.isEmpty }.joined(separator: " · ")
+                    ].filter { !$0.isEmpty }.joined(separator: " │ ")
                     Text(verbatim: meta)
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -1278,7 +1278,7 @@ struct SigningSignView: View {
                                     .lineLimit(1)
                                     .strikethrough(marked)
                                     .foregroundStyle(marked ? .secondary : .primary)
-                                Text(plugin.kind + " · " + plugin.relativePath)
+                                Text(plugin.kind + " │ " + plugin.relativePath)
                                     .font(.caption2)
                                     .foregroundStyle(.secondary)
                                     .lineLimit(2)
@@ -1350,7 +1350,7 @@ struct SigningSignView: View {
                     let meta = [
                         kind.label,
                         plugin.app.size > 0 ? plugin.app.size.byteLabel : ""
-                    ].filter { !$0.isEmpty }.joined(separator: " · ")
+                    ].filter { !$0.isEmpty }.joined(separator: " │ ")
                     Text(verbatim: meta)
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -1662,7 +1662,7 @@ struct SigningSignView: View {
                         progress = update.progress
                         phase = update.phase
                         detail = update.detail
-                        signingLog.append([update.phase, update.detail].filter { !$0.isEmpty }.joined(separator: " · "))
+                        signingLog.append([update.phase, update.detail].filter { !$0.isEmpty }.joined(separator: " │ "))
                         if signingLog.count > 100 { signingLog.removeFirst(signingLog.count - 100) }
                     }
                 }
@@ -1786,7 +1786,7 @@ struct SigningSignView: View {
                         progress = update.progress
                         phase = update.phase
                         detail = update.detail
-                        signingLog.append([update.phase, update.detail].filter { !$0.isEmpty }.joined(separator: " · "))
+                        signingLog.append([update.phase, update.detail].filter { !$0.isEmpty }.joined(separator: " │ "))
                         if signingLog.count > 40 { signingLog.removeFirst(signingLog.count - 40) }
                     }
                 }
