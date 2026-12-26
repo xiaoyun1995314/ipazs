@@ -167,13 +167,13 @@ struct PackagesView: View {
             let version = job.conciseVersionLabel
             return EmbeddedPluginSource(url: url,
                                           name: PackageStage.displayName(job.app.name),
-                                          detail: [version, job.app.bundleID].filter { !$0.isEmpty }.joined(separator: " · "))
+                                          detail: [version, job.app.bundleID].filter { !$0.isEmpty }.joined(separator: " │ "))
         }
         sources.append(contentsOf: standalone.compactMap { url -> EmbeddedPluginSource? in
             guard url.pathExtension.lowercased() == "ipa" else { return nil }
             let meta = ui.localMetadata[url]
             let name = PackageStage.displayName(meta?.name ?? url.deletingPathExtension().lastPathComponent)
-            let detail = [meta?.version, meta?.bundleID].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+            let detail = [meta?.version, meta?.bundleID].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " │ ")
             return EmbeddedPluginSource(url: url, name: name, detail: detail)
         })
         var seen = Set<String>()
@@ -188,7 +188,7 @@ struct PackagesView: View {
             guard let url = manager.fileURL(job), url.pathExtension.lowercased() == "deb" else { return nil }
             return EmbeddedPluginSource(url: url,
                                         name: PackageStage.displayName(job.app.name),
-                                        detail: "原始 DEB · \(job.app.size.byteLabel)")
+                                        detail: "原始 DEB │ \(job.app.size.byteLabel)")
         })
         var seen = Set<String>()
         return sources.filter { seen.insert($0.id).inserted }
@@ -1004,7 +1004,7 @@ struct PackagesView: View {
             hasOutput: hasOutput
         )
         let sizeText = item.fileSize > 0 ? item.fileSize.byteLabel : ""
-        let metadata = [item.versionBuildLabel, sizeText].filter { !$0.isEmpty }.joined(separator: " · ")
+        let metadata = [item.versionBuildLabel, sizeText].filter { !$0.isEmpty }.joined(separator: " │ ")
         let row = PackageLibraryRow(
             name: item.displayName,
             icon: item.iconURL,
@@ -1140,7 +1140,7 @@ struct PackagesView: View {
             let metadataParts = isIPA
                 ? [job.conciseVersionLabel, job.app.bundleID]
                 : [job.conciseVersionLabel, job.app.size > 0 ? job.app.size.byteLabel : "", job.app.bundleID]
-            let metadata = metadataParts.filter { !$0.isEmpty }.joined(separator: " · ")
+            let metadata = metadataParts.filter { !$0.isEmpty }.joined(separator: " │ ")
             let sourceFilename = job.originalFilename ?? job.sourceURL?.lastPathComponent ?? url.lastPathComponent
             let originalFilename = sourceFilename.lowercased().hasSuffix(".ipa") ? sourceFilename : sourceFilename + ".ipa"
             let rowName = PackageStage.displayName(job.app.name)
@@ -1281,7 +1281,7 @@ struct PackagesView: View {
             let sizeText = job.app.size > 0 ? job.app.size.byteLabel : ""
             let ext = url.pathExtension.lowercased()
             let metadata = [job.conciseVersionLabel, sizeText, ext.isEmpty ? "" : ext.uppercased()]
-                .filter { !$0.isEmpty }.joined(separator: " · ")
+                .filter { !$0.isEmpty }.joined(separator: " │ ")
             let archiveFilename = job.originalFilename ?? (PackageStage.displayName(job.app.name) + ".\(ext)")
             let rowName = PackageStage.displayName((archiveFilename as NSString).deletingPathExtension)
             let row = PackageLibraryRow(
@@ -1328,7 +1328,7 @@ struct PackagesView: View {
         if let url = manager.fileURL(job) {
             let sizeText = job.app.size > 0 ? job.app.size.byteLabel : ""
             let formatText = url.pathExtension.isEmpty ? "ZIP" : url.pathExtension.uppercased()
-            let metadata = [sizeText, formatText].filter { !$0.isEmpty }.joined(separator: " · ")
+            let metadata = [sizeText, formatText].filter { !$0.isEmpty }.joined(separator: " │ ")
             let archiveFilename = job.originalFilename ?? (PackageStage.displayName(job.app.name) + ".zip")
             let rowName = PackageStage.displayName((archiveFilename as NSString).deletingPathExtension)
             let row = PackageLibraryRow(
@@ -1409,7 +1409,7 @@ struct PackagesView: View {
         let bytes = meta?.bytes ?? 0
         let sizeText = bytes > 0 ? bytes.byteLabel : ""
         let metadata = [version.isEmpty ? "" : "v\(version)", sizeText, meta?.bundleID ?? ""]
-            .filter { !$0.isEmpty }.joined(separator: " · ")
+            .filter { !$0.isEmpty }.joined(separator: " │ ")
         let sourceFilename = url.lastPathComponent
         let originalFilename = sourceFilename.lowercased().hasSuffix(".ipa") ? sourceFilename : sourceFilename + ".ipa"
         let row = PackageLibraryRow(
@@ -1567,7 +1567,7 @@ struct PackagesView: View {
         let rawVersion = (record.version ?? job?.app.version ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let versionLabel = !tfVersionLabel.isEmpty ? tfVersionLabel : (rawVersion.isEmpty ? "" : "v\(rawVersion)")
         let sizeText = record.outputBytes.map { Int64($0).byteLabel } ?? ""
-        let metadata = [versionLabel, sizeText].filter { !$0.isEmpty }.joined(separator: " · ")
+        let metadata = [versionLabel, sizeText].filter { !$0.isEmpty }.joined(separator: " │ ")
         let outputURL = ui.currentOutput(record)
         let suggestedName = [cleanName, record.version].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "_")
             + (record.verification == .clean ? "_decrypted.ipa" : "_PARTIAL.ipa")
@@ -2060,7 +2060,7 @@ private struct PluginInjectionExtractionView: View {
                   url.pathExtension.lowercased() == "deb" else { return nil }
             return EmbeddedPluginSource(url: url,
                                         name: PackageStage.displayName(job.app.name),
-                                        detail: "原始 DEB · \(job.app.size.byteLabel)")
+                                        detail: "原始 DEB │ \(job.app.size.byteLabel)")
         })
         var seen = Set<String>()
         return result.filter { seen.insert($0.id).inserted }
