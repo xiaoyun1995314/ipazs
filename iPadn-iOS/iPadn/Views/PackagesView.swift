@@ -1012,9 +1012,9 @@ struct PackagesView: View {
             status: status.text,
             symbol: status.symbol,
             color: status.color,
+            compact: isSigningCenterEmbedded,
             isTestFlight: true,
-            platform: item.nonPhonePlatformBadge,
-            compact: isSigningCenterEmbedded
+            platform: item.nonPhonePlatformBadge
         )
 
         return selectableRow(.tf(item.id), disabled: ui.protects(url: item.fileURL), content: { row }) {
@@ -1565,10 +1565,10 @@ struct PackagesView: View {
             status: style.title,
             symbol: style.symbol,
             color: style.color,
+            compact: isSigningCenterEmbedded,
             trailingNote: record.finishedAt?.formatted(date: .omitted, time: .shortened),
             isTestFlight: isTF,
-            platform: productPlatform,
-            compact: isSigningCenterEmbedded
+            platform: productPlatform
         )
 
         return selectableRow(.output(record.id), disabled: service.isRunning, content: { row }) {
