@@ -463,6 +463,9 @@ private struct EditWebBookmarkSheet: View {
 /// The bookmark list is opened from the Downloads toolbar.
 struct WebBookmarkListView: View {
     @ObservedObject private var store = WebBookmarkStore.shared
+    @State private var showingAddBookmark = false
+    @State private var newBookmarkTitle = ""
+    @State private var newBookmarkAddress = ""
     let onClose: () -> Void
 
     var body: some View {
@@ -471,7 +474,7 @@ struct WebBookmarkListView: View {
                 VStack(spacing: 10) {
                     Image(systemName: "bookmark").font(.largeTitle).foregroundStyle(.secondary)
                     Text("暂无书签").font(.headline)
-                    Text("打开网页后，点击浏览器右上角的书签图标即可保存。")
+                    Text("点击右上角 + 添加书签，或在浏览器中通过 + 保存书签。")
                         .font(.subheadline).foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                 }
@@ -496,8 +499,27 @@ struct WebBookmarkListView: View {
         .navigationTitle("我的书签")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    newBookmarkTitle = ""
+                    newBookmarkAddress = ""
+                    showingAddBookmark = true
+                } label: {
+                    Image(systemName: "plus")
+                }
+                .accessibilityLabel("添加书签")
+                .accessibilityIdentifier("bookmarks.add")
+            }
             ToolbarItem(placement: .confirmationAction) {
                 Button("完成", action: onClose)
+            }
+        }
+        .sheet(isPresented: $showingAddBookmark) {
+            EditWebBookmarkSheet(
+                title: $newBookmarkTitle,
+                address: $newBookmarkAddress
+            ) { title, url in
+                store.save(url, title: title)
             }
         }
     }
