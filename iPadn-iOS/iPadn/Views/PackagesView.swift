@@ -2153,7 +2153,7 @@ private struct PluginInjectionExtractionView: View {
                         VStack(alignment: .leading, spacing: 5) {
                             Text("提取保存说明")
                                 .font(.caption.weight(.semibold))
-                            Text("勾选需要提取的插件后，点击「提取并导入」，系统会自动将提取内容打包为 ZIP，并保存到所选zip库中，无需手动压缩。")
+                            Text("勾选需要提取的插件后，点击「提取并导入」，可选择直接导入插件库文件夹，或打包保存到 ZIP 库。")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -2324,8 +2324,7 @@ private struct PluginInjectionExtractionView: View {
 
             switch destination {
             case .zip:
-                let importedID = try await manager.importFile(archiveURL)
-                try? manager.setPluginFolder(nil, for: importedID)
+                _ = try await manager.importFile(archiveURL)
                 message = "已将本次勾选的 \(paths.count) 个插件打包保存到 ZIP 库。"
             case .plugin(let folder):
                 let unpackDirectory = FileManager.default.temporaryDirectory
