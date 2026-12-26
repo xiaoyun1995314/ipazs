@@ -1136,11 +1136,30 @@ struct PackagesView: View {
                 latest: result,
                 hasOutput: hasOutput
             )
-            let metadata = [job.conciseVersionLabel, job.app.size > 0 ? job.app.size.byteLabel : "", job.app.bundleID]
-                .filter { !$0.isEmpty }.joined(separator: " · ")
+            let isIPA = url.pathExtension.lowercased() == "ipa"
+            let metadataParts = isIPA
+                ? [job.conciseVersionLabel, job.app.bundleID]
+                : [job.conciseVersionLabel, job.app.size > 0 ? job.app.size.byteLabel : "", job.app.bundleID]
+            let metadata = metadataParts.filter { !$0.isEmpty }.joined(separator: " · ")
             let sourceFilename = job.originalFilename ?? job.sourceURL?.lastPathComponent ?? url.lastPathComponent
             let originalFilename = sourceFilename.lowercased().hasSuffix(".ipa") ? sourceFilename : sourceFilename + ".ipa"
             let rowName = PackageStage.displayName(job.app.name)
+            let encryptionBadge: String
+            let encryptionTint: Color
+            switch ui.detections[url]?.state {
+            case .encrypted:
+                encryptionBadge = "已加密"
+                encryptionTint = .orange
+            case .plain:
+                encryptionBadge = "未加密"
+                encryptionTint = .green
+            case .unknown:
+                encryptionBadge = "未知"
+                encryptionTint = .secondary
+            case nil:
+                encryptionBadge = ui.detecting.contains(url) ? "检测中" : "未检查"
+                encryptionTint = .secondary
+            }
             let row = PackageLibraryRow(
                 name: rowName,
                 icon: manager.packageIconURL(job) ?? job.app.iconURL,
@@ -1149,7 +1168,10 @@ struct PackagesView: View {
                 filename: originalFilename,
                 symbol: status.symbol,
                 color: status.color,
-                compact: isSigningCenterEmbedded
+                compact: isSigningCenterEmbedded,
+                badge: isIPA ? encryptionBadge : nil,
+                badgeTint: encryptionTint,
+                ipaProjectStyle: isIPA
             )
             let jobActions: [RevealAction] = {
                 var actions: [RevealAction] = [
