@@ -53,7 +53,7 @@ struct PackageLibraryRow: View {
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
                             Text(verbatim: name)
                                 .font(.body.weight(.medium))
-                                .lineLimit(2)
+                                .lineLimit(compact ? nil : 2)
                                 .fixedSize(horizontal: false, vertical: true)
                             if let badge, !badge.isEmpty {
                                 TagBadge(text: LocalizedStringKey(badge), tint: badgeTint)
