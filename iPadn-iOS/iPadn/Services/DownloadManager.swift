@@ -66,6 +66,9 @@ final class DownloadManager: NSObject, ObservableObject {
     private var maxQueued = 10
     private var processingIDs = Set<UUID>()
     private var iconsLoading = false
+    /// A package may finish importing while another icon scan is in progress.
+    /// Keep that request and run another pass instead of silently dropping it.
+    private var iconScanRequestedWhileLoading = false
     private var catalogArtworkAttempted = Set<UUID>()
     private var iconSizeChecked = Set<UUID>()
     private var olderIconRetried = Set<UUID>()
@@ -1294,12 +1297,19 @@ final class DownloadManager: NSObject, ObservableObject {
     /// Packages whose icon scan has started but not finished.
     private static let iconScanKey = "packageIconScansInProgress"
     func loadPackageIcons() async {
-        guard !iconsLoading else { return }
+        guard !iconsLoading else {
+            iconScanRequestedWhileLoading = true
+            return
+        }
         iconsLoading = true
         var pendingPersistCount = 0
         defer {
             if pendingPersistCount > 0 { persist() }
             iconsLoading = false
+            if iconScanRequestedWhileLoading {
+                iconScanRequestedWhileLoading = false
+                Task { await self.loadPackageIcons() }
+            }
         }
         // Clear stale in-progress markers and retry interrupted scans. A scan is
         // marked complete only after a usable package or catalog icon is available.
