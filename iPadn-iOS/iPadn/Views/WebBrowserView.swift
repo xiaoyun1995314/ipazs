@@ -160,11 +160,62 @@ private struct WebViewBridge: UIViewRepresentable {
             }
         }
 
+        /// 接管 iOS OTA 安装链接：读取 manifest.plist，提取 software-package 对应的 IPA HTTPS 直链。
+        private func interceptInstallManifest(_ installURL: URL) {
+            guard let components = URLComponents(url: installURL, resolvingAgainstBaseURL: false),
+                  let manifestString = components.queryItems?.first(where: { $0.name == "url" })?.value,
+                  let manifestURL = URL(string: manifestString),
+                  manifestURL.scheme == "https",
+                  manifestURL.host != nil else {
+                DispatchQueue.main.async { parent.errorText = "无法识别安装链接中的 IPA 清单地址" }
+                return
+            }
+
+            var request = URLRequest(url: manifestURL)
+            request.timeoutInterval = 30
+            URLSession.shared.dataTask(with: request) { [weak self] data, response, error in
+                guard let self else { return }
+                do {
+                    if let error { throw error }
+                    guard let http = response as? HTTPURLResponse,
+                          (200..<300).contains(http.statusCode), let data else {
+                        throw NSError(domain: "WebBrowserDownload", code: 1,
+                                      userInfo: [NSLocalizedDescriptionKey: "读取 IPA 安装清单失败"])
+                    }
+                    let plist = try PropertyListSerialization.propertyList(from: data, options: [], format: nil)
+                    guard let root = plist as? [String: Any],
+                          let items = root["items"] as? [[String: Any]] else {
+                        throw NSError(domain: "WebBrowserDownload", code: 2,
+                                      userInfo: [NSLocalizedDescriptionKey: "安装清单格式不正确"])
+                    }
+                    let ipaString = items.lazy
+                        .compactMap { $0["assets"] as? [[String: Any]] }
+                        .flatMap { $0 }
+                        .first(where: { ($0["kind"] as? String) == "software-package" })?["url"] as? String
+                    guard let ipaString, let ipaURL = URL(string: ipaString),
+                          ipaURL.scheme == "https", ipaURL.host != nil else {
+                        throw NSError(domain: "WebBrowserDownload", code: 3,
+                                      userInfo: [NSLocalizedDescriptionKey: "安装清单中没有有效的 IPA 下载地址"])
+                    }
+                    DispatchQueue.main.async { self.parent.onFileDirectLink(ipaURL) }
+                } catch {
+                    DispatchQueue.main.async {
+                        self.parent.errorText = "提取 IPA 下载地址失败：\\(error.localizedDescription)"
+                    }
+                }
+            }.resume()
+        }
+
         // target=_blank / window.open 的链接（蓝奏云文件行等）默认会被丢弃，
         // 这里把新窗口请求在当前 webview 内继续导航，否则点文件毫无反应。
         func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                       for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
             let url = navigationAction.request.url
+            // 新窗口触发的 itms-services 安装链接也提取 IPA，不交给系统安装。
+            if let url, url.scheme?.lowercased() == "itms-services" {
+                interceptInstallManifest(url)
+                return nil
+            }
             // 新窗口里的文件直链同样交给内部下载队列。
             if let url, url.scheme == "https", WebViewBridge.isFileDirectLink(url) {
                 parent.onFileDirectLink(url)
@@ -178,6 +229,12 @@ private struct WebViewBridge: UIViewRepresentable {
 
         func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                       decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            // 蓝奏云等页面触发的 iOS OTA 安装协议：解析 plist 并下载 IPA，不启动系统安装。
+            if let url = navigationAction.request.url, url.scheme?.lowercased() == "itms-services" {
+                interceptInstallManifest(url)
+                decisionHandler(.cancel)
+                return
+            }
             // 真实文件直链（.ipa/.zip/.deb/.dylib）不交给网页加载，交给内部下载队列。
             if let url = navigationAction.request.url,
                url.scheme == "https",
