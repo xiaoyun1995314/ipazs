@@ -15,6 +15,8 @@ struct WebBrowserView: View {
     @State private var errorText: String?
     @State private var dynamicTitle: String?
     @State private var reloadToken = 0
+    @State private var currentURL: URL?
+    @ObservedObject private var bookmarkStore = WebBookmarkStore.shared
 
     /// 识别到真实文件直链（.ipa/.zip/.deb/.dylib 或文件响应）时回调，由外层接入内部下载队列。
     private func enqueueIfFile(_ fileURL: URL) {
@@ -38,7 +40,7 @@ struct WebBrowserView: View {
     private var browserContent: some View {
         ZStack {
             WebViewBridge(url: url, reloadToken: reloadToken, canGoBack: $canGoBack, loading: $loading,
-                          errorText: $errorText, title: $dynamicTitle,
+                          errorText: $errorText, title: $dynamicTitle, currentURL: $currentURL,
                           onFileDirectLink: enqueueIfFile)
             if loading { ProgressView().controlSize(.large) }
             if let errorText, !loading {
@@ -60,6 +62,15 @@ struct WebBrowserView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .navigationBarTrailing) {
+                Button {
+                    let target = currentURL ?? url
+                    bookmarkStore.toggle(target, title: dynamicTitle ?? target.host ?? target.absoluteString)
+                    UX.feedback()
+                } label: {
+                    Image(systemName: bookmarkStore.contains(currentURL ?? url) ? "bookmark.fill" : "bookmark")
+                }
+                .accessibilityLabel(bookmarkStore.contains(currentURL ?? url) ? "移除书签" : "添加书签")
+                .accessibilityIdentifier("store.web.bookmark")
                 Button {
                     reloadToken &+= 1
                     loading = true
@@ -93,6 +104,7 @@ private struct WebViewBridge: UIViewRepresentable {
     @Binding var loading: Bool
     @Binding var errorText: String?
     @Binding var title: String?
+    @Binding var currentURL: URL?
     let onFileDirectLink: (URL) -> Void
 
     /// 真实文件直链后缀：IPA + 插件（zip/deb/dylib）。
@@ -281,6 +293,7 @@ private struct WebViewBridge: UIViewRepresentable {
             parent.loading = false
             parent.canGoBack = webView.canGoBack
             parent.title = webView.title
+            parent.currentURL = webView.url
             parent.errorText = nil
         }
         // 子 frame / 重定向中途取消、WebKit 取消类错误不是整页失败，不盖错误页。
@@ -302,5 +315,135 @@ private struct WebViewBridge: UIViewRepresentable {
             guard !isCancelled(error) else { return }
             parent.errorText = error.localizedDescription
         }
+    }
+}
+
+
+/// Persistent list of websites saved from the in-app browser.
+struct WebBookmark: Identifiable, Codable, Equatable {
+    var id: UUID
+    var title: String
+    var urlString: String
+
+    var url: URL? { URL(string: urlString) }
+}
+
+@MainActor
+final class WebBookmarkStore: ObservableObject {
+    static let shared = WebBookmarkStore()
+    @Published private(set) var items: [WebBookmark] = []
+    private let defaultsKey = "ipazs.webBookmarks"
+
+    private init() {
+        guard let data = UserDefaults.standard.data(forKey: defaultsKey),
+              let decoded = try? JSONDecoder().decode([WebBookmark].self, from: data) else { return }
+        items = decoded
+    }
+
+    func contains(_ url: URL) -> Bool {
+        items.contains { $0.urlString == url.absoluteString }
+    }
+
+    func toggle(_ url: URL, title: String) {
+        if let existing = items.first(where: { $0.urlString == url.absoluteString }) {
+            items.removeAll { $0.id == existing.id }
+        } else {
+            items.insert(WebBookmark(id: UUID(), title: title, urlString: url.absoluteString), at: 0)
+        }
+        persist()
+    }
+
+    func remove(at offsets: IndexSet) {
+        items.remove(atOffsets: offsets)
+        persist()
+    }
+
+    private func persist() {
+        guard let data = try? JSONEncoder().encode(items) else { return }
+        UserDefaults.standard.set(data, forKey: defaultsKey)
+    }
+}
+
+/// The bookmark list is opened from the Downloads toolbar.
+struct WebBookmarkListView: View {
+    @ObservedObject private var store = WebBookmarkStore.shared
+    let onClose: () -> Void
+
+    var body: some View {
+        List {
+            if store.items.isEmpty {
+                ContentUnavailableView("暂无书签", systemImage: "bookmark",
+                                       description: Text("打开网页后，点击浏览器右上角的书签图标即可保存。"))
+            } else {
+                ForEach(store.items) { item in
+                    if let target = item.url {
+                        NavigationLink {
+                            WebBrowserView(url: target, showsExternalBrowser: false)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(item.title).lineLimit(1)
+                                Text(item.urlString).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                        }
+                    }
+                }
+                .onDelete(perform: store.remove)
+            }
+        }
+        .navigationTitle("书签")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("完成", action: onClose)
+            }
+        }
+    }
+}
+
+/// Enter a normal HTTP(S) address and open it inside ipazs.
+struct OpenWebsiteSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var address = ""
+    @State private var path = NavigationPath()
+
+    private var normalizedURL: URL? {
+        var value = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty else { return nil }
+        if !value.contains("://") { value = "https://" + value }
+        guard let components = URLComponents(string: value),
+              let scheme = components.scheme?.lowercased(),
+              scheme == "http" || scheme == "https",
+              components.host != nil else { return nil }
+        return components.url
+    }
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            Form {
+                Section("网址") {
+                    TextField("https://example.com", text: $address)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .keyboardType(.URL)
+                        .textContentType(.URL)
+                }
+                Button("打开") {
+                    if let target = normalizedURL { path.append(target) }
+                }
+                .disabled(normalizedURL == nil)
+            }
+            .navigationTitle("打开网址")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { dismiss() }
+                }
+            }
+            .navigationDestination(for: URL.self) { target in
+                WebBrowserView(url: target, showsExternalBrowser: false)
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 }
