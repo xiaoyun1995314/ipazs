@@ -177,7 +177,7 @@ struct DecryptHistoryView: View {
         let name = PackageStage.displayName(resolvedName)
         let time = record.startedAt.formatted(date: .abbreviated, time: .shortened)
         let version = (record.version ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        let metadata = [version.isEmpty ? "" : "v\(version)", time].filter { !$0.isEmpty }.joined(separator: " · ")
+        let metadata = [version.isEmpty ? "" : "v\(version)", time].filter { !$0.isEmpty }.joined(separator: " │ ")
         return PackageLibraryRow(
             name: name,
             icon: ui.iconURL(for: record, manager: manager),
