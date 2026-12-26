@@ -67,6 +67,15 @@ struct WebBrowserView: View {
         .toolbar {
             ToolbarItemGroup(placement: .navigationBarTrailing) {
                 Button {
+                    let target = currentURL ?? url
+                    bookmarkStore.toggle(target, title: dynamicTitle ?? target.host ?? target.absoluteString)
+                    UX.feedback()
+                } label: {
+                    Image(systemName: bookmarkStore.contains(currentURL ?? url) ? "bookmark.fill" : "bookmark")
+                }
+                .accessibilityLabel(bookmarkStore.contains(currentURL ?? url) ? "移除书签" : "添加书签")
+                .accessibilityIdentifier("store.web.bookmark")
+                Button {
                     reloadToken &+= 1
                     loading = true
                     errorText = nil
