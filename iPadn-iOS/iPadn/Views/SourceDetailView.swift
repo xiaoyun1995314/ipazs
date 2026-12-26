@@ -212,7 +212,7 @@ private struct SourceDetailAppRow: View {
                             app.bundleID.isEmpty ? nil : "Bundle ID \(app.bundleID)"
                         ].compactMap { $0 }
                         if !metadata.isEmpty {
-                            Text(metadata.joined(separator: " · "))
+                            Text(metadata.joined(separator: " │ "))
                                 .font(.caption).foregroundStyle(.secondary)
                                 .lineLimit(2)
                         }
