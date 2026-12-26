@@ -1319,10 +1319,12 @@ struct PackagesView: View {
                 status: kind.label,
                 filename: archiveFilename,
                 symbol: "doc.zipper",
-                color: .teal
+                color: .teal,
+                compact: isZIPLibrary
             )
             Button { selectedZIPForPlugins = job } label: { row }
                 .buttonStyle(.plain)
+                .listRowInsets(isZIPLibrary ? EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16) : nil)
                 .revealActions(
                     id: "pkg.zip." + job.id.uuidString,
                     enabled: !ui.protects(job.id) && !swipingDeleteJobs.contains(job.id),
