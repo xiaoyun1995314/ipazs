@@ -200,7 +200,7 @@ private struct WebViewBridge: UIViewRepresentable {
                     DispatchQueue.main.async { self.parent.onFileDirectLink(ipaURL) }
                 } catch {
                     DispatchQueue.main.async {
-                        self.parent.errorText = "提取 IPA 下载地址失败：\\(error.localizedDescription)"
+                        self.parent.errorText = "提取 IPA 下载地址失败：\(error.localizedDescription)"
                     }
                 }
             }.resume()
