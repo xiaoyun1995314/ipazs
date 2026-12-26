@@ -1283,7 +1283,7 @@ struct PackagesView: View {
         let kind = kind(of: job)
         if let url = manager.fileURL(job) {
             let sizeText = job.app.size > 0 ? job.app.size.byteLabel : ""
-            let metadata = [kind.label, job.conciseVersionLabel, sizeText]
+            let metadata = [job.conciseVersionLabel, sizeText]
                 .filter { !$0.isEmpty }.joined(separator: " · ")
             let ext = url.pathExtension.lowercased()
             let archiveFilename = job.originalFilename ?? (PackageStage.displayName(job.app.name) + ".\(ext)")
@@ -1296,7 +1296,8 @@ struct PackagesView: View {
                 filename: archiveFilename,
                 symbol: kind == .dylib ? "puzzlepiece" : "doc.zipper",
                 color: .purple,
-                compact: isPluginLibrary
+                compact: isPluginLibrary,
+                pluginLibraryStyle: isPluginLibrary
             )
             plainPackageRow { row }
                 .revealActions(
