@@ -17,6 +17,10 @@ struct WebBrowserView: View {
     @State private var reloadToken = 0
     @State private var currentURL: URL?
     @ObservedObject private var bookmarkStore = WebBookmarkStore.shared
+    @State private var showingPageActions = false
+    @State private var showingBookmarkEditor = false
+    @State private var bookmarkTitle = ""
+    @State private var bookmarkAddress = ""
 
     /// 识别到真实文件直链（.ipa/.zip/.deb/.dylib 或文件响应）时回调，由外层接入内部下载队列。
     private func enqueueIfFile(_ fileURL: URL) {
@@ -63,15 +67,6 @@ struct WebBrowserView: View {
         .toolbar {
             ToolbarItemGroup(placement: .navigationBarTrailing) {
                 Button {
-                    let target = currentURL ?? url
-                    bookmarkStore.toggle(target, title: dynamicTitle ?? target.host ?? target.absoluteString)
-                    UX.feedback()
-                } label: {
-                    Image(systemName: bookmarkStore.contains(currentURL ?? url) ? "bookmark.fill" : "bookmark")
-                }
-                .accessibilityLabel(bookmarkStore.contains(currentURL ?? url) ? "移除书签" : "添加书签")
-                .accessibilityIdentifier("store.web.bookmark")
-                Button {
                     reloadToken &+= 1
                     loading = true
                     errorText = nil
@@ -80,9 +75,39 @@ struct WebBrowserView: View {
                 }
                 .accessibilityLabel("刷新")
                 .accessibilityIdentifier("store.web.refresh")
-                if showsExternalBrowser {
-                    Button { openInSafari() } label: { Image(systemName: "safari") }
-                        .help("用 Safari 打开")
+                Button {
+                    showingPageActions = true
+                } label: {
+                    Image(systemName: "plus")
+                }
+                .accessibilityLabel("网页操作")
+                .accessibilityIdentifier("store.web.actions")
+                .confirmationDialog("网页操作", isPresented: $showingPageActions, titleVisibility: .visible) {
+                    Button("保存书签", systemImage: "bookmark") {
+                        let target = currentURL ?? url
+                        bookmarkTitle = dynamicTitle ?? target.host ?? target.absoluteString
+                        bookmarkAddress = target.absoluteString
+                        showingBookmarkEditor = true
+                    }
+                    Button("浏览器打开", systemImage: "safari") {
+                        openInSafari()
+                    }
+                    Button("复制地址", systemImage: "doc.on.doc") {
+                        #if canImport(UIKit)
+                        UIPasteboard.general.string = (currentURL ?? url).absoluteString
+                        UX.feedback()
+                        #endif
+                    }
+                    Button("取消", role: .cancel) {}
+                }
+                .sheet(isPresented: $showingBookmarkEditor) {
+                    EditWebBookmarkSheet(
+                        title: $bookmarkTitle,
+                        address: $bookmarkAddress
+                    ) { savedTitle, savedURL in
+                        bookmarkStore.save(savedURL, title: savedTitle)
+                        UX.success()
+                    }
                 }
             }
         }
@@ -344,13 +369,27 @@ final class WebBookmarkStore: ObservableObject {
         items.contains { $0.urlString == url.absoluteString }
     }
 
+    func save(_ url: URL, title: String) {
+        let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let value = cleanTitle.isEmpty ? (url.host ?? url.absoluteString) : cleanTitle
+        if let index = items.firstIndex(where: { $0.urlString == url.absoluteString }) {
+            items[index].title = value
+            items[index].urlString = url.absoluteString
+            let updated = items.remove(at: index)
+            items.insert(updated, at: 0)
+        } else {
+            items.insert(WebBookmark(id: UUID(), title: value, urlString: url.absoluteString), at: 0)
+        }
+        persist()
+    }
+
     func toggle(_ url: URL, title: String) {
         if let existing = items.first(where: { $0.urlString == url.absoluteString }) {
             items.removeAll { $0.id == existing.id }
+            persist()
         } else {
-            items.insert(WebBookmark(id: UUID(), title: title, urlString: url.absoluteString), at: 0)
+            save(url, title: title)
         }
-        persist()
     }
 
     func remove(at offsets: IndexSet) {
@@ -361,6 +400,57 @@ final class WebBookmarkStore: ObservableObject {
     private func persist() {
         guard let data = try? JSONEncoder().encode(items) else { return }
         UserDefaults.standard.set(data, forKey: defaultsKey)
+    }
+}
+
+
+/// Edit the title and address before saving the current page as a bookmark.
+private struct EditWebBookmarkSheet: View {
+    @Environment(\\.dismiss) private var dismiss
+    @Binding var title: String
+    @Binding var address: String
+    let onSave: (String, URL) -> Void
+
+    private var normalizedURL: URL? {
+        var value = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty else { return nil }
+        if !value.contains("://") { value = "https://" + value }
+        guard let components = URLComponents(string: value),
+              let scheme = components.scheme?.lowercased(),
+              scheme == "http" || scheme == "https",
+              components.host != nil else { return nil }
+        return components.url
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("书签信息") {
+                    TextField("书签名称", text: $title)
+                    TextField("网页地址", text: $address, axis: .vertical)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .keyboardType(.URL)
+                }
+            }
+            .navigationTitle("保存书签")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存") {
+                        guard let target = normalizedURL else { return }
+                        onSave(title, target)
+                        dismiss()
+                    }
+                    .disabled(normalizedURL == nil)
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 }
 
