@@ -82,40 +82,39 @@ struct WebBrowserView: View {
                 }
                 .accessibilityLabel("网页操作")
                 .accessibilityIdentifier("store.web.actions")
-                .confirmationDialog("网页操作", isPresented: $showingPageActions, titleVisibility: .visible) {
-                    Button("保存书签", systemImage: "bookmark") {
-                        let target = currentURL ?? url
-                        bookmarkTitle = dynamicTitle ?? target.host ?? target.absoluteString
-                        bookmarkAddress = target.absoluteString
-                        showingBookmarkEditor = true
-                    }
-                    Button("浏览器打开", systemImage: "safari") {
-                        openInSafari()
-                    }
-                    Button("复制地址", systemImage: "doc.on.doc") {
-                        #if canImport(UIKit)
-                        UIPasteboard.general.string = (currentURL ?? url).absoluteString
-                        UX.feedback()
-                        #endif
-                    }
-                    Button("取消", role: .cancel) {}
-                }
-                .sheet(isPresented: $showingBookmarkEditor) {
-                    EditWebBookmarkSheet(
-                        title: $bookmarkTitle,
-                        address: $bookmarkAddress
-                    ) { savedTitle, savedURL in
-                        bookmarkStore.save(savedURL, title: savedTitle)
-                        UX.success()
-                    }
-                }
+            }
+        }
+        .confirmationDialog("网页操作", isPresented: $showingPageActions, titleVisibility: .visible) {
+            Button("保存书签", systemImage: "bookmark") {
+                let target = currentURL ?? url
+                bookmarkTitle = dynamicTitle ?? target.host ?? target.absoluteString
+                bookmarkAddress = target.absoluteString
+                showingBookmarkEditor = true
+            }
+            Button("浏览器打开", systemImage: "safari") {
+                openInSafari()
+            }
+            Button("复制地址", systemImage: "doc.on.doc") {
+                #if canImport(UIKit)
+                UIPasteboard.general.string = (currentURL ?? url).absoluteString
+                UX.feedback()
+                #endif
+            }
+            Button("取消", role: .cancel) {}
+        }
+        .sheet(isPresented: $showingBookmarkEditor) {
+            EditWebBookmarkSheet(
+                title: $bookmarkTitle,
+                address: $bookmarkAddress
+            ) { savedTitle, savedURL in
+                bookmarkStore.save(savedURL, title: savedTitle)
+                UX.success()
             }
         }
     }
-
     private func openInSafari() {
         #if canImport(UIKit)
-        UIApplication.shared.open(url, options: [:]) { ok in
+        UIApplication.shared.open(currentURL ?? url, options: [:]) { ok in
             if !ok { errorText = "无法打开外部浏览器" }
         }
         #endif
@@ -406,7 +405,7 @@ final class WebBookmarkStore: ObservableObject {
 
 /// Edit the title and address before saving the current page as a bookmark.
 private struct EditWebBookmarkSheet: View {
-    @Environment(\\.dismiss) private var dismiss
+    @Environment(\.dismiss) private var dismiss
     @Binding var title: String
     @Binding var address: String
     let onSave: (String, URL) -> Void
