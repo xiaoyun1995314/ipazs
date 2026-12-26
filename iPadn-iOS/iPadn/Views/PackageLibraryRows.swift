@@ -10,6 +10,7 @@ struct PackageLibraryRow: View {
     var color: Color = .secondary
     var iconSize: CGFloat = 54
     var compact = false
+    var ipaProjectStyle = false
     var trailingNote: String? = nil
     var badge: String? = nil
     var badgeTint: Color = .blue
@@ -19,7 +20,39 @@ struct PackageLibraryRow: View {
 
     var body: some View {
         Group {
-            if typeSize.isAccessibilitySize {
+            if ipaProjectStyle {
+                HStack(alignment: .top, spacing: 10) {
+                    iconView
+                    VStack(alignment: .leading, spacing: 1) {
+                        HStack(alignment: .center, spacing: 6) {
+                            Text(verbatim: name)
+                                .font(.body.weight(.medium))
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                                .layoutPriority(1)
+                            if let badge, !badge.isEmpty {
+                                TagBadge(text: LocalizedStringKey(badge), tint: badgeTint)
+                            }
+                        }
+                        if !metadata.isEmpty {
+                            Text(verbatim: metadata)
+                                .font(.subheadline.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                        }
+                        if let filename, !filename.isEmpty {
+                            Text(verbatim: filename)
+                                .font(.caption)
+                                .foregroundStyle(.tertiary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                                .textSelection(.enabled)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            } else if typeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(alignment: .center, spacing: 12) {
                         if let icon {
