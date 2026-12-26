@@ -385,7 +385,7 @@ struct WebBookmarkListView: View {
                 ForEach(store.items) { item in
                     if let target = item.url {
                         NavigationLink {
-                            WebBrowserView(url: target, showsExternalBrowser: false)
+                            WebBrowserView(url: target, embedded: true, showsExternalBrowser: false)
                         } label: {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(item.title).lineLimit(1)
