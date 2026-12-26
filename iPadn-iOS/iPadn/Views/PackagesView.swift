@@ -1331,8 +1331,7 @@ struct PackagesView: View {
         let kind = kind(of: job)
         if let url = manager.fileURL(job) {
             let sizeText = job.app.size > 0 ? job.app.size.byteLabel : ""
-            let metadata = [kind.label, sizeText]
-                .filter { !$0.isEmpty }.joined(separator: " · ")
+            let metadata = sizeText
             let archiveFilename = job.originalFilename ?? (PackageStage.displayName(job.app.name) + ".zip")
             let rowName = PackageStage.displayName((archiveFilename as NSString).deletingPathExtension)
             let row = PackageLibraryRow(
@@ -1343,7 +1342,8 @@ struct PackagesView: View {
                 filename: archiveFilename,
                 symbol: "doc.zipper",
                 color: .teal,
-                compact: isZIPLibrary
+                compact: isZIPLibrary,
+                pluginLibraryStyle: isZIPLibrary
             )
             Button { selectedZIPForPlugins = job } label: { row }
                 .buttonStyle(.plain)
