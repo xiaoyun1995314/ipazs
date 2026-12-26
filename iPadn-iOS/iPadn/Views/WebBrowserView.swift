@@ -493,7 +493,7 @@ struct WebBookmarkListView: View {
                 .onDelete(perform: store.remove)
             }
         }
-        .navigationTitle("书签")
+        .navigationTitle("我的书签")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
