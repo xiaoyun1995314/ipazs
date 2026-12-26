@@ -1279,9 +1279,9 @@ struct PackagesView: View {
         let kind = kind(of: job)
         if let url = manager.fileURL(job) {
             let sizeText = job.app.size > 0 ? job.app.size.byteLabel : ""
-            let metadata = [job.conciseVersionLabel, sizeText]
-                .filter { !$0.isEmpty }.joined(separator: " · ")
             let ext = url.pathExtension.lowercased()
+            let metadata = [job.conciseVersionLabel, sizeText, ext.isEmpty ? "" : ext.uppercased()]
+                .filter { !$0.isEmpty }.joined(separator: " · ")
             let archiveFilename = job.originalFilename ?? (PackageStage.displayName(job.app.name) + ".\(ext)")
             let rowName = PackageStage.displayName((archiveFilename as NSString).deletingPathExtension)
             let row = PackageLibraryRow(
@@ -1327,7 +1327,8 @@ struct PackagesView: View {
         let kind = kind(of: job)
         if let url = manager.fileURL(job) {
             let sizeText = job.app.size > 0 ? job.app.size.byteLabel : ""
-            let metadata = sizeText
+            let formatText = url.pathExtension.isEmpty ? "ZIP" : url.pathExtension.uppercased()
+            let metadata = [sizeText, formatText].filter { !$0.isEmpty }.joined(separator: " · ")
             let archiveFilename = job.originalFilename ?? (PackageStage.displayName(job.app.name) + ".zip")
             let rowName = PackageStage.displayName((archiveFilename as NSString).deletingPathExtension)
             let row = PackageLibraryRow(
