@@ -167,7 +167,7 @@ private struct WebViewBridge: UIViewRepresentable {
                   let manifestURL = URL(string: manifestString),
                   manifestURL.scheme == "https",
                   manifestURL.host != nil else {
-                DispatchQueue.main.async { parent.errorText = "无法识别安装链接中的 IPA 清单地址" }
+                DispatchQueue.main.async { self.parent.errorText = "无法识别安装链接中的 IPA 清单地址" }
                 return
             }
 
