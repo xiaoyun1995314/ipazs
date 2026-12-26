@@ -447,7 +447,7 @@ struct OpenWebsiteSheet: View {
                 }
             }
             .navigationDestination(for: URL.self) { target in
-                WebBrowserView(url: target, showsExternalBrowser: false)
+                WebBrowserView(url: target, embedded: true, showsExternalBrowser: false)
             }
         }
         .presentationDetents([.medium, .large])
