@@ -106,6 +106,22 @@ private struct WebViewBridge: UIViewRepresentable {
         return fileSuffixes.contains { head.hasSuffix($0) }
     }
 
+    /// 兼容全能签网页入口协议：nsk-sign://web?url=https://...
+    /// 在 ipazs 内置浏览器中提取真正的网址并继续加载，不丢弃用户点击。
+    static func embeddedWebURL(for url: URL) -> URL? {
+        guard url.scheme?.lowercased() == "nsk-sign",
+              url.host?.lowercased() == "web",
+              let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let value = components.queryItems?.first(where: { $0.name == "url" })?.value,
+              let target = URL(string: value),
+              let scheme = target.scheme?.lowercased(),
+              scheme == "http" || scheme == "https",
+              target.host != nil else {
+            return nil
+        }
+        return target
+    }
+
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeUIView(context: Context) -> WKWebView {
@@ -211,6 +227,11 @@ private struct WebViewBridge: UIViewRepresentable {
         func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                       for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
             let url = navigationAction.request.url
+            // 全能签网页入口协议：提取真实网址，在当前内置浏览器打开。
+            if let url, let targetURL = WebViewBridge.embeddedWebURL(for: url) {
+                webView.load(URLRequest(url: targetURL))
+                return nil
+            }
             // 新窗口触发的 itms-services 安装链接也提取 IPA，不交给系统安装。
             if let url, url.scheme?.lowercased() == "itms-services" {
                 interceptInstallManifest(url)
@@ -229,6 +250,13 @@ private struct WebViewBridge: UIViewRepresentable {
 
         func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                       decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            // 全能签网页入口协议：解析出真正的网址，交给当前 WKWebView 加载。
+            if let url = navigationAction.request.url,
+               let targetURL = WebViewBridge.embeddedWebURL(for: url) {
+                webView.load(URLRequest(url: targetURL))
+                decisionHandler(.cancel)
+                return
+            }
             // 蓝奏云等页面触发的 iOS OTA 安装协议：解析 plist 并下载 IPA，不启动系统安装。
             if let url = navigationAction.request.url, url.scheme?.lowercased() == "itms-services" {
                 interceptInstallManifest(url)
