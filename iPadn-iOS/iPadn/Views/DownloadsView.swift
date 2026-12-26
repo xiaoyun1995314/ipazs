@@ -839,7 +839,7 @@ struct DownloadsView: View {
         let isPaused = state.stage == .paused
         let isDownloading = state.stage == .downloading
         let sizeText = state.total > 0 ? state.total.byteLabel : ""
-        let metaText = [item.versionLabel, sizeText].filter { !$0.isEmpty }.joined(separator: " · ")
+        let metaText = [item.versionLabel, sizeText].filter { !$0.isEmpty }.joined(separator: " │ ")
 
         return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 14) {
@@ -975,7 +975,7 @@ struct DownloadsView: View {
                         : seconds < 3600 ? AppText.text("剩余 \(Int(ceil(seconds / 60))) 分钟")
                         : AppText.text("剩余 \(Int(ceil(min(seconds / 3600, 999)))) 小时")
                 }()
-                Text([progress, speedText, eta].filter { !$0.isEmpty }.joined(separator: " · "))
+                Text([progress, speedText, eta].filter { !$0.isEmpty }.joined(separator: " │ "))
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -984,7 +984,7 @@ struct DownloadsView: View {
             let progress = state.total > 0
                 ? "\(state.received.byteLabel) / \(state.total.byteLabel)"
                 : (state.received > 0 ? state.received.byteLabel : "")
-            Text([AppText.text("已暂停"), progress].filter { !$0.isEmpty }.joined(separator: " · "))
+            Text([AppText.text("已暂停"), progress].filter { !$0.isEmpty }.joined(separator: " │ "))
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
@@ -1062,7 +1062,7 @@ struct DownloadsView: View {
         let hasDecrypted = store.settings.proMode
             && record.map { DecryptOutcomeStyle($0) == .success && packages.currentOutput($0) != nil } == true
         let sizeText = item.fileSize > 0 ? item.fileSize.byteLabel : ""
-        let metaText = [item.compactVersionLabel, sizeText].filter { !$0.isEmpty }.joined(separator: " · ")
+        let metaText = [item.compactVersionLabel, sizeText].filter { !$0.isEmpty }.joined(separator: " │ ")
 
         let heading = HStack(spacing: 14) {
             TFAppIconView(
@@ -1529,7 +1529,7 @@ struct DownloadTaskRow: View {
                                     .layoutPriority(0)
                             }
                             if !versionText.isEmpty && !sizeText.isEmpty {
-                                Text(verbatim: "·")
+                                Text(verbatim: "│")
                                     .layoutPriority(1)
                             }
                             if !sizeText.isEmpty {
@@ -1568,11 +1568,11 @@ struct DownloadTaskRow: View {
                 let speed = metric?.rate(at: now) ?? 0
                 Text([progressText, speed > 0 ? "\(Int64(min(speed, Double(Int64.max / 2))).byteLabel)/s" : "",
                       etaText(metric?.remaining(expected: job.expected, at: now))]
-                    .filter { !$0.isEmpty }.joined(separator: " · "))
+                    .filter { !$0.isEmpty }.joined(separator: " │ "))
                     .font(.caption.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
             }
         case .paused, .pausing:
-            Text([job.status.title, progressText].filter { !$0.isEmpty }.joined(separator: " · "))
+            Text([job.status.title, progressText].filter { !$0.isEmpty }.joined(separator: " │ "))
                 .font(.caption.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
         case .processing:
             Text(manager.cancelling.contains(job.id) ? AppText.text("正在取消…") : manager.processingDetail[job.id] ?? job.status.title)
