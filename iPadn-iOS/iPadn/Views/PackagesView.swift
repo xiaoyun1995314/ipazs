@@ -1144,22 +1144,18 @@ struct PackagesView: View {
             let sourceFilename = job.originalFilename ?? job.sourceURL?.lastPathComponent ?? url.lastPathComponent
             let originalFilename = sourceFilename.lowercased().hasSuffix(".ipa") ? sourceFilename : sourceFilename + ".ipa"
             let rowName = PackageStage.displayName(job.app.name)
-            let encryptionBadge: String
-            let encryptionTint: Color
-            switch ui.detections[url]?.state {
-            case .encrypted:
-                encryptionBadge = "已加密"
-                encryptionTint = .orange
-            case .plain:
-                encryptionBadge = "未加密"
-                encryptionTint = .green
-            case .unknown:
-                encryptionBadge = "未知"
-                encryptionTint = .secondary
-            case nil:
-                encryptionBadge = ui.detecting.contains(url) ? "检测中" : "未检查"
-                encryptionTint = .secondary
-            }
+            let encryptionInfo: (badge: String, tint: Color) = {
+                switch ui.detections[url]?.state {
+                case .encrypted:
+                    return ("已加密", .orange)
+                case .plain:
+                    return ("未加密", .green)
+                case .unknown:
+                    return ("未知", .secondary)
+                case nil:
+                    return (ui.detecting.contains(url) ? "检测中" : "未检查", .secondary)
+                }
+            }()
             let row = PackageLibraryRow(
                 name: rowName,
                 icon: manager.packageIconURL(job) ?? job.app.iconURL,
@@ -1169,8 +1165,8 @@ struct PackagesView: View {
                 symbol: status.symbol,
                 color: status.color,
                 compact: isSigningCenterEmbedded,
-                badge: isIPA ? encryptionBadge : nil,
-                badgeTint: encryptionTint,
+                badge: isIPA ? encryptionInfo.badge : nil,
+                badgeTint: encryptionInfo.tint,
                 ipaProjectStyle: isIPA
             )
             let jobActions: [RevealAction] = {
