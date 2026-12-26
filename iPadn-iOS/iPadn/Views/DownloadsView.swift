@@ -497,7 +497,6 @@ struct DownloadsView: View {
             && job.status == .completed
             && job.rawFormat == nil
             && packageRecord(job).map { DecryptOutcomeStyle($0) == .success && packages.currentOutput($0) != nil } == true
-        let packageKind = PackageKind(rawValue: job.packageKind ?? "") ?? .app
         return DownloadTaskRow(
             snapshot: job,
             progress: manager.progress(for: job.id),
