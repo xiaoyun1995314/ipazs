@@ -632,17 +632,22 @@ struct PackagesView: View {
                     }
                 }
             } label: {
-                Label(selectedPluginFolder ?? "默认插件库", systemImage: "folder")
-                    .font(.subheadline.weight(.medium))
-                    .padding(.vertical, 8)
-                    .contentShape(Rectangle())
+                Label {
+                    Text(selectedPluginFolder ?? "默认插件库")
+                        .lineLimit(nil)
+                        .fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: "folder")
+                }
+                .font(.subheadline.weight(.medium))
+                .padding(.vertical, 4)
+                .contentShape(Rectangle())
             }
             Spacer()
             Text("\(filteredPlugins.filter { $0.pluginFolder == selectedPluginFolder }.count) 个插件")
                 .font(.caption).foregroundStyle(.secondary)
         }
-        .frame(minHeight: 64)
-        .padding(.vertical, 12)
+        .frame(minHeight: 48)
         .contentShape(Rectangle())
 
         Text("默认插件库用于存放未分配到自建文件夹的插件。点击上方文件夹名称，可切换默认插件库或其他文件夹。")
@@ -1078,6 +1083,7 @@ struct PackagesView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(RevealRowButtonStyle())
+        .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
     }
 
     /// 不可点的普通行（插件 / zip）：非 IPA 没有详情页，只展示，不提供跳转。
@@ -1086,6 +1092,7 @@ struct PackagesView: View {
             content()
         }
         .contentShape(Rectangle())
+        .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
     }
 
     @ViewBuilder private func selectableRow<Content: View, Active: View>(
