@@ -134,7 +134,7 @@ struct StorageView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(job.app.name.isEmpty ? job.app.bundleID : job.app.name).font(.subheadline.weight(.medium)).lineLimit(1)
                     Text([job.platformLabel, job.app.version.isEmpty ? "" : "v\(job.app.version)"]
-                        .filter { !$0.isEmpty }.joined(separator: " · "))
+                        .filter { !$0.isEmpty }.joined(separator: " │ "))
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 8)
