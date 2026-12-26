@@ -441,18 +441,21 @@ private struct EditWebBookmarkSheet: View {
             }
             .navigationTitle("保存书签")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+            .safeAreaInset(edge: .bottom) {
+                HStack {
                     Button("取消") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
+                    Spacer(minLength: 60)
                     Button("保存") {
                         guard let target = normalizedURL else { return }
                         onSave(title, target)
                         dismiss()
                     }
+                    .fontWeight(.semibold)
                     .disabled(normalizedURL == nil)
                 }
+                .padding(.horizontal, 28)
+                .padding(.vertical, 14)
+                .background(.bar)
             }
         }
         .presentationDetents([.medium, .large])
