@@ -214,7 +214,7 @@ struct AppRow<Accessory: View>: View {
                     if app.isDelisted { TagBadge(text: "已下架", tint: .orange) }
                     if let badge { TagBadge(text: badge.text, tint: badge.tint) }
                     let facts = [subtitle == nil && !app.version.isEmpty ? "v\(app.version)" : "", app.size > 0 ? app.size.byteLabel : ""]
-                        .filter { !$0.isEmpty }.joined(separator: " · ")
+                        .filter { !$0.isEmpty }.joined(separator: " │ ")
                     if !facts.isEmpty { Text(facts).font(.caption).foregroundStyle(.tertiary).lineLimit(1) }
                 }
             }
