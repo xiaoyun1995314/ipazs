@@ -9,6 +9,7 @@ struct PackageLibraryRow: View {
     var symbol: String? = nil
     var color: Color = .secondary
     var iconSize: CGFloat = 54
+    var compact = false
     var trailingNote: String? = nil
     var badge: String? = nil
     var badgeTint: Color = .blue
@@ -70,6 +71,7 @@ struct PackageLibraryRow: View {
                 }
             }
         }
+        .padding(.vertical, compact ? 0 : 4)
         .accessibilityElement(children: .combine)
     }
 
@@ -98,7 +100,7 @@ struct PackageLibraryRow: View {
                     Text(verbatim: metadata)
                         .font(.subheadline.monospacedDigit())
                         .foregroundStyle(.secondary)
-                        .lineLimit(nil)
+                        .lineLimit(typeSize.isAccessibilitySize || compact ? nil : 1)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -107,7 +109,7 @@ struct PackageLibraryRow: View {
             Text(verbatim: filename)
                 .font(.caption)
                 .foregroundStyle(.tertiary)
-                .lineLimit(nil)
+                .lineLimit(typeSize.isAccessibilitySize || compact ? nil : 2)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
         }
@@ -119,7 +121,7 @@ struct PackageLibraryRow: View {
             }
             Text(verbatim: status)
                 .foregroundStyle(color)
-                .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                .lineLimit(typeSize.isAccessibilitySize || compact ? nil : 2)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .font(.footnote)
