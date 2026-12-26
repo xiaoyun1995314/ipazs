@@ -70,7 +70,6 @@ struct PackageLibraryRow: View {
                 }
             }
         }
-        .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
     }
 
@@ -99,7 +98,7 @@ struct PackageLibraryRow: View {
                     Text(verbatim: metadata)
                         .font(.subheadline.monospacedDigit())
                         .foregroundStyle(.secondary)
-                        .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                        .lineLimit(nil)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -108,7 +107,7 @@ struct PackageLibraryRow: View {
             Text(verbatim: filename)
                 .font(.caption)
                 .foregroundStyle(.tertiary)
-                .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                .lineLimit(nil)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
         }
