@@ -1169,9 +1169,9 @@ struct PackagesView: View {
                 symbol: status.symbol,
                 color: status.color,
                 compact: isSigningCenterEmbedded,
-                ipaProjectStyle: isIPA,
                 badge: isIPA ? encryptionBadge : nil,
-                badgeTint: encryptionTint
+                badgeTint: encryptionTint,
+                ipaProjectStyle: isIPA
             )
             let jobActions: [RevealAction] = {
                 var actions: [RevealAction] = [
