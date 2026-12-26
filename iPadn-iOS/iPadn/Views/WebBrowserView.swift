@@ -372,8 +372,15 @@ struct WebBookmarkListView: View {
     var body: some View {
         List {
             if store.items.isEmpty {
-                ContentUnavailableView("暂无书签", systemImage: "bookmark",
-                                       description: Text("打开网页后，点击浏览器右上角的书签图标即可保存。"))
+                VStack(spacing: 10) {
+                    Image(systemName: "bookmark").font(.largeTitle).foregroundStyle(.secondary)
+                    Text("暂无书签").font(.headline)
+                    Text("打开网页后，点击浏览器右上角的书签图标即可保存。")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity, minHeight: 220)
+                .listRowSeparator(.hidden)
             } else {
                 ForEach(store.items) { item in
                     if let target = item.url {
