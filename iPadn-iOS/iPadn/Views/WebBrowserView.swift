@@ -8,6 +8,7 @@ struct WebBrowserView: View {
     let url: URL
     var embedded = false
     var showsExternalBrowser = true
+    var showsPageActions = true
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var store: ToolStore
     @State private var canGoBack = false
@@ -82,13 +83,15 @@ struct WebBrowserView: View {
                 }
                 .accessibilityLabel("刷新")
                 .accessibilityIdentifier("store.web.refresh")
-                Button {
-                    showingPageActions = true
-                } label: {
-                    Image(systemName: "plus")
+                if showsPageActions {
+                    Button {
+                        showingPageActions = true
+                    } label: {
+                        Image(systemName: "plus")
+                    }
+                    .accessibilityLabel("网页操作")
+                    .accessibilityIdentifier("store.web.actions")
                 }
-                .accessibilityLabel("网页操作")
-                .accessibilityIdentifier("store.web.actions")
             }
         }
         .confirmationDialog("网页操作", isPresented: $showingPageActions, titleVisibility: .visible) {
