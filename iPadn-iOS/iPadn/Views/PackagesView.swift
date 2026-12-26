@@ -1013,7 +1013,8 @@ struct PackagesView: View {
             symbol: status.symbol,
             color: status.color,
             isTestFlight: true,
-            platform: item.nonPhonePlatformBadge
+            platform: item.nonPhonePlatformBadge,
+            compact: isSigningCenterEmbedded
         )
 
         return selectableRow(.tf(item.id), disabled: ui.protects(url: item.fileURL), content: { row }) {
@@ -1083,7 +1084,7 @@ struct PackagesView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(RevealRowButtonStyle())
-        .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
+        .listRowInsets(isSigningCenterEmbedded ? EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16) : nil)
     }
 
     /// 不可点的普通行（插件 / zip）：非 IPA 没有详情页，只展示，不提供跳转。
@@ -1092,7 +1093,7 @@ struct PackagesView: View {
             content()
         }
         .contentShape(Rectangle())
-        .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
+        .listRowInsets(isPluginLibrary ? EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16) : nil)
     }
 
     @ViewBuilder private func selectableRow<Content: View, Active: View>(
@@ -1147,7 +1148,8 @@ struct PackagesView: View {
                 status: status.text,
                 filename: originalFilename,
                 symbol: status.symbol,
-                color: status.color
+                color: status.color,
+                compact: isSigningCenterEmbedded
             )
             let jobActions: [RevealAction] = {
                 var actions: [RevealAction] = [
@@ -1271,7 +1273,8 @@ struct PackagesView: View {
                 status: kind.label,
                 filename: archiveFilename,
                 symbol: kind == .dylib ? "puzzlepiece" : "doc.zipper",
-                color: .purple
+                color: .purple,
+                compact: isPluginLibrary
             )
             plainPackageRow { row }
                 .revealActions(
@@ -1394,7 +1397,8 @@ struct PackagesView: View {
             status: status.text,
             filename: originalFilename,
             symbol: status.symbol,
-            color: status.color
+            color: status.color,
+            compact: isSigningCenterEmbedded
         )
 
         let swipeActions: [RevealAction] = {
@@ -1494,7 +1498,8 @@ struct PackagesView: View {
                             icon: nil,
                             metadata: AppText.text("缺少处理记录"),
                             status: AppText.text("尚未确认校验结果"),
-                            symbol: "questionmark.circle"
+                            symbol: "questionmark.circle",
+                            compact: isSigningCenterEmbedded
                         )
                         selectableRow(.orphan(url), disabled: service.isRunning, content: { row }) {
                             packageNavRow(route: .unlinked(url)) { row }
@@ -1560,7 +1565,8 @@ struct PackagesView: View {
             color: style.color,
             trailingNote: record.finishedAt?.formatted(date: .omitted, time: .shortened),
             isTestFlight: isTF,
-            platform: productPlatform
+            platform: productPlatform,
+            compact: isSigningCenterEmbedded
         )
 
         return selectableRow(.output(record.id), disabled: service.isRunning, content: { row }) {
