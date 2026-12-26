@@ -134,7 +134,7 @@ struct DecryptDetailView: View {
             if let label = job?.platformLabel, label == "tvOS" || label == "iPad" { return label }
             return nil
         }()
-        let subtitle = [versionText, sizeText].filter { !$0.isEmpty }.joined(separator: " · ")
+        let subtitle = [versionText, sizeText].filter { !$0.isEmpty }.joined(separator: " │ ")
 
         return Section {
             VStack(spacing: 14) {
