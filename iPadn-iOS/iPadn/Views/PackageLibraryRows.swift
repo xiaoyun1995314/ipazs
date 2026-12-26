@@ -10,12 +10,12 @@ struct PackageLibraryRow: View {
     var color: Color = .secondary
     var iconSize: CGFloat = 54
     var compact = false
-    var ipaProjectStyle = false
     var trailingNote: String? = nil
     var badge: String? = nil
     var badgeTint: Color = .blue
     var isTestFlight: Bool = false
     var platform: String? = nil
+    var ipaProjectStyle = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
