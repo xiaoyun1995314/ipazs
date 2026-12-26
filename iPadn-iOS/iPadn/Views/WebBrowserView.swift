@@ -137,6 +137,29 @@ private struct WebViewBridge: UIViewRepresentable {
             self.lastReloadToken = parent.reloadToken
         }
 
+        // 处理网页 JavaScript confirm()，例如后台删除应用前的二次确认。
+        func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+                     initiatedByFrame frame: WKFrameInfo,
+                     completionHandler: @escaping (Bool) -> Void) {
+            DispatchQueue.main.async {
+                guard var presenter = webView.window?.rootViewController else {
+                    completionHandler(false)
+                    return
+                }
+                while let presented = presenter.presentedViewController {
+                    presenter = presented
+                }
+                let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+                alert.addAction(UIAlertAction(title: "取消", style: .cancel) { _ in
+                    completionHandler(false)
+                })
+                alert.addAction(UIAlertAction(title: "好", style: .default) { _ in
+                    completionHandler(true)
+                })
+                presenter.present(alert, animated: true)
+            }
+        }
+
         // target=_blank / window.open 的链接（蓝奏云文件行等）默认会被丢弃，
         // 这里把新窗口请求在当前 webview 内继续导航，否则点文件毫无反应。
         func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
