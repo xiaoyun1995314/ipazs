@@ -1492,12 +1492,29 @@ struct DownloadTaskRow: View {
             .accessibilityLabel(job.platformLabel)
             .accessibilityIdentifier("download.platform." + job.platformLabel)
     }
+    @ViewBuilder private var downloadIcon: some View {
+        if job.asset != nil {
+            // App Store downloads keep their real app artwork.
+            AppIcon(url: displayedApp.iconURL, size: 64)
+        } else {
+            // Direct/third-party downloads are files, not App Store app listings.
+            Image(systemName: "doc.fill")
+                .font(.system(size: 27, weight: .regular))
+                .foregroundStyle(.secondary)
+                .frame(width: 64, height: 64)
+                .background(Color(.tertiarySystemFill),
+                            in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .stroke(Color.primary.opacity(0.08), lineWidth: 0.5))
+                .accessibilityHidden(true)
+        }
+    }
     private var appHeading: some View {
         let displayedApp = self.displayedApp
         let versionText = job.conciseVersionLabel
         let sizeText = displayedApp.size > 0 ? displayedApp.size.byteLabel : ""
         return HStack(alignment: .center, spacing: 14) {
-            AppIcon(url: displayedApp.iconURL, size: 64)
+            downloadIcon
             VStack(alignment: .leading, spacing: 4) {
                 Text(displayedApp.name).font(.body.weight(.medium)).lineLimit(nil).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 6) {
