@@ -16,6 +16,7 @@ struct PackageLibraryRow: View {
     var isTestFlight: Bool = false
     var platform: String? = nil
     var ipaProjectStyle = false
+    var pluginLibraryStyle = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -34,6 +35,32 @@ struct PackageLibraryRow: View {
                                 TagBadge(text: LocalizedStringKey(badge), tint: badgeTint)
                             }
                         }
+                        if !metadata.isEmpty {
+                            Text(verbatim: metadata)
+                                .font(.subheadline.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                        }
+                        if let filename, !filename.isEmpty {
+                            Text(verbatim: filename)
+                                .font(.caption)
+                                .foregroundStyle(.tertiary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                                .textSelection(.enabled)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            } else if pluginLibraryStyle {
+                HStack(alignment: .center, spacing: 12) {
+                    iconView
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: name)
+                            .font(.body.weight(.medium))
+                            .lineLimit(1)
+                            .truncationMode(.tail)
                         if !metadata.isEmpty {
                             Text(verbatim: metadata)
                                 .font(.subheadline.monospacedDigit())
