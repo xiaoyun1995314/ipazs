@@ -55,7 +55,7 @@ struct PackageInstallationView: View {
                         VStack(spacing: 4) {
                             Text(job.app.name).font(.title3.weight(.semibold)).multilineTextAlignment(.center)
                             let subtitle = [job.userFacingVersion.isEmpty ? "" : AppText.text("版本 \(job.userFacingVersion)"), job.app.size > 0 ? job.app.size.byteLabel : ""]
-                                .filter { !$0.isEmpty }.joined(separator: " · ")
+                                .filter { !$0.isEmpty }.joined(separator: " │ ")
                             if isTestFlight || !subtitle.isEmpty {
                                 HStack(spacing: 5) {
                                     if isTestFlight {
