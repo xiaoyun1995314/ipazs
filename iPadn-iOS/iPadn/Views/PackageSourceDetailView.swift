@@ -50,14 +50,14 @@ struct PackageSourceDetailView: View {
             if let tfItem {
                 version = tfItem.versionBuildLabel
                 bytes = tfItem.fileSize
-                return [version, bytes > 0 ? bytes.byteLabel : ""].filter { !$0.isEmpty }.joined(separator: " · ")
+                return [version, bytes > 0 ? bytes.byteLabel : ""].filter { !$0.isEmpty }.joined(separator: " │ ")
             }
             #endif
             let v = (localMeta?.version ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             version = v.isEmpty ? "" : "v\(v)"
             bytes = localMeta?.bytes ?? 0
         }
-        return [version, bytes > 0 ? bytes.byteLabel : ""].filter { !$0.isEmpty }.joined(separator: " · ")
+        return [version, bytes > 0 ? bytes.byteLabel : ""].filter { !$0.isEmpty }.joined(separator: " │ ")
     }
 
     private var iconURL: URL? {
