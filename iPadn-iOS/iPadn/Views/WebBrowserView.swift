@@ -41,6 +41,13 @@ struct WebBrowserView: View {
         }
     }
 
+    private var pageNavigationTitle: String {
+        guard let title = dynamicTitle?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty else {
+            return ""
+        }
+        return title
+    }
+
     private var browserContent: some View {
         ZStack {
             WebViewBridge(url: url, reloadToken: reloadToken, canGoBack: $canGoBack, loading: $loading,
@@ -62,7 +69,7 @@ struct WebBrowserView: View {
                 }
             }
         }
-        .navigationTitle(dynamicTitle ?? "网页")
+        .navigationTitle(pageNavigationTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .navigationBarTrailing) {
