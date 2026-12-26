@@ -2004,7 +2004,7 @@ private struct SigningAdvancedSettingsView: View {
             }
             appInfoReadMessage = "已读取 IPA 信息，可按需修改。"
         } catch {
-            appInfoReadMessage = "读取 IPA 信息失败：\\(error.localizedDescription)"
+            appInfoReadMessage = "读取 IPA 信息失败：\(error.localizedDescription)"
         }
     }
 
