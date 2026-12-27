@@ -99,8 +99,12 @@ enum SigningGateway {
                 customVersion: customVersion,
                 adhoc: false,
                 removeProvision: removeProvision,
-                completion: { _, error in
-                    box.set(error)
+                completion: { success, error in
+                    if !success {
+                        box.set(error ?? SigningGatewayError.signFailed("Zsign reported signing failure"))
+                    } else if let error {
+                        box.set(error)
+                    }
                 }
             )
             if !ok {
