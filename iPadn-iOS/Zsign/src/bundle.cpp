@@ -413,10 +413,20 @@ bool ZBundle::SignNode(jvalue& jvNode)
 
 	bool bForceSign = m_bForceSign;
 	if ("/" == strFolder) { // inject dylib
+		bool bAllInjectionsSucceeded = true;
 		for (const string& strDylibFile : m_arrInjectDylibs) {
 			if (macho.InjectDylib(m_bWeakInject, strDylibFile.c_str())) {
 				bForceSign = true;
+			} else {
+				bAllInjectionsSucceeded = false;
+				signFailedFiles += strDylibFile;
+				signFailedFiles += "\n";
+				ZLog::ErrorV(">>> Inject dylib failed: %s\n", strDylibFile.c_str());
 			}
+		}
+		if (!bAllInjectionsSucceeded) {
+			// Do not sign or package an executable after a requested plugin failed to load.
+			return false;
 		}
 	}
 
@@ -592,11 +602,20 @@ bool ZBundle::SignFolder(ZSignAsset* pSignAsset,
 
 	if (!arrInjectDylibs.empty()) {
 		m_bForceSign = true;
+		bool bAllPluginsCopied = true;
 		for (const string& strDylibFile : arrInjectDylibs) {
 			string strFileName = ZUtil::GetBaseName(strDylibFile.c_str());
 			if (ZFile::CopyFileV(strDylibFile.c_str(), "%s/%s", m_strAppFolder.c_str(), strFileName.c_str())) {
 				m_arrInjectDylibs.push_back("@executable_path/" + strFileName);
+			} else {
+				bAllPluginsCopied = false;
+				signFailedFiles += strDylibFile;
+				signFailedFiles += "\n";
+				ZLog::ErrorV(">>> Copy injection dylib failed: %s\n", strDylibFile.c_str());
 			}
+		}
+		if (!bAllPluginsCopied) {
+			return false;
 		}
 	}
 
