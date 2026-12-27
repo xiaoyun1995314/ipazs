@@ -128,6 +128,10 @@ bool ZBundle::GetObjectsToSign(const string& strFolder, jvalue& jvInfo)
 		jvalue jvNode;
 		if (GetSignFolderInfo(bundlePath, jvNode)) {
 			jvInfo["folders"].push_back(jvNode);
+		} else if (!ZFile::IsPathSuffix(bundlePath, ".app")) {
+			// A malformed appex/framework/test bundle must not be silently omitted.
+			ZLog::ErrorV(">>> Can't read required nested bundle metadata! %s\\n", bundlePath.c_str());
+			return false;
 		}
 	}
 	
@@ -311,16 +315,16 @@ bool ZBundle::SignNode(jvalue& jvNode)
 		for (size_t i = 0; i < jvNode["files"].size(); i++) {
 			string strFile = jvNode["files"][i];
 			if (ZBundle::IsSignPathSkipped(strFile)) {
-				ZLog::PrintV(">>> Skip independently signed file: \t%s\\n", strFile.c_str());
+				ZLog::PrintV(">>> Skip independently signed file: \t%s\n", strFile.c_str());
 				continue;
 			}
-			ZLog::PrintV(">>> SignFile: \t%s\\n", strFile.c_str());
+			ZLog::PrintV(">>> SignFile: \t%s\n", strFile.c_str());
 			ZMachO macho;
 			if (!macho.InitV("%s/%s", m_strAppFolder.c_str(), strFile.c_str()) ||
 				!macho.Sign(m_pSignAsset, m_bForceSign, "", "", "", "")) {
 				signFailedFiles += strFile;
-				signFailedFiles += "\\n";
-				ZLog::ErrorV(">>> Sign dylib failed: %s\\n", strFile.c_str());
+				signFailedFiles += "\n";
+				ZLog::ErrorV(">>> Sign dylib failed: %s\n", strFile.c_str());
 				return false;
 			}
 		}
