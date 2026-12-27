@@ -131,12 +131,25 @@ bool ZBundle::GetObjectsToSign(const string& strFolder, jvalue& jvInfo)
 		}
 	}
 	
-	ZFile::EnumFolder(strFolder.c_str(), true, NULL, [&](bool bFolder, const string& strPath) {
-		if (!bFolder && ZFile::IsPathSuffix(strPath, ".dylib")) {
-			jvInfo["files"].push_back(strPath.substr(m_strAppFolder.size() + 1));
-		}
-		return false;
-	});
+	// Collect dylibs owned by this bundle only. Do not descend into nested code
+	// bundles: each child bundle is signed independently before its parent.
+	std::function<void(const string&)> collectBundleDylibs = [&](const string& currentPath) {
+		ZFile::EnumFolder(currentPath.c_str(), false, NULL, [&](bool bFolder, const string& strPath) {
+			if (bFolder) {
+				if (ZFile::IsPathSuffix(strPath, ".app") ||
+					ZFile::IsPathSuffix(strPath, ".appex") ||
+					ZFile::IsPathSuffix(strPath, ".framework") ||
+					ZFile::IsPathSuffix(strPath, ".xctest")) {
+					return false;
+				}
+				collectBundleDylibs(strPath);
+			} else if (ZFile::IsPathSuffix(strPath, ".dylib")) {
+				jvInfo["files"].push_back(strPath.substr(m_strAppFolder.size() + 1));
+			}
+			return false;
+		});
+	};
+	collectBundleDylibs(strFolder);
 	
 	return true;
 }
@@ -284,32 +297,30 @@ bool ZBundle::SignNode(jvalue& jvNode)
 		return true;
 	}
 
+	if (jvNode.has("folders")) {
+		for (size_t i = 0; i < jvNode["folders"].size(); i++) {
+			if (!SignNode(jvNode["folders"][i])) {
+				return false;
+			}
+		}
+	}
+
+	// Sign this bundle's own loose dylibs after nested bundles are final, but
+	// before generating this bundle's CodeResources seal.
 	if (jvNode.has("files")) {
 		for (size_t i = 0; i < jvNode["files"].size(); i++) {
 			string strFile = jvNode["files"][i];
 			if (ZBundle::IsSignPathSkipped(strFile)) {
-				ZLog::PrintV(">>> Skip independently signed file: \t%s\n", strFile.c_str());
+				ZLog::PrintV(">>> Skip independently signed file: \t%s\\n", strFile.c_str());
 				continue;
 			}
-			ZLog::PrintV(">>> SignFile: \t%s\n", strFile.c_str());
+			ZLog::PrintV(">>> SignFile: \t%s\\n", strFile.c_str());
 			ZMachO macho;
-			if (macho.InitV("%s/%s", m_strAppFolder.c_str(), strFile.c_str())) {
-				if (!macho.Sign(m_pSignAsset, m_bForceSign, "", "", "", "")) {
-					signFailedFiles += strFile;
-					signFailedFiles += "\n";
-//					return false;
-				}
-			} else {
+			if (!macho.InitV("%s/%s", m_strAppFolder.c_str(), strFile.c_str()) ||
+				!macho.Sign(m_pSignAsset, m_bForceSign, "", "", "", "")) {
 				signFailedFiles += strFile;
-				signFailedFiles += "\n";
-//				return false;
-			}
-		}
-	}
-	
-	if (jvNode.has("folders")) {
-		for (size_t i = 0; i < jvNode["folders"].size(); i++) {
-			if (!SignNode(jvNode["folders"][i])) {
+				signFailedFiles += "\\n";
+				ZLog::ErrorV(">>> Sign dylib failed: %s\\n", strFile.c_str());
 				return false;
 			}
 		}
@@ -348,8 +359,7 @@ bool ZBundle::SignNode(jvalue& jvNode)
 		ZLog::ErrorV(">>> Can't parse BundleExecute file! %s\n", strExePath.c_str());
 		signFailedFiles += strExePath;
 		signFailedFiles += "\n";
-//		return false;
-		return true;
+		return false;
 	}
 
 	ZFile::CreateFolderV("%s/_CodeSignature", strBaseFolder.c_str());
@@ -625,33 +635,6 @@ bool ZBundle::SignFolder(ZSignAsset* pSignAsset,
 	ZLog::PrintV(">>> Exclude MobileProvision: \t%s\n", excludeProvisioning ? "NO" : "YES");
 
 	if (SignNode(jvRoot)) {
-		// sign bare .dylib files (zsign's GetObjectsToSign only walks .app/.appex/.framework/.xctest)
-		std::function<void(const string&)> signBareDylibs = [&](const string& strDylibFolder) {
-			vector<string> arrDylibs;
-			ZFile::EnumFolder(strDylibFolder.c_str(), false, NULL, [&](bool bFolder, const string& strPath) {
-				if (!bFolder && ZFile::IsPathSuffix(strPath, ".dylib")) {
-					arrDylibs.push_back(strPath);
-				}
-				return false;
-			});
-			for (const string& strDylib : arrDylibs) {
-				ZMachO machoDylib;
-				if (machoDylib.Init(strDylib.c_str())) {
-					if (machoDylib.Sign(m_pSignAsset, true, "", "", "", "")) {
-						ZLog::PrintV(">>> Sign dylib: %s\n", strDylib.c_str());
-					} else {
-						ZLog::ErrorV(">>> Sign dylib failed: %s\n", strDylib.c_str());
-					}
-				}
-			}
-		};
-		signBareDylibs(m_strAppFolder + "/Frameworks");
-		ZFile::EnumFolder(m_strAppFolder.c_str(), true, NULL, [&](bool bFolder, const string& strPath) {
-			if (bFolder && ZFile::IsPathSuffix(strPath, ".appex")) {
-				signBareDylibs(strPath + "/Frameworks");
-			}
-			return false;
-		});
 		if (bEnableCache) {
 			ZFile::CreateFolder("./.zsign_cache");
 			jvRoot.style_write_to_file("./.zsign_cache/%s.json", strCacheName.c_str());
