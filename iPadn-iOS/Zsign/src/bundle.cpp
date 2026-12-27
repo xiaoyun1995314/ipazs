@@ -301,16 +301,22 @@ bool ZBundle::SignNode(jvalue& jvNode)
 		return true;
 	}
 
+	bool bAllNestedBundlesSucceeded = true;
 	if (jvNode.has("folders")) {
 		for (size_t i = 0; i < jvNode["folders"].size(); i++) {
 			if (!SignNode(jvNode["folders"][i])) {
-				return false;
+				bAllNestedBundlesSucceeded = false;
+				string strChildPath = jvNode["folders"][i]["path"];
+				signFailedFiles += strChildPath;
+				signFailedFiles += "\n";
+				// Continue with sibling bundles to collect all recoverable failures.
 			}
 		}
 	}
 
 	// Sign this bundle's own loose dylibs after nested bundles are final, but
 	// before generating this bundle's CodeResources seal.
+	bool bAllDylibsSucceeded = true;
 	if (jvNode.has("files")) {
 		for (size_t i = 0; i < jvNode["files"].size(); i++) {
 			string strFile = jvNode["files"][i];
@@ -322,12 +328,17 @@ bool ZBundle::SignNode(jvalue& jvNode)
 			ZMachO macho;
 			if (!macho.InitV("%s/%s", m_strAppFolder.c_str(), strFile.c_str()) ||
 				!macho.Sign(m_pSignAsset, m_bForceSign, "", "", "", "")) {
+				bAllDylibsSucceeded = false;
 				signFailedFiles += strFile;
 				signFailedFiles += "\n";
 				ZLog::ErrorV(">>> Sign dylib failed: %s\n", strFile.c_str());
-				return false;
+				// Continue signing remaining dylibs; the bundle will not be sealed
+				// or reported successful while any required dylib remains unsigned.
 			}
 		}
+	}
+	if (!bAllNestedBundlesSucceeded || !bAllDylibsSucceeded) {
+		return false;
 	}
 
 	jbase64 b64;
