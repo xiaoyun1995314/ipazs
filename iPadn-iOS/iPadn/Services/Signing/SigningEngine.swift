@@ -326,7 +326,7 @@ enum SigningEngine {
                 // 普通文件路径不做首尾斜杠修剪，避免把异常文件路径伪装成目录。
                 relative = rawRelative
                 guard isSafeArchivePath(relative) else {
-                    throw SigningEngineError.unpackFailed("IPA 中存在无效文件路径：\\(rawRelative)")
+                    throw SigningEngineError.unpackFailed("IPA 中存在无效文件路径：\(rawRelative)")
                 }
                 filePaths.insert(relative)
             default:
@@ -1204,24 +1204,24 @@ enum SigningEngine {
                       !nestedExecutable.contains("..") else {
                     // Watch App containers may have no executable; other code bundles may not.
                     if ext == "app" { continue }
-                    throw SigningEngineError.signFailed("嵌套组件缺少有效的 Info.plist 或可执行文件：\\(itemURL.lastPathComponent)")
+                    throw SigningEngineError.signFailed("嵌套组件缺少有效的 Info.plist 或可执行文件：\(itemURL.lastPathComponent)")
                 }
                 let nestedExecutableURL = itemURL.appendingPathComponent(nestedExecutable)
                 guard FileManager.default.fileExists(atPath: nestedExecutableURL.path),
                       hasMachOMagic(at: nestedExecutableURL),
                       SigningGateway.isSigned(executablePath: nestedExecutableURL.path) else {
-                    throw SigningEngineError.signFailed("嵌套组件签名校验失败：\\(itemURL.lastPathComponent)")
+                    throw SigningEngineError.signFailed("嵌套组件签名校验失败：\(itemURL.lastPathComponent)")
                 }
                 if ["app", "appex"].contains(ext), requireProvision {
                     let nestedProfile = itemURL.appendingPathComponent("embedded.mobileprovision")
                     guard FileManager.default.fileExists(atPath: nestedProfile.path) else {
-                        throw SigningEngineError.signFailed("嵌套应用或扩展缺少内嵌描述文件：\\(itemURL.lastPathComponent)")
+                        throw SigningEngineError.signFailed("嵌套应用或扩展缺少内嵌描述文件：\(itemURL.lastPathComponent)")
                     }
                 }
             } else if ext == "dylib" {
                 guard hasMachOMagic(at: itemURL),
                       SigningGateway.isSigned(executablePath: itemURL.path) else {
-                    throw SigningEngineError.signFailed("动态库签名校验失败：\\(itemURL.lastPathComponent)")
+                    throw SigningEngineError.signFailed("动态库签名校验失败：\(itemURL.lastPathComponent)")
                 }
             }
         }
