@@ -559,13 +559,16 @@ bool ZBundle::ModifyBundleInfo(const string& strBundleId, const string& strBundl
 			jvalue jvInfoStrings;
 			if (!jvInfoStrings.read_plist_from_file("%s", strPath.c_str())) {
 				bLocalizationUpdateSucceeded = false;
-				ZLog::ErrorV(">>> Can't read localized InfoPlist.strings! %s\\n", strPath.c_str());
+				ZLog::ErrorV(">>> Can't read localized InfoPlist.strings! %s\n", strPath.c_str());
 				return false;
 			}
 
 			jvInfoStrings["CFBundleName"] = strNewDisplayName;
 			jvInfoStrings["CFBundleDisplayName"] = strNewDisplayName;
-			jvInfoStrings.style_write_plist_to_file("%s", strPath.c_str());
+			if (!jvInfoStrings.style_write_plist_to_file("%s", strPath.c_str())) {
+				bLocalizationUpdateSucceeded = false;
+				ZLog::ErrorV(">>> Can't write localized InfoPlist.strings! %s\n", strPath.c_str());
+			}
 			return false;
 		});
 		if (!bLocalizationUpdateSucceeded) {
