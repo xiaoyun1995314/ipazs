@@ -130,7 +130,7 @@ bool ZBundle::GetObjectsToSign(const string& strFolder, jvalue& jvInfo)
 			jvInfo["folders"].push_back(jvNode);
 		} else if (!ZFile::IsPathSuffix(bundlePath, ".app")) {
 			// A malformed appex/framework/test bundle must not be silently omitted.
-			ZLog::ErrorV(">>> Can't read required nested bundle metadata! %s\\n", bundlePath.c_str());
+			ZLog::ErrorV(">>> Can't read required nested bundle metadata! %s\n", bundlePath.c_str());
 			return false;
 		}
 	}
