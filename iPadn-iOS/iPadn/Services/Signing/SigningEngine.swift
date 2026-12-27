@@ -1188,7 +1188,9 @@ enum SigningEngine {
             at: appURL,
             includingPropertiesForKeys: [.isDirectoryKey],
             options: [.skipsHiddenFiles]
-        ) else { return }
+        ) else {
+            throw SigningEngineError.signFailed("无法扫描签名后的组件，校验已中止")
+        }
         let bundleExtensions: Set<String> = ["app", "appex", "framework", "xctest"]
         for case let itemURL as URL in enumerator {
             let ext = itemURL.pathExtension.lowercased()
@@ -1197,21 +1199,29 @@ enum SigningEngine {
                 guard let nestedData = try? Data(contentsOf: nestedInfoURL),
                       let nestedInfo = (try? PropertyListSerialization.propertyList(from: nestedData, format: nil)) as? [String: Any],
                       let nestedExecutable = nestedInfo["CFBundleExecutable"] as? String,
-                      !nestedExecutable.isEmpty else { continue }
+                      !nestedExecutable.isEmpty,
+                      !nestedExecutable.contains("/"),
+                      !nestedExecutable.contains("..") else {
+                    // Watch App containers may have no executable; other code bundles may not.
+                    if ext == "app" { continue }
+                    throw SigningEngineError.signFailed("嵌套组件缺少有效的 Info.plist 或可执行文件：\\(itemURL.lastPathComponent)")
+                }
                 let nestedExecutableURL = itemURL.appendingPathComponent(nestedExecutable)
                 guard FileManager.default.fileExists(atPath: nestedExecutableURL.path),
+                      hasMachOMagic(at: nestedExecutableURL),
                       SigningGateway.isSigned(executablePath: nestedExecutableURL.path) else {
-                    throw SigningEngineError.signFailed("嵌套组件签名校验失败：\(itemURL.lastPathComponent)")
+                    throw SigningEngineError.signFailed("嵌套组件签名校验失败：\\(itemURL.lastPathComponent)")
                 }
                 if ["app", "appex"].contains(ext), requireProvision {
                     let nestedProfile = itemURL.appendingPathComponent("embedded.mobileprovision")
                     guard FileManager.default.fileExists(atPath: nestedProfile.path) else {
-                        throw SigningEngineError.signFailed("嵌套应用或扩展缺少内嵌描述文件：\(itemURL.lastPathComponent)")
+                        throw SigningEngineError.signFailed("嵌套应用或扩展缺少内嵌描述文件：\\(itemURL.lastPathComponent)")
                     }
                 }
             } else if ext == "dylib" {
-                guard SigningGateway.isSigned(executablePath: itemURL.path) else {
-                    throw SigningEngineError.signFailed("动态库签名校验失败：\(itemURL.lastPathComponent)")
+                guard hasMachOMagic(at: itemURL),
+                      SigningGateway.isSigned(executablePath: itemURL.path) else {
+                    throw SigningEngineError.signFailed("动态库签名校验失败：\\(itemURL.lastPathComponent)")
                 }
             }
         }
