@@ -692,8 +692,12 @@ bool ZArchO::InjectDylib(bool bWeakInject, const char* szDylibFile)
 	uint32_t uDylibFileLength = (uint32_t)strlen(szDylibFile);
 	uint32_t uDylibFilePadding = (8 - uDylibFileLength % 8);
 	uint32_t uDylibCommandSize = sizeof(dylib_command) + uDylibFileLength + uDylibFilePadding;
-	if (m_uLoadCommandsFreeSpace > 0 && m_uLoadCommandsFreeSpace < uDylibCommandSize) { // some bin doesn't have '__text'
-		ZLog::Error(">>> Can't find free space of LoadCommands for LC_LOAD_DYLIB or LC_LOAD_WEAK_DYLIB!\n");
+	// Never write a new load command unless the available header padding is
+	// sufficient. A zero value means the parser could not prove there is room;
+	// treating it as unlimited can overwrite the first Mach-O section.
+	if (m_uLoadCommandsFreeSpace < uDylibCommandSize) {
+		ZLog::ErrorV(">>> Insufficient verified LoadCommands space (available: %u, required: %u)!\n",
+			m_uLoadCommandsFreeSpace, uDylibCommandSize);
 		return false;
 	}
 
