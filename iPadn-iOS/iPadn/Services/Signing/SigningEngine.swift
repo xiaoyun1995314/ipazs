@@ -175,7 +175,8 @@ enum SigningEngine {
 
         // 每个独立 App/Extension（包括 Watch App）都需要自己的 embedded.mobileprovision。
         if request.embedProvision {
-            try embedProvisionInNestedTargets(appURL: appURL, request: request)
+            try embedProvisionInNestedTargets(appURL: appURL, request: request,
+                                              sourceBundleID: sourceBundleID, effectiveBundleID: effectiveBundleID)
         }
 
         // 自定义图标：把选中 PNG 缩放覆盖 AppIcon.appiconset 内所有尺寸。
@@ -185,8 +186,8 @@ enum SigningEngine {
         }
 
         onUpdate(SigningProgress(phase: "签名", progress: 0.45, detail: request.certificateURL.lastPathComponent))
-        try signAppAndNestedTargets(appURL: appURL, request: request, onUpdate: onUpdate)
-        try verifySignedApp(appURL: appURL, requireProvision: request.embedProvision)
+        try signAppAndNestedTargets(appURL: appURL, request: request, sourceBundleID: sourceBundleID, effectiveBundleID: effectiveBundleID, onUpdate: onUpdate)
+        try verifySignedApp(appURL: appURL, request: request, sourceBundleID: sourceBundleID, effectiveBundleID: effectiveBundleID, requireProvision: request.embedProvision)
         onUpdate(SigningProgress(phase: "签名完成", progress: 0.72, detail: request.bundleIdentifier.isEmpty ? appURL.lastPathComponent : request.bundleIdentifier))
 
         onUpdate(SigningProgress(phase: "打包", progress: 0.82, detail: "IPA"))
@@ -1202,13 +1203,21 @@ enum SigningEngine {
     /// Zsign 的递归签名使用同一份描述文件，因此不允许扩展 ID 超出该描述文件的 App ID 模式。    // MARK: - 主签名与结果验证
 
     /// 签名后重新读取主程序，并确认 Mach-O 已带签名；需要安装时同时确认描述文件已嵌入。
-    private static func verifySignedApp(appURL: URL, requireProvision: Bool) throws {
+    private static func verifySignedApp(appURL: URL, request: SigningRequest, sourceBundleID: String,
+                                        effectiveBundleID: String, requireProvision: Bool) throws {
         let infoURL = appURL.appendingPathComponent("Info.plist")
         guard let data = try? Data(contentsOf: infoURL),
               let info = (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String: Any],
               let executableName = info["CFBundleExecutable"] as? String,
               !executableName.isEmpty else {
             throw SigningEngineError.signFailed("签名后无法读取主程序信息")
+        }
+        let actualMainID = try readBundleIdentifier(at: appURL)
+        guard actualMainID == effectiveBundleID else {
+            throw SigningEngineError.signFailed("签名后主应用 Bundle ID 不一致：预期 \\(effectiveBundleID)，实际 \\(actualMainID)")
+        }
+        guard bundleID(actualMainID, matches: request.primaryProfileBundleIDPattern) else {
+            throw SigningEngineError.signFailed("主应用 Bundle ID 未被所选描述文件授权：\\(actualMainID)")
         }
         let executableURL = appURL.appendingPathComponent(executableName)
         guard FileManager.default.fileExists(atPath: executableURL.path),
@@ -1246,6 +1255,10 @@ enum SigningEngine {
                     if ext == "app" { continue }
                     throw SigningEngineError.signFailed("嵌套组件缺少有效的 Info.plist 或可执行文件：\(itemURL.lastPathComponent)")
                 }
+                if ["app", "appex"].contains(ext) {
+                    let actualID = try readBundleIdentifier(at: itemURL)
+                    _ = try profileURL(for: actualID, request: request)
+                }
                 let nestedExecutableURL = itemURL.appendingPathComponent(nestedExecutable)
                 guard FileManager.default.fileExists(atPath: nestedExecutableURL.path),
                       hasMachOMagic(at: nestedExecutableURL),
@@ -1269,7 +1282,8 @@ enum SigningEngine {
 
     /// 将当前描述文件复制到每个独立嵌套 App/Extension，包括 Watch App 及其 WatchKit Extension。
     /// 每个目标的 Bundle ID 已在签名前统一完成授权范围检查。
-    private static func embedProvisionInNestedTargets(appURL: URL, request: SigningRequest) throws {
+    private static func embedProvisionInNestedTargets(appURL: URL, request: SigningRequest,
+                                                       sourceBundleID: String, effectiveBundleID: String) throws {
         let fm = FileManager.default
         guard let enumerator = fm.enumerator(
             at: appURL,
@@ -1281,7 +1295,8 @@ enum SigningEngine {
         for case let extensionURL as URL in enumerator
         where ["app", "appex"].contains(extensionURL.pathExtension.lowercased())
             && bundleExecutableURL(at: extensionURL) != nil {
-            let identifier = try readBundleIdentifier(at: extensionURL)
+            let originalIdentifier = try readBundleIdentifier(at: extensionURL)
+            let identifier = mappedBundleID(originalIdentifier, sourceBundleID: sourceBundleID, targetBundleID: effectiveBundleID)
             let selectedProfileURL = try profileURL(for: identifier, request: request)
             let profileData: Data
             do {
@@ -1303,6 +1318,14 @@ enum SigningEngine {
 
     /// 为嵌套 App/Extension 选择能覆盖其 Bundle ID 的描述文件。
     /// 主应用描述文件也参与匹配，但不会被强行套用到不匹配的扩展。
+    /// 只映射属于原主 App 命名空间的子组件；独立 Bundle ID 保持原样。
+    private static func mappedBundleID(_ bundleID: String, sourceBundleID: String, targetBundleID: String) -> String {
+        guard !sourceBundleID.isEmpty, !targetBundleID.isEmpty, sourceBundleID != targetBundleID else { return bundleID }
+        let prefix = sourceBundleID + "."
+        guard bundleID.hasPrefix(prefix) else { return bundleID }
+        return targetBundleID + bundleID.dropFirst(sourceBundleID.count)
+    }
+
     private static func bundleID(_ bundleID: String, matches pattern: String) -> Bool {
         let normalized = pattern.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !normalized.isEmpty else { return false }
@@ -1351,6 +1374,8 @@ enum SigningEngine {
     private static func signAppAndNestedTargets(
         appURL: URL,
         request: SigningRequest,
+        sourceBundleID: String,
+        effectiveBundleID: String,
         onUpdate: @escaping @Sendable (SigningProgress) -> Void
     ) throws {
         let fm = FileManager.default
@@ -1399,7 +1424,8 @@ enum SigningEngine {
         // 先签最深层组件，再签它们的父级，最后签主 App。
         // 这样父级 CodeResources 记录的是子组件最终签名后的内容，不会被后续子签名破坏。
         for (index, target) in targets.enumerated() {
-            let identifier = try readBundleIdentifier(at: target)
+            let originalIdentifier = try readBundleIdentifier(at: target)
+            let identifier = mappedBundleID(originalIdentifier, sourceBundleID: sourceBundleID, targetBundleID: effectiveBundleID)
             onUpdate(SigningProgress(
                 phase: "签名组件",
                 progress: 0.48 + 0.18 * Double(index + 1) / Double(max(targets.count, 1)),
@@ -1411,6 +1437,7 @@ enum SigningEngine {
                 profilePath: targetProfileURL.path,
                 p12Path: request.certificateURL.path,
                 password: request.password,
+                customIdentifier: identifier,
                 removeProvision: !request.embedProvision,
                 skipSignPaths: descendants(of: target)
             )
