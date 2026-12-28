@@ -303,7 +303,7 @@ struct PackagesView: View {
             return filteredZips.map { .job($0.id) }
         }
         if isPluginLibrary {
-            return filteredPlugins.map { .job($0.id) }
+            return filteredPlugins.filter { $0.pluginFolder == selectedPluginFolder }.map { .job($0.id) }
         }
         if products {
             return outputs.compactMap { !service.isRunning ? .output($0.id) : nil }
@@ -320,7 +320,7 @@ struct PackagesView: View {
     var body: some View {
         library
             .toolPage()
-            .navigationTitle(isZIPLibrary ? "ZIP库" : (isPluginLibrary ? "插件库" : (isSigningCenterEmbedded ? "签名中心" : "应用包")))
+            .navigationTitle(editing ? "已选 \(selection.count) 项" : (isZIPLibrary ? "ZIP库" : (isPluginLibrary ? "插件库" : (isSigningCenterEmbedded ? "签名中心" : "应用包"))))
             .navigationBarTitleDisplayMode(isZIPLibrary || isPluginLibrary || isSigningCenterEmbedded ? .inline : .large)
             .toolbar { libraryToolbar }
             .packageFilePresenter($presentation)
@@ -413,31 +413,58 @@ struct PackagesView: View {
             }
             .safeAreaInset(edge: .bottom) {
                 if editing {
-                    HStack(spacing: 16) {
+                    HStack(spacing: 0) {
                         let items = Set(selectableItems)
                         let all = !items.isEmpty && items.isSubset(of: selection)
                         Button(all ? "取消全选" : "全选") {
                             if all { selection.subtract(items) } else { selection.formUnion(items) }
                             UX.feedback()
                         }
+                        .frame(maxWidth: .infinity, minHeight: 48)
                         .disabled(items.isEmpty)
 
-                        Text("已选 \(selection.count) 项")
-                            .font(.subheadline.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                        Rectangle().fill(Color.primary.opacity(0.12)).frame(width: 1, height: 24)
 
-                        Spacer()
-
-                        Button("删除所选", systemImage: "trash", role: .destructive) {
+                        Button("删除 (\\(selection.count))", systemImage: "trash", role: .destructive) {
                             confirmingBatchDelete = true
                         }
+                        .frame(maxWidth: .infinity, minHeight: 48)
                         .fontWeight(.semibold)
                         .disabled(selection.isEmpty)
                     }
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 14)
-                    .background(.regularMaterial)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(.regularMaterial, in: Capsule())
+                    .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08)))
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if hasVisibleItems && !importing {
+                    Button(editing ? "取消" : "选择") {
+                        withAnimation(UX.motion(reduceMotion)) {
+                            if editing {
+                                editing = false
+                                selection.removeAll()
+                            } else {
+                                editing = true
+                                selection.removeAll()
+                            }
+                        }
+                        UX.feedback()
+                    }
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(UX.tint)
+                    .padding(.horizontal, 22)
+                    .padding(.vertical, 13)
+                    .background(.regularMaterial, in: Capsule())
+                    .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08)))
+                    .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
+                    .padding(.trailing, 20)
+                    .padding(.bottom, editing ? 78 : 20)
+                    .accessibilityIdentifier(editing ? "packages.selection.cancel" : "packages.selection.start")
                 }
             }
             .compatibleOnChange(of: products) { _ in selection.removeAll() }
@@ -764,14 +791,7 @@ struct PackagesView: View {
 
     @ToolbarContentBuilder private var libraryToolbar: some ToolbarContent {
         ToolbarItemGroup(placement: .compatibleTopBarTrailing) {
-            if editing {
-                Button("完成") {
-                    withAnimation(UX.motion(reduceMotion)) {
-                        editing = false
-                        selection.removeAll()
-                    }
-                }
-            } else {
+            if !editing {
                 Button("导入", systemImage: "plus") { picking = true }
                     .disabled(importing)
                     .accessibilityIdentifier("packages.choose")
@@ -790,19 +810,6 @@ struct PackagesView: View {
 
     private var moreMenu: some View {
         Menu {
-            Section {
-                Button {
-                    withAnimation(UX.motion(reduceMotion)) {
-                        editing = true
-                        selection.removeAll()
-                    }
-                    UX.feedback()
-                } label: {
-                    Label("选择", systemImage: "checkmark.circle")
-                }
-                .disabled(allEmpty || !hasVisibleItems)
-            }
-
             Section {
                 Button { ui.push(.history) } label: {
                     Label(
