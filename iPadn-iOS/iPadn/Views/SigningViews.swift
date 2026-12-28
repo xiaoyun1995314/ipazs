@@ -110,7 +110,7 @@ struct SigningCertificatesView: View {
                         Button("全选") { selectAllVisibleItems() }
                             .frame(maxWidth: .infinity, minHeight: 48)
                         Rectangle().fill(Color.primary.opacity(0.12)).frame(width: 1, height: 24)
-                        Button("删除 (\\(selectedCount))", systemImage: "trash", role: .destructive) {
+                        Button("删除 (\(selectedCount))", systemImage: "trash", role: .destructive) {
                             confirmingBatchDelete = true
                         }
                         .frame(maxWidth: .infinity, minHeight: 48)
@@ -138,12 +138,12 @@ struct SigningCertificatesView: View {
                 }
             }
             .actionConfirmation(isPresented: $confirmingBatchDelete,
-                                title: "确定删除选中的 \\(selectedCount) 项？",
+                                title: "确定删除选中的 \(selectedCount) 项？",
                                 message: "删除后无法恢复，请谨慎操作。",
                                 confirmTitle: "删除所选", destructive: true) {
                 deleteSelectedItems()
             }
-            .navigationTitle(embedded ? (selectionMode ? "已选 \\(selectedCount) 项" : "签名中心") : (mode?.title ?? "签名证书"))
+            .navigationTitle(embedded ? (selectionMode ? "已选 \(selectedCount) 项" : "签名中心") : (mode?.title ?? "签名证书"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if !embedded {
@@ -512,9 +512,9 @@ struct SigningCertificatesView: View {
     }
 
     private func selectAllVisibleItems() {
-        if mode == .signed { selectedSignedURLs = Set(signedFiles.map(\\.url)) }
-        else if mode == .certificates && credentialTab == .certificates { selectedCertificateIDs = Set(signing.certificates.map(\\.id)) }
-        else if mode == .certificates { selectedProfileIDs = Set(signing.profiles.map(\\.id)) }
+        if mode == .signed { selectedSignedURLs = Set(signedFiles.map(\.url)) }
+        else if mode == .certificates && credentialTab == .certificates { selectedCertificateIDs = Set(signing.certificates.map(\.id)) }
+        else if mode == .certificates { selectedProfileIDs = Set(signing.profiles.map(\.id)) }
     }
 
     private func toggleSignedSelection(_ url: URL) {
