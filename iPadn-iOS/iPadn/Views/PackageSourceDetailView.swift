@@ -267,11 +267,17 @@ struct PackageSourceDetailView: View {
             }
         } else if ui.detections[url]?.state == .plain {
             Button {
-                export(.save)
+                guard let job else {
+                    store.errorMessage = AppText.text("无法读取这份 IPA 的签名信息，请从 IPA 项目重新导入后再签名。")
+                    return
+                }
+                signingJob = job
             } label: {
-                Text("保存原始 IPA").frame(maxWidth: .infinity)
+                Text("签名").frame(maxWidth: .infinity)
             }
             .buttonStyle(PrimaryButtonStyle())
+            .disabled(job == nil)
+            .accessibilityIdentifier("source.sign")
         } else {
             Button {
                 ui.requestStart(url: url, job: job)
