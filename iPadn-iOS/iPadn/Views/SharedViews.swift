@@ -352,6 +352,9 @@ private struct StoreActionPhaseHost: View {
             phase: phase,
             alignment: alignment,
             insideNavigationLink: insideNavigationLink,
+            showsStopSquare: false,
+            ringSymbol: "pause.fill",
+            usesSpinningProcessingRing: true,
             accessibilityLabelText: accessibilityLabelText,
             accessibilityValueText: accessibilityValueText,
             action: action
