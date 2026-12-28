@@ -16,7 +16,6 @@ struct DecryptDetailView: View {
     @State private var unverifiedExport: PackageFilePresentation.Kind?
     @State private var signingJob: DownloadJob?
     @State private var signingSourceURL: URL?
-    @State private var showingSigning = false
 
     private var record: DecryptRecord? { records.records.first { $0.id == recordID } }
     private var live: Bool { service.activeRecordID == recordID && service.isRunning }
@@ -90,11 +89,11 @@ struct DecryptDetailView: View {
             }
         }
         .packageFilePresenter($presentation)
-        .sheet(isPresented: $showingSigning) {
-            if let signingJob, let signingSourceURL {
-                SigningSignView(job: signingJob, sourceIPAURL: signingSourceURL)
-                    .sheetNotice()
-            }
+        .sheet(item: $signingJob) { job in
+            SigningSignView(job: job, sourceIPAURL: signingSourceURL)
+                .sheetNotice()
+                .environmentObject(store)
+                .environmentObject(manager)
         }
         .actionConfirmation(
             isPresented: Binding(get: { deletion != nil }, set: { if !$0 { deletion = nil } }),
@@ -492,9 +491,8 @@ struct DecryptDetailView: View {
             store.errorMessage = AppText.text("无法读取这份 IPA 的应用信息，请从 IPA 项目重新导入后再签名。")
             return
         }
-        signingJob = job
         signingSourceURL = output
-        showingSigning = true
+        signingJob = job
     }
 
     private func export(_ record: DecryptRecord, kind: PackageFilePresentation.Kind) {
