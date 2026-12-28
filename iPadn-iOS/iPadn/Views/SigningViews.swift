@@ -1554,6 +1554,32 @@ struct SigningSignView: View {
         }
     }
 
+    /// 解析本次签名实际使用的 Bundle ID。
+    /// 若原 IPA ID 不在已匹配证书的描述文件授权范围内，则使用所选描述文件
+    /// 明确授权的 ID；通配描述文件优先保留原 ID，前缀通配则沿用原 ID 的末级名称。
+    private func resolvedSigningBundleID(for sourceBundleID: String, profiles: [SigningProfile]) -> String? {
+        let requestedID = customBundleID.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !requestedID.isEmpty {
+            return profiles.contains(where: { $0.covers(bundleID: requestedID) }) ? requestedID : nil
+        }
+        if profiles.contains(where: { $0.covers(bundleID: sourceBundleID) }) {
+            return sourceBundleID
+        }
+
+        let preferred = profiles.first(where: { $0.id == signing.selectedProfileID }) ?? profiles.first
+        guard let preferred else { return nil }
+        let pattern = preferred.bundleIDPattern.trimmingCharacters(in: .whitespacesAndNewlines)
+        if pattern == "*" { return sourceBundleID }
+        if pattern.hasSuffix("*") {
+            let prefix = String(pattern.dropLast())
+            guard let lastComponent = sourceBundleID.split(separator: ".").last,
+                  !lastComponent.isEmpty else { return nil }
+            let candidate = prefix + lastComponent
+            return preferred.covers(bundleID: candidate) ? candidate : nil
+        }
+        return preferred.covers(bundleID: pattern) ? pattern : nil
+    }
+
     private var canStart: Bool {
         guard let ipaURL = signingInputURL,
               FileManager.default.fileExists(atPath: ipaURL.path) else { return false }
@@ -1565,12 +1591,9 @@ struct SigningSignView: View {
         guard let certificate = signing.selectedCertificate,
               signing.password(for: certificate) != nil,
               FileManager.default.fileExists(atPath: signing.certificateURL(for: certificate).path) else { return false }
-        // 与 startSigning() 保持一致：优先读取 IPA 内真实 Bundle ID，
-        // 避免下载记录中的 Bundle ID 与 IPA 内容不一致时错误禁用签名按钮。
         let sourceBundleID = (try? PackageService.inspect(ipaURL))?.bundleID ?? job.app.bundleID
-        let customID = customBundleID.trimmingCharacters(in: .whitespacesAndNewlines)
-        let targetBundleID = customID.isEmpty ? sourceBundleID : customID
-        return signing.compatibleProfiles(with: certificate).contains { $0.covers(bundleID: targetBundleID) }
+        let compatible = signing.compatibleProfiles(with: certificate)
+        return resolvedSigningBundleID(for: sourceBundleID, profiles: compatible) != nil
     }
 
     // MARK: 结果
@@ -1716,8 +1739,16 @@ struct SigningSignView: View {
 
         do {
             let requests = try targets.map { target -> SigningRequest in
-                let effectiveBundleID = (!batchSigningEnabled && !customBundleID.isEmpty)
-                    ? customBundleID : target.bundleID
+                let effectiveBundleID: String
+                if batchSigningEnabled {
+                    effectiveBundleID = target.bundleID
+                } else {
+                    guard let resolved = resolvedSigningBundleID(for: target.bundleID, profiles: compatibleProfiles) else {
+                        throw NSError(domain: "SigningCenter", code: 32,
+                                      userInfo: [NSLocalizedDescriptionKey: "所选证书没有可用于当前 IPA 的描述文件。请检查描述文件授权的 App ID，或在高级设置中填写受授权的 Bundle ID。"])
+                    }
+                    effectiveBundleID = resolved
+                }
                 let matchingMainProfiles = compatibleProfiles.filter { $0.covers(bundleID: effectiveBundleID) }.sorted {
                     let leftExact = $0.bundleIDPattern == effectiveBundleID
                     let rightExact = $1.bundleIDPattern == effectiveBundleID
@@ -1760,7 +1791,7 @@ struct SigningSignView: View {
                     primaryProfileBundleIDPattern: mainProfile.bundleIDPattern,
                     password: password,
                     sourceName: target.name,
-                    bundleIdentifier: batchSigningEnabled ? "" : customBundleID,
+                    bundleIdentifier: batchSigningEnabled ? "" : (effectiveBundleID == target.bundleID ? customBundleID : effectiveBundleID),
                     displayName: batchSigningEnabled ? "" : displayName,
                     version: batchSigningEnabled ? "" : customVersion.trimmingCharacters(in: .whitespacesAndNewlines),
                     appIconURL: batchSigningEnabled ? nil : customAppIconURL,
