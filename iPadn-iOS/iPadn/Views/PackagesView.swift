@@ -425,7 +425,7 @@ struct PackagesView: View {
 
                         Rectangle().fill(Color.primary.opacity(0.12)).frame(width: 1, height: 24)
 
-                        Button("删除 (\\(selection.count))", systemImage: "trash", role: .destructive) {
+                        Button("删除 (\(selection.count))", systemImage: "trash", role: .destructive) {
                             confirmingBatchDelete = true
                         }
                         .frame(maxWidth: .infinity, minHeight: 48)
