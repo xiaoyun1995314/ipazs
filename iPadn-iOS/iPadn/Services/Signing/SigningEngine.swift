@@ -29,14 +29,19 @@ struct SigningInjection: Identifiable, Hashable, Sendable {
     }
 }
 
+/// 可供当前证书使用的描述文件候选；签名时按每个 Bundle ID 独立匹配。
+struct SigningProfileReference: Sendable {
+    let bundleIDPattern: String
+    let url: URL
+}
+
 /// 一次签名任务的输入。
 struct SigningRequest: Sendable {
     let ipaURL: URL
     let certificateURL: URL
     let profileURL: URL
-    /// 可选的额外描述文件，键为 Bundle ID 规则（支持末尾 * 通配符）。
-    /// 未提供时保持原有单描述文件签名行为。
-    var profileURLsByBundleIDPattern: [String: String] = [:]
+    /// 当前证书可用的全部描述文件；主 App 与每个嵌套组件按 Bundle ID 独立匹配。
+    var profileURLsByBundleIDPattern: [SigningProfileReference] = []
     /// 主描述文件对应的 Bundle ID 规则；空值表示沿用旧版统一描述文件行为。
     var primaryProfileBundleIDPattern: String = ""
     let password: String
@@ -1313,8 +1318,8 @@ enum SigningEngine {
         if !request.primaryProfileBundleIDPattern.isEmpty {
             candidates.append((request.primaryProfileBundleIDPattern, request.profileURL))
         }
-        for (pattern, path) in request.profileURLsByBundleIDPattern {
-            candidates.append((pattern, URL(fileURLWithPath: path)))
+        for profile in request.profileURLsByBundleIDPattern {
+            candidates.append((profile.bundleIDPattern, profile.url))
         }
         let matching = candidates.filter { candidate in
             let normalized = candidate.pattern.trimmingCharacters(in: .whitespacesAndNewlines)
