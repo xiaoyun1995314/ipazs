@@ -404,7 +404,6 @@ struct SigningCertificatesView: View {
             if selectionMode && embedded {
                 Image(systemName: selectedSignedURLs.contains(file.url) ? "checkmark.circle.fill" : "circle")
                     .font(.title2).foregroundStyle(selectedSignedURLs.contains(file.url) ? UX.tint : .secondary)
-                    .onTapGesture { toggleSignedSelection(file.url) }
             }
             AppIcon(url: signedIcons[file.url], size: 64)
             VStack(alignment: .leading, spacing: 3) {
