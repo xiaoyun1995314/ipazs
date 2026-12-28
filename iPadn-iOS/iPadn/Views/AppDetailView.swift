@@ -235,7 +235,7 @@ struct AppDetailView: View {
             guard autoStart, !autoStarted else { return }
             autoStarted = true
             if apple.active == nil { showLogin = true }
-            else if store.settings.store.platform.supportsIPA { download(versionID: app.externalVersionID) }
+            else if store.settings.store.platform.supportsIPA { download(versionID: nil) }
             else { downloadAppleMacPKG() }
         }
         .task(id: versionsKey) {
@@ -330,23 +330,39 @@ struct AppDetailView: View {
     }
 
     @ViewBuilder private var primaryButton: some View {
-        let busy = downloadLoading || macOfficialLoading
-        if busy {
+        if store.settings.store.platform.supportsIPA {
+            if apple.active == nil {
+                RowCapsule(title: "登录", filled: true) { showLogin = true }
+            } else {
+                StoreDownloadActionButton(
+                    app: app,
+                    marketingVersion: app.version,
+                    idleTitle: app.isFree ? "获取" : "下载",
+                    filled: true,
+                    insideNavigationLink: false,
+                    alignment: .leading,
+                    idleAccessibilityLabel: app.isFree ? "获取应用" : "下载应用",
+                    onEnqueued: { reloadIfLicenseWasMissing() },
+                    onRequireVerification: {
+                        pendingDownloadVersion = ""
+                        retryVersionsAfterVerification = false
+                        showVerification = true
+                    },
+                    onRequireReauthentication: { accountID in
+                        reauthenticationID = accountID
+                        retryAfterLoginVersion = ""
+                        showLogin = true
+                    }
+                )
+                .accessibilityIdentifier("detail.get")
+            }
+        } else if macOfficialLoading {
             HStack(spacing: 10) {
-                Button {
-                    downloadTask?.cancel(); macOfficialTask?.cancel()
-                } label: { ProgressRing(progress: nil) }
-                .buttonStyle(.borderless)
-                .accessibilityLabel("取消准备下载")
+                ProgressRing(progress: nil)
                 Text("正在准备…").font(.caption).foregroundStyle(.secondary)
             }
         } else if apple.active == nil {
             RowCapsule(title: "登录", filled: true) { showLogin = true }
-        } else if store.settings.store.platform.supportsIPA {
-            RowCapsule(title: app.isFree ? "获取" : "下载", filled: true) {
-                download(versionID: app.externalVersionID)
-            }
-            .accessibilityIdentifier("detail.get")
         } else {
             RowCapsule(title: "获取 PKG", filled: true) { downloadAppleMacPKG() }
                 .accessibilityIdentifier("mac.official-pkg")
