@@ -95,7 +95,7 @@ struct SearchView: View {
                                              country: store.settings.store.country, initialGenre: .games)
             }
         }
-        .compatibleNavigationDestination(item: $getting) { app in AppDetailView(app: app, autoStart: true) }
+        .compatibleNavigationDestination(item: $getting) { app in AppDetailView(app: app) }
         .compatibleNavigationDestination(item: $viewingFavorite) { app in AppDetailView(app: app) }
         .compatibleNavigationDestination(item: $viewingPurchased) { _ in PurchasedView() }
         .task { await store.loadNameCatalog() }
