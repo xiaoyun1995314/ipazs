@@ -360,12 +360,17 @@ final class SigningStore: ObservableObject {
             }
             if let certificate,
                let certificates = profile.certificates,
-               !certificates.isEmpty,
-               let rawFingerprint = certificate.fingerprint,
-               !rawFingerprint.isEmpty {
+               !certificates.isEmpty {
+                guard let rawFingerprint = certificate.fingerprint,
+                      !rawFingerprint.isEmpty else {
+                    return false
+                }
                 let fingerprint = rawFingerprint.replacingOccurrences(of: ":", with: "").uppercased()
-                let profileFingerprints = certificates.compactMap { $0.fingerprint?.replacingOccurrences(of: ":", with: "").uppercased() }
-                if !profileFingerprints.isEmpty, !profileFingerprints.contains(fingerprint) {
+                let profileFingerprints = certificates.compactMap {
+                    $0.fingerprint?.replacingOccurrences(of: ":", with: "").uppercased()
+                }
+                guard !profileFingerprints.isEmpty,
+                      profileFingerprints.contains(fingerprint) else {
                     return false
                 }
             }
@@ -405,28 +410,70 @@ final class SigningStore: ObservableObject {
     }
 
     private func pairProfileToCertificate() {
-        guard let certificate = selectedCertificate else { return }
-        if let profile = selectedProfile,
-           !certificate.teamID.isEmpty,
-           !profile.teamID.isEmpty,
-           certificate.teamID == profile.teamID {
-            return
+        guard let certificate = selectedCertificate,
+              !certificate.teamID.isEmpty else { return }
+
+        let fingerprint = certificate.fingerprint?
+            .replacingOccurrences(of: ":", with: "")
+            .uppercased()
+        let now = Date()
+        let candidates = profiles.filter { profile in
+            guard profile.teamID == certificate.teamID,
+                  profile.expiresAt == nil || profile.expiresAt! > now else {
+                return false
+            }
+            if let allowed = profile.certificates, !allowed.isEmpty {
+                guard let fingerprint,
+                      allowed.compactMap({ $0.fingerprint?
+                          .replacingOccurrences(of: ":", with: "")
+                          .uppercased()
+                      }).contains(fingerprint) else {
+                    return false
+                }
+            }
+            return true
         }
-        guard !certificate.teamID.isEmpty else { return }
-        if let match = profiles.first(where: { $0.teamID == certificate.teamID }) {
+
+        let match = candidates.sorted { lhs, rhs in
+            let lhsUniversal = lhs.isEnterprise && lhs.bundleIDPattern == "*"
+            let rhsUniversal = rhs.isEnterprise && rhs.bundleIDPattern == "*"
+            if lhsUniversal != rhsUniversal { return lhsUniversal }
+            if lhs.isWildcard != rhs.isWildcard { return lhs.isWildcard }
+            return (lhs.expiresAt ?? .distantFuture) > (rhs.expiresAt ?? .distantFuture)
+        }.first
+
+        if let match {
             selectedProfileID = match.id
         }
     }
 
     private func pairCertificateToProfile() {
-        guard let profile = selectedProfile else { return }
-        if let certificate = selectedCertificate,
-           !certificate.teamID.isEmpty,
-           certificate.teamID == profile.teamID {
-            return
+        guard let profile = selectedProfile,
+              !profile.teamID.isEmpty else { return }
+
+        let allowedFingerprints = Set((profile.certificates ?? []).compactMap {
+            $0.fingerprint?.replacingOccurrences(of: ":", with: "").uppercased()
+        })
+        let now = Date()
+        let candidates = certificates.filter { certificate in
+            guard certificate.teamID == profile.teamID,
+                  certificate.expiresAt == nil || certificate.expiresAt! > now else {
+                return false
+            }
+            if !allowedFingerprints.isEmpty {
+                guard let fingerprint = certificate.fingerprint?
+                    .replacingOccurrences(of: ":", with: "")
+                    .uppercased(),
+                      allowedFingerprints.contains(fingerprint) else {
+                    return false
+                }
+            }
+            return true
         }
-        guard !profile.teamID.isEmpty else { return }
-        if let match = certificates.first(where: { $0.teamID == profile.teamID }) {
+
+        if let match = candidates.sorted(by: {
+            ($0.expiresAt ?? .distantFuture) > ($1.expiresAt ?? .distantFuture)
+        }).first {
             selectedCertificateID = match.id
         }
     }
