@@ -12,7 +12,6 @@ struct SourcesView: View {
     @State private var addError: String?
     @State private var adding = false
     @State private var browsing: BrowserLink?
-    @State private var showingBuiltinSettings = false
     /// 软件源列表默认收起，点标题行按钮展开/收起。
     @State private var sourcesExpanded = true
 
@@ -47,9 +46,6 @@ struct SourcesView: View {
             }
             .sheet(item: $browsing) { link in
                 WebBrowserView(url: link.url)
-            }
-            .sheet(isPresented: $showingBuiltinSettings) {
-                BuiltinSourceSettingsView()
             }
             .onAppear {
                 if !sources.sources.isEmpty {
@@ -129,7 +125,6 @@ struct SourcesView: View {
                             sourceID: SourceManager.builtinID,
                             isBuiltin: true,
                             onRefresh: { Task { await sources.syncBuiltin() } },
-                            onSettings: { showingBuiltinSettings = true },
                             openLink: openLink
                         )
                     } label: {
