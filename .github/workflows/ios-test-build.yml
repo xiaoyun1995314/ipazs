@@ -16,7 +16,7 @@ concurrency:
 jobs:
   build-test:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[build-test-2.6.12]')
-    runs-on: xcode-27
+    runs-on: macos-15-intel
     timeout-minutes: 60
     defaults:
       run:
