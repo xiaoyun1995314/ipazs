@@ -2340,19 +2340,59 @@ private struct SigningAdvancedSettingsView: View {
         }.navigationTitle("签名处理")
     }
 
+    @State private var installSourceBundleID = ""
+    @State private var installPrefillMessage: String?
+
+    private var installRelationDescription: String {
+        guard !installSourceBundleID.isEmpty else { return "正在读取原始 IPA 信息…" }
+        let target = targetBundleID.trimmingCharacters(in: .whitespacesAndNewlines)
+        if target.isEmpty || target == installSourceBundleID { return "覆盖安装（原应用）" }
+        return "应用共存（多开，需描述文件授权）"
+    }
+
+    private func prefillInstallConfiguration() async {
+        guard let sourceIPAURL else { installPrefillMessage = "找不到当前 IPA，无法自动预填。"; return }
+        installPrefillMessage = "正在读取当前 IPA…"
+        do {
+            let app = try await Task.detached(priority: .utility) {
+                try PackageService.inspect(sourceIPAURL, preferInfoPlistName: true)
+            }.value
+            installSourceBundleID = app.bundleID
+            displayName = app.name
+            bundleID = app.bundleID
+            installPrefillMessage = "已根据当前 IPA 自动填入名称和 Bundle ID。"
+        } catch {
+            installPrefillMessage = "自动预填失败：" + error.localizedDescription
+        }
+    }
+
     private var installPage: some View {
         Form {
             Section("安装配置") {
                 TextField("安装显示名称", text: $displayName)
-                TextField("Bundle ID（应用共存）", text: $bundleID)
+                TextField("Bundle ID（共存/多开）", text: $bundleID)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
+                Button("自动预填", systemImage: "wand.and.stars") {
+                    Task { await prefillInstallConfiguration() }
+                }
+                LabeledContent("安装方式", value: installRelationDescription)
+                if let installPrefillMessage {
+                    Text(installPrefillMessage).font(.footnote).foregroundStyle(.secondary)
+                }
                 Toggle("签名完成后自动发起安装", isOn: $autoInstallAfterSign)
             }
             Section {
-                Text("安装名称和 Bundle ID 与「应用信息修改」共用设置。更改 Bundle ID 必须获得描述文件授权；自动安装只作用于签名模式。批量签名不会自动安装。")
+                Text("自动预填读取当前 IPA 的原始名称和 Bundle ID。保持原 Bundle ID 为覆盖安装；改成不同 Bundle ID 即为应用共存（多开），必须获得描述文件授权。安装名称和 Bundle ID 与「应用信息修改」共用设置；自动安装只作用于签名模式，批量签名不会自动安装。")
             }.font(.footnote).foregroundStyle(.secondary)
-        }.navigationTitle("安装配置")
+        }
+        .navigationTitle("安装配置")
+        .task(id: sourceIPAURL) {
+            guard let sourceIPAURL else { return }
+            if let app = try? await Task.detached(priority: .utility, operation: {
+                try PackageService.inspect(sourceIPAURL, preferInfoPlistName: true)
+            }).value { installSourceBundleID = app.bundleID }
+        }
     }
 
     private var outputPage: some View {
