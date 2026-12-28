@@ -234,6 +234,7 @@ struct SigningCertificatesView: View {
             }
             .packageFilePresenter($presentation)
             .onAppear { refreshSigned() }
+            .compatibleOnChange(of: credentialTab) { _ in clearSelection() }
     }
 
     // MARK: 证书 section
