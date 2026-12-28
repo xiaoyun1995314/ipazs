@@ -384,6 +384,36 @@ final class SigningStore: ObservableObject {
         }.first
     }
 
+    /// 返回当前证书可使用的全部描述文件，供主 App 和嵌套扩展分别匹配。
+    func compatibleProfiles(with certificate: SigningCertificate) -> [SigningProfile] {
+        let now = Date()
+        guard certificate.notBefore == nil || certificate.notBefore! <= now,
+              certificate.expiresAt == nil || certificate.expiresAt! > now else { return [] }
+        return profiles.filter { profile in
+            guard profile.expiresAt == nil || profile.expiresAt! > now,
+                  !certificate.teamID.isEmpty,
+                  !profile.teamID.isEmpty,
+                  certificate.teamID == profile.teamID else { return false }
+            if let allowed = profile.certificates, !allowed.isEmpty {
+                guard let fingerprint = certificate.fingerprint?
+                    .replacingOccurrences(of: ":", with: "")
+                    .uppercased(),
+                      !fingerprint.isEmpty else { return false }
+                let allowedFingerprints = Set(allowed.compactMap {
+                    $0.fingerprint?.replacingOccurrences(of: ":", with: "").uppercased()
+                })
+                guard allowedFingerprints.contains(fingerprint) else { return false }
+            }
+            return true
+        }.sorted { lhs, rhs in
+            let lhsUniversal = lhs.isEnterprise && lhs.bundleIDPattern == "*"
+            let rhsUniversal = rhs.isEnterprise && rhs.bundleIDPattern == "*"
+            if lhsUniversal != rhsUniversal { return lhsUniversal }
+            if lhs.isWildcard != rhs.isWildcard { return lhs.isWildcard }
+            return (lhs.expiresAt ?? .distantFuture) > (rhs.expiresAt ?? .distantFuture)
+        }
+    }
+
     @discardableResult
     func selectBestProfile(for bundleID: String, certificate: SigningCertificate?) -> SigningProfile? {
         guard let best = bestProfile(for: bundleID, certificate: certificate) else { return nil }
