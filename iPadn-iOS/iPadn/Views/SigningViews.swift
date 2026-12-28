@@ -1485,11 +1485,10 @@ struct SigningSignView: View {
                             share(resultURL, kind: .share)
                         }
                         if processingMode == .sign {
-                            if installAvailable {
-                                Button("安装", systemImage: "arrow.down.circle") {
-                                    install(resultURL)
-                                }
+                            Button("安装", systemImage: "arrow.down.circle") {
+                                install(resultURL)
                             }
+                            .disabled(installing)
                         } else {
                             Button("保存导出", systemImage: "folder") {
                                 share(resultURL, kind: .save)
@@ -1505,13 +1504,6 @@ struct SigningSignView: View {
                 }
             }
         }
-    }
-
-    /// 签名结果页使用 OTA 安装，不要求电脑配对或原生安装通道。
-    private var installAvailable: Bool {
-        guard let resultURL else { return false }
-        return InstallCoordinator.shared
-            .capability(for: .overTheAir, package: resultURL, installation: installation).available
     }
 
     // MARK: 签名执行
