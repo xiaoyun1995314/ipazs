@@ -451,6 +451,7 @@ final class SigningStore: ObservableObject {
         guard let profile = selectedProfile,
               !profile.teamID.isEmpty else { return }
 
+        let profileHasCertificateList = !(profile.certificates ?? []).isEmpty
         let allowedFingerprints = Set((profile.certificates ?? []).compactMap {
             $0.fingerprint?.replacingOccurrences(of: ":", with: "").uppercased()
         })
@@ -460,10 +461,11 @@ final class SigningStore: ObservableObject {
                   certificate.expiresAt == nil || certificate.expiresAt! > now else {
                 return false
             }
-            if !allowedFingerprints.isEmpty {
-                guard let fingerprint = certificate.fingerprint?
-                    .replacingOccurrences(of: ":", with: "")
-                    .uppercased(),
+            if profileHasCertificateList {
+                guard !allowedFingerprints.isEmpty,
+                      let fingerprint = certificate.fingerprint?
+                        .replacingOccurrences(of: ":", with: "")
+                        .uppercased(),
                       allowedFingerprints.contains(fingerprint) else {
                     return false
                 }
