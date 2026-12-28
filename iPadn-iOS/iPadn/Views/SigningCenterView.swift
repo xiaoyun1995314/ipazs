@@ -72,7 +72,6 @@ struct SigningCenterView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(.systemBackground))
-        .toolbarBackground(.visible, for: .navigationBar)
         .navigationTitle("签名中心")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { consumePendingJob() }
