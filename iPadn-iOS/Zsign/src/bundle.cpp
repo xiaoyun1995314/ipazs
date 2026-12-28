@@ -59,14 +59,14 @@ static bool NormalizeBundleEntitlements(ZSignAsset* signAsset, const string& bun
 
 	jvalue entitlements;
 	if (!entitlements.read_plist(signAsset->m_strEntitleData)) {
-		ZLog::Error(">>> Can't parse signing entitlements!\\n");
+		ZLog::Error(">>> Can't parse signing entitlements!\n");
 		return false;
 	}
 
 	const string applicationIdentifier = entitlements["application-identifier"].as_cstr();
 	const size_t separator = applicationIdentifier.find('.');
 	if (separator == string::npos || separator == 0 || separator + 1 >= applicationIdentifier.size()) {
-		ZLog::Error(">>> Provisioning entitlements have no valid application-identifier!\\n");
+		ZLog::Error(">>> Provisioning entitlements have no valid application-identifier!\n");
 		return false;
 	}
 	const string appIdentifierPrefix = applicationIdentifier.substr(0, separator);
@@ -76,7 +76,7 @@ static bool NormalizeBundleEntitlements(ZSignAsset* signAsset, const string& bun
 			? HasStringPrefix(bundleId, appIdentifierPattern.substr(0, appIdentifierPattern.size() - 1))
 			: appIdentifierPattern == bundleId);
 	if (!matches) {
-		ZLog::ErrorV(">>> Provisioning application-identifier does not cover bundle: %s / %s\\n",
+		ZLog::ErrorV(">>> Provisioning application-identifier does not cover bundle: %s / %s\n",
 					 applicationIdentifier.c_str(), bundleId.c_str());
 		return false;
 	}
@@ -717,12 +717,12 @@ bool ZBundle::SignFolder(ZSignAsset* pSignAsset,
 	// own Zsign invocation and therefore receives its own concrete identifier.
 	jvalue appInfo;
 	if (!appInfo.read_plist_from_file("%s/Info.plist", m_strAppFolder.c_str())) {
-		ZLog::ErrorV(">>> Can't read bundle Info.plist for entitlement normalization: %s\\n", m_strAppFolder.c_str());
+		ZLog::ErrorV(">>> Can't read bundle Info.plist for entitlement normalization: %s\n", m_strAppFolder.c_str());
 		return false;
 	}
 	const string effectiveBundleId = appInfo["CFBundleIdentifier"].as_cstr();
 	if (effectiveBundleId.empty() || !NormalizeBundleEntitlements(pSignAsset, effectiveBundleId)) {
-		ZLog::ErrorV(">>> Can't normalize signing entitlements for bundle: %s\\n", m_strAppFolder.c_str());
+		ZLog::ErrorV(">>> Can't normalize signing entitlements for bundle: %s\n", m_strAppFolder.c_str());
 		return false;
 	}
 
