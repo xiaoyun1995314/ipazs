@@ -1564,7 +1564,7 @@ struct SigningSignView: View {
 
         // 收集勾选的 dylib 插件注入。
         var injections: [SigningInjection] = []
-        let orderedPluginIDs = pluginLoadOrder + injectablePlugins.map(\\.id).filter {
+        let orderedPluginIDs = pluginLoadOrder + injectablePlugins.map(\.id).filter {
             selectedPluginIDs.contains($0) && !pluginLoadOrder.contains($0)
         }
         for pluginID in orderedPluginIDs where selectedPluginIDs.contains(pluginID) {
@@ -1592,7 +1592,7 @@ struct SigningSignView: View {
             for candidate in selected {
                 guard let candidateURL = manager.fileURL(candidate),
                       let appInfo = try? PackageService.inspect(candidateURL) else {
-                    errorText = "无法读取批量任务中的 IPA：\\(candidate.app.name)"
+                    errorText = "无法读取批量任务中的 IPA：\(candidate.app.name)"
                     return
                 }
                 targets.append((candidateURL, appInfo.name, appInfo.bundleID))
@@ -1606,10 +1606,19 @@ struct SigningSignView: View {
             let requests = try targets.map { target -> SigningRequest in
                 let effectiveBundleID = (!batchSigningEnabled && !customBundleID.isEmpty)
                     ? customBundleID : target.bundleID
-                guard let mainProfile = compatibleProfiles.first(where: { $0.covers(bundleID: effectiveBundleID) }) else {
+                let matchingMainProfiles = compatibleProfiles.filter { $0.covers(bundleID: effectiveBundleID) }.sorted {
+                    let leftExact = $0.bundleIDPattern == effectiveBundleID
+                    let rightExact = $1.bundleIDPattern == effectiveBundleID
+                    if leftExact != rightExact { return leftExact }
+                    let leftUniversal = $0.isEnterprise && $0.bundleIDPattern == "*"
+                    let rightUniversal = $1.isEnterprise && $1.bundleIDPattern == "*"
+                    if leftUniversal != rightUniversal { return leftUniversal }
+                    return ($0.expiresAt ?? .distantFuture) > ($1.expiresAt ?? .distantFuture)
+                }
+                guard let mainProfile = matchingMainProfiles.first else {
                     throw NSError(domain: "SigningCenter", code: 31,
                                   userInfo: [NSLocalizedDescriptionKey:
-                                    "证书有效，但没有找到覆盖 APP「\\(effectiveBundleID)」的描述文件。若使用企业证书，请确认已导入企业通配描述文件。"])
+                                    "证书有效，但没有找到覆盖 APP「\(effectiveBundleID)」的描述文件。若使用企业证书，请确认已导入企业通配描述文件。"])
                 }
 
                 // 自动填充的旧描述文件权限不应错误地套到新匹配的 profile；
@@ -1656,7 +1665,7 @@ struct SigningSignView: View {
             progress = 0
             phase = batchSigningEnabled ? "准备批量签名" : "准备"
             detail = ""
-            signingLog = [batchSigningEnabled ? "开始批量签名：\\(requests.count) 个 IPA" : "开始签名：\\(job.app.name)"]
+            signingLog = [batchSigningEnabled ? "开始批量签名：\(requests.count) 个 IPA" : "开始签名：\(job.app.name)"]
             errorText = nil
             resultURL = nil
             batchOutputCount = 0
@@ -1686,7 +1695,7 @@ struct SigningSignView: View {
                         batchOutputCount = batchSigningEnabled ? outputs.count : 0
                         progress = 1
                         for output in outputs {
-                            signingLog.append("签名完成：\\(output.lastPathComponent)")
+                            signingLog.append("签名完成：\(output.lastPathComponent)")
                         }
                         if !batchSigningEnabled, let output = outputs.last {
                             if autoInstallAfterSign {
@@ -1700,7 +1709,7 @@ struct SigningSignView: View {
                     await MainActor.run {
                         busy = false
                         errorText = error.localizedDescription
-                        signingLog.append("签名失败：\\(error.localizedDescription)")
+                        signingLog.append("签名失败：\(error.localizedDescription)")
                         store.errorMessage = error.localizedDescription
                     }
                 }
