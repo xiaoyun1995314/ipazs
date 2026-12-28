@@ -471,8 +471,28 @@ struct AppDetailView: View {
                 }
                 .animation(.easeOut(duration: 0.2), value: name)
                 Spacer(minLength: 8)
-                RowCapsule(title: "下载", enabled: !downloadLoading && !macOfficialLoading) { download(versionID: version.id) }
-                    .accessibilityLabel(known ? AppText.text("下载版本 \(name)") : AppText.text("下载版本 ID \(version.id)"))
+                StoreDownloadActionButton(
+                    app: app,
+                    versionID: version.id,
+                    marketingVersion: known ? name : nil,
+                    idleTitle: "下载",
+                    filled: false,
+                    enabled: !macOfficialLoading,
+                    insideNavigationLink: false,
+                    alignment: .center,
+                    idleAccessibilityLabel: known ? AppText.text("下载版本 \(name)") : AppText.text("下载版本 ID \(version.id)"),
+                    onEnqueued: { reloadIfLicenseWasMissing() },
+                    onRequireVerification: {
+                        pendingDownloadVersion = version.id
+                        retryVersionsAfterVerification = false
+                        showVerification = true
+                    },
+                    onRequireReauthentication: { accountID in
+                        reauthenticationID = accountID
+                        retryAfterLoginVersion = version.id
+                        showLogin = true
+                    }
+                )
             }
             if let note, !note.text.isEmpty {
                 Button {
