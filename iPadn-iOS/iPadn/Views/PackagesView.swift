@@ -34,6 +34,7 @@ struct PackagesView: View {
     @State private var pendingPluginFolderAssignment: DownloadJob?
     @StateObject private var pluginFolderStore = PluginLibraryFolderStore()
     @State private var selectedPluginFolder: String?
+    @State private var isViewingPluginFolder = false
     @State private var folderNameInput = ""
     @State private var showingFolderPrompt = false
     @State private var pendingFolderRename: String?
@@ -303,6 +304,7 @@ struct PackagesView: View {
             return filteredZips.map { .job($0.id) }
         }
         if isPluginLibrary {
+            guard isViewingPluginFolder else { return [] }
             return filteredPlugins.filter { $0.pluginFolder == selectedPluginFolder }.map { .job($0.id) }
         }
         if products {
@@ -320,7 +322,7 @@ struct PackagesView: View {
     var body: some View {
         library
             .toolPage()
-            .navigationTitle(editing ? "已选 \(selection.count) 项" : (isZIPLibrary ? "ZIP库" : (isPluginLibrary ? "插件库" : (isSigningCenterEmbedded ? "签名中心" : "应用包"))))
+            .navigationTitle(editing ? "已选 \(selection.count) 项" : (isZIPLibrary ? "ZIP库" : (isPluginLibrary ? (isViewingPluginFolder ? (selectedPluginFolder ?? "默认插件库") : "文件夹") : (isSigningCenterEmbedded ? "签名中心" : "应用包"))))
             .navigationBarTitleDisplayMode(isZIPLibrary || isPluginLibrary || isSigningCenterEmbedded ? .inline : .large)
             .toolbar { libraryToolbar }
             .packageFilePresenter($presentation)
@@ -633,56 +635,85 @@ struct PackagesView: View {
         .listRowSeparator(.hidden)
         .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
 
-        HStack(spacing: 10) {
-            Menu {
-                Button("默认插件库") { selectedPluginFolder = nil }
-                if !pluginFolderStore.folders.isEmpty { Divider() }
-                ForEach(pluginFolderStore.folders, id: \.self) { folder in
-                    Button(folder) { selectedPluginFolder = folder }
-                }
-                Divider()
-                Button("新建文件夹", systemImage: "folder.badge.plus") {
-                    pendingFolderRename = nil
-                    folderNameInput = ""
-                    showingFolderPrompt = true
-                }
-                if let selectedPluginFolder {
-                    Button("重命名当前文件夹", systemImage: "pencil") {
-                        pendingFolderRename = selectedPluginFolder
-                        folderNameInput = selectedPluginFolder
-                        showingFolderPrompt = true
+        Group {
+            if !isViewingPluginFolder {
+                Section("文件夹") {
+                    Button {
+                        selectedPluginFolder = nil
+                        isViewingPluginFolder = true
+                    } label: {
+                        pluginFolderSummaryRow(title: "默认插件库", folder: nil)
                     }
-                    Button("删除当前文件夹", systemImage: "trash", role: .destructive) {
-                        pluginFolderStore.remove(selectedPluginFolder)
-                        for job in pluginJobs where job.pluginFolder == selectedPluginFolder {
-                            try? manager.setPluginFolder(nil, for: job.id)
+                    .buttonStyle(.plain)
+                    .contextMenu {
+                        Button("新建文件夹", systemImage: "folder.badge.plus") {
+                            pendingFolderRename = nil
+                            folderNameInput = ""
+                            showingFolderPrompt = true
                         }
-                        self.selectedPluginFolder = nil
+                    }
+                    ForEach(pluginFolderStore.folders, id: \.self) { folder in
+                        Button {
+                            selectedPluginFolder = folder
+                            isViewingPluginFolder = true
+                        } label: {
+                            pluginFolderSummaryRow(title: folder, folder: folder)
+                        }
+                        .buttonStyle(.plain)
+                        .contextMenu {
+                            Button("重命名文件夹", systemImage: "pencil") {
+                                pendingFolderRename = folder
+                                folderNameInput = folder
+                                showingFolderPrompt = true
+                            }
+                            Button("删除文件夹", systemImage: "trash", role: .destructive) {
+                                pluginFolderStore.remove(folder)
+                                for job in pluginJobs where job.pluginFolder == folder {
+                                    try? manager.setPluginFolder(nil, for: job.id)
+                                }
+                            }
+                        }
+                    }
+                    Button {
+                        pendingFolderRename = nil
+                        folderNameInput = ""
+                        showingFolderPrompt = true
+                    } label: {
+                        Label("新建文件夹", systemImage: "folder.badge.plus")
+                            .foregroundStyle(UX.tint)
                     }
                 }
-            } label: {
-                Label {
-                    Text(selectedPluginFolder ?? "默认插件库")
-                        .lineLimit(nil)
-                        .fixedSize(horizontal: false, vertical: true)
-                } icon: {
-                    Image(systemName: "folder")
+            } else {
+                Section {
+                    SearchInput(text: $term, placeholder: "搜索插件名称", capsule: true)
                 }
-                .font(.subheadline.weight(.medium))
-                .padding(.vertical, 4)
-                .contentShape(Rectangle())
-            }
-            Spacer()
-            Text("\(filteredPlugins.filter { $0.pluginFolder == selectedPluginFolder }.count) 个插件")
-                .font(.caption).foregroundStyle(.secondary)
-        }
-        .frame(minHeight: 48)
-        .contentShape(Rectangle())
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
 
-        Text("默认插件库用于存放未分配到自建文件夹的插件。点击上方文件夹名称，可切换默认插件库或其他文件夹。")
-            .font(.caption).foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.bottom, 4)
+                if filteredPlugins.filter({ $0.pluginFolder == selectedPluginFolder }).isEmpty {
+                    Section {
+                        EmptyState(
+                            title: term.isEmpty ? "插件库还是空的" : "没有匹配的插件",
+                            message: term.isEmpty ? "导入 dylib、framework 或 so 插件；DEB 请在上方插件提取中扫描并提取。" : "试试换个关键词，或清除搜索条件。",
+                            symbol: "puzzlepiece.extension",
+                            actionTitle: term.isEmpty ? "导入插件" : "清除搜索"
+                        ) {
+                            if term.isEmpty { picking = true } else { term = "" }
+                        }
+                    }
+                    .listRowBackground(Color.clear)
+                } else {
+                    Section {
+                        ForEach(filteredPlugins.filter { $0.pluginFolder == selectedPluginFolder }, id: \.id) { job in
+                            pluginRow(job)
+                        }
+                    } footer: {
+                        Text("插件按文件夹归类；默认库和自建文件夹均可用于管理。dylib / framework / so 可在签名时选择，deb 暂不支持直接注入。")
+                    }
+                }
+            }
+        }
         .sheet(isPresented: $showingFolderPrompt) {
             NavigationStack {
                 Form {
@@ -792,6 +823,17 @@ struct PackagesView: View {
     }
 
     @ToolbarContentBuilder private var libraryToolbar: some ToolbarContent {
+        if isPluginLibrary && isViewingPluginFolder {
+            ToolbarItem(placement: .compatibleTopBarLeading) {
+                Button("文件夹", systemImage: "chevron.left") {
+                    withAnimation(UX.motion(reduceMotion)) {
+                        editing = false
+                        selection.removeAll()
+                        isViewingPluginFolder = false
+                    }
+                }
+            }
+        }
         ToolbarItemGroup(placement: .compatibleTopBarTrailing) {
             if !editing {
                 Button("导入", systemImage: "plus") { picking = true }
@@ -1280,6 +1322,30 @@ struct PackagesView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private func pluginFolderSummaryRow(title: String, folder: String?) -> some View {
+        let items = pluginJobs.filter { $0.pluginFolder == folder }
+        let totalBytes = items.reduce(Int64(0)) { $0 + max(0, $1.app.size) }
+        HStack(spacing: 12) {
+            Image(systemName: "folder.fill")
+                .font(.title2)
+                .foregroundStyle(UX.tint)
+                .frame(width: 34)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.body.weight(.medium))
+                Text("含 \(items.count) 个动态库 · \(totalBytes.byteLabel)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Image(systemName: "chevron.right")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.tertiary)
+        }
+        .contentShape(Rectangle())
+        .padding(.vertical, 5)
     }
 
     /// 插件库行：dylib / deb 插件，只做查看、分享、删除，不走解密。
