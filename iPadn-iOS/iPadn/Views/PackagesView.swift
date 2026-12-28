@@ -1304,7 +1304,9 @@ struct PackagesView: View {
                 compact: isPluginLibrary,
                 pluginLibraryStyle: isPluginLibrary
             )
-            plainPackageRow { row }
+            selectableRow(.job(job.id), disabled: ui.protects(job.id), content: { row }) {
+                plainPackageRow { row }
+            }
                 .revealActions(
                     id: "pkg.plugin." + job.id.uuidString,
                     enabled: !ui.protects(job.id) && !swipingDeleteJobs.contains(job.id),
@@ -1351,9 +1353,11 @@ struct PackagesView: View {
                 compact: isZIPLibrary,
                 pluginLibraryStyle: isZIPLibrary
             )
-            Button { selectedZIPForPlugins = job } label: { row }
-                .buttonStyle(.plain)
-                .listRowInsets(isZIPLibrary ? EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16) : nil)
+            selectableRow(.job(job.id), disabled: ui.protects(job.id), content: { row }) {
+                Button { selectedZIPForPlugins = job } label: { row }
+                    .buttonStyle(.plain)
+                    .listRowInsets(isZIPLibrary ? EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16) : nil)
+            }
                 .revealActions(
                     id: "pkg.zip." + job.id.uuidString,
                     enabled: !ui.protects(job.id) && !swipingDeleteJobs.contains(job.id),
