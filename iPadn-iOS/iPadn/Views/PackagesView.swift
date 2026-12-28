@@ -765,27 +765,6 @@ struct PackagesView: View {
             .presentationDragIndicator(.visible)
         }
 
-        if filteredPlugins.filter({ $0.pluginFolder == selectedPluginFolder }).isEmpty {
-            Section {
-                EmptyState(
-                    title: term.isEmpty ? "插件库还是空的" : "没有匹配的插件",
-                    message: term.isEmpty ? "导入 dylib、framework 或 so 插件；DEB 请在上方插件提取中扫描并提取。" : "试试换个关键词，或清除搜索条件。",
-                    symbol: "puzzlepiece.extension",
-                    actionTitle: term.isEmpty ? "导入插件" : "清除搜索"
-                ) {
-                    if term.isEmpty { picking = true } else { term = "" }
-                }
-            }
-            .listRowBackground(Color.clear)
-        } else {
-            Section {
-                ForEach(filteredPlugins.filter { $0.pluginFolder == selectedPluginFolder }, id: \.id) { job in
-                    pluginRow(job)
-                }
-            } footer: {
-                Text("插件按文件夹归类；默认库和自建文件夹均可用于管理。dylib / framework / so 可在签名时选择，deb 暂不支持直接注入。")
-            }
-        }
     }
 
     @ViewBuilder private var categoryPicker: some View {
