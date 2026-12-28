@@ -427,6 +427,19 @@ struct PackagesView: View {
                         .frame(maxWidth: .infinity, minHeight: 48)
                         .disabled(items.isEmpty)
 
+                        if isPluginLibrary {
+                            Rectangle().fill(Color.primary.opacity(0.12)).frame(width: 1, height: 24)
+                            Button {
+                                pendingFolderRename = nil
+                                folderNameInput = ""
+                                showingFolderPrompt = true
+                            } label: {
+                                Label("新建文件夹", systemImage: "folder.badge.plus")
+                                    .labelStyle(.titleAndIcon)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                        }
+
                         Rectangle().fill(Color.primary.opacity(0.12)).frame(width: 1, height: 24)
 
                         Button("删除 (\(selection.count))", systemImage: "trash", role: .destructive) {
@@ -446,29 +459,7 @@ struct PackagesView: View {
                 }
             }
             .overlay(alignment: .bottomTrailing) {
-                if isPluginLibrary && !isViewingPluginFolder && !importing {
-                    Menu {
-                        Button {
-                            pendingFolderRename = nil
-                            folderNameInput = ""
-                            showingFolderPrompt = true
-                        } label: {
-                            Label("新建文件夹", systemImage: "folder.badge.plus")
-                        }
-                    } label: {
-                        Text("选择")
-                            .font(.body.weight(.semibold))
-                            .foregroundStyle(UX.tint)
-                            .padding(.horizontal, 22)
-                            .padding(.vertical, 13)
-                            .background(.regularMaterial, in: Capsule())
-                            .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08)))
-                            .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
-                    }
-                    .padding(.trailing, 20)
-                    .padding(.bottom, 20)
-                    .accessibilityIdentifier("packages.selection.folderMenu")
-                } else if !selectableItems.isEmpty && !importing {
+                if (isPluginLibrary || !selectableItems.isEmpty) && !importing {
                     Button(editing ? "取消" : "选择") {
                         withAnimation(UX.motion(reduceMotion)) {
                             if editing {
