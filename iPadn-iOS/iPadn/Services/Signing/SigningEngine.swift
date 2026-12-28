@@ -1214,10 +1214,10 @@ enum SigningEngine {
         }
         let actualMainID = try readBundleIdentifier(at: appURL)
         guard actualMainID == effectiveBundleID else {
-            throw SigningEngineError.signFailed("签名后主应用 Bundle ID 不一致：预期 \\(effectiveBundleID)，实际 \\(actualMainID)")
+            throw SigningEngineError.signFailed("签名后主应用 Bundle ID 不一致：预期 \(effectiveBundleID)，实际 \(actualMainID)")
         }
         guard bundleID(actualMainID, matches: request.primaryProfileBundleIDPattern) else {
-            throw SigningEngineError.signFailed("主应用 Bundle ID 未被所选描述文件授权：\\(actualMainID)")
+            throw SigningEngineError.signFailed("主应用 Bundle ID 未被所选描述文件授权：\(actualMainID)")
         }
         let executableURL = appURL.appendingPathComponent(executableName)
         guard FileManager.default.fileExists(atPath: executableURL.path),
@@ -1323,7 +1323,7 @@ enum SigningEngine {
         guard !sourceBundleID.isEmpty, !targetBundleID.isEmpty, sourceBundleID != targetBundleID else { return bundleID }
         let prefix = sourceBundleID + "."
         guard bundleID.hasPrefix(prefix) else { return bundleID }
-        return targetBundleID + bundleID.dropFirst(sourceBundleID.count)
+        return targetBundleID + String(bundleID.dropFirst(sourceBundleID.count))
     }
 
     private static func bundleID(_ bundleID: String, matches pattern: String) -> Bool {
