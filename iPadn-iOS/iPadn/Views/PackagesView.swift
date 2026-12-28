@@ -290,7 +290,7 @@ struct PackagesView: View {
     private var allEmpty: Bool { originalCount == 0 && outputCount == 0 && !service.isRunning && !importing && importedIDs.isEmpty }
     private var hasVisibleItems: Bool {
         if isZIPLibrary { return !filteredZips.isEmpty }
-        if isPluginLibrary { return !filteredPlugins.isEmpty }
+        if isPluginLibrary { return !filteredPlugins.filter { $0.pluginFolder == selectedPluginFolder }.isEmpty }
         if products { return !(outputs.isEmpty && filteredOrphans.isEmpty) }
         #if canImport(TestFlightKit)
         return !(originals.isEmpty && filteredStandalone.isEmpty && filteredTFItems.isEmpty)
@@ -403,10 +403,12 @@ struct PackagesView: View {
             }
             .actionConfirmation(
                 isPresented: $confirmingBatchDelete,
-                title: "删除 \(selection.count) 个应用包？",
-                message: products
-                    ? "只删除所选产物和未关联文件，原始 IPA 和处理记录保留。"
-                    : "将删除所选原始 IPA 及对应下载任务，解密产物和处理记录保留。",
+                title: "删除 \(selection.count) 个文件？",
+                message: isPluginLibrary || isZIPLibrary
+                    ? "将删除所选文件及对应下载任务。"
+                    : (products
+                        ? "只删除所选产物和未关联文件，原始 IPA 和处理记录保留。"
+                        : "将删除所选原始 IPA 及对应下载任务，解密产物和处理记录保留。"),
                 confirmTitle: "删除所选"
             ) {
                 executeBatchDelete()
