@@ -497,8 +497,6 @@ struct RootView: View {
                         .badge(store.appUpdate != nil ? 1 : 0)
                         .tag(TabID.accounts)
                 }
-                .toolbarBackground(.visible, for: .tabBar)
-                .toolbarBackground(.ultraThinMaterial, for: .tabBar)
                 .background {
                     TabReselectScroll(
                         selected: tabs.selection,
