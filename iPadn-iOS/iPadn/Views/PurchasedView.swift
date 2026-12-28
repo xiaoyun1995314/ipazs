@@ -222,7 +222,7 @@ struct PurchasedView: View {
         }
         .navigationDestination(isPresented: $showLogin) { LoginView() }
         .sheet(item: $share) { file in ShareSheet(items: [file.url]) }
-        .compatibleNavigationDestination(item: $getting) { app in AppDetailView(app: app, autoStart: true) }
+        .compatibleNavigationDestination(item: $getting) { app in AppDetailView(app: app) }
         .task(id: apple.activeID) { await store.ensureOwnedLoaded() }
         .toolPage()
         .rootTabBar("已购项目", headerScrolledAway: headerAway)
