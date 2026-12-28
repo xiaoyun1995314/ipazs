@@ -14,6 +14,9 @@ struct DecryptDetailView: View {
     @State private var presentation: PackageFilePresentation?
     @State private var deletion: String?
     @State private var unverifiedExport: PackageFilePresentation.Kind?
+    @State private var signingJob: DownloadJob?
+    @State private var signingSourceURL: URL?
+    @State private var showingSigning = false
 
     private var record: DecryptRecord? { records.records.first { $0.id == recordID } }
     private var live: Bool { service.activeRecordID == recordID && service.isRunning }
@@ -87,6 +90,12 @@ struct DecryptDetailView: View {
             }
         }
         .packageFilePresenter($presentation)
+        .sheet(isPresented: $showingSigning) {
+            if let signingJob, let signingSourceURL {
+                SigningSignView(job: signingJob, sourceIPAURL: signingSourceURL)
+                    .sheetNotice()
+            }
+        }
         .actionConfirmation(
             isPresented: Binding(get: { deletion != nil }, set: { if !$0 { deletion = nil } }),
             title: deletion == "output" ? "删除产物文件？" : "移除处理记录？",
@@ -249,19 +258,30 @@ struct DecryptDetailView: View {
         if style == .success || record.state == .plain {
             if exportURL(record) != nil {
                 VStack(spacing: 10) {
-                    Button {
-                        export(record, kind: .save)
-                    } label: {
-                        Text(record.state == .plain ? "保存原始 IPA" : "保存到文件").frame(maxWidth: .infinity)
+                    if record.state == .plain {
+                        Button {
+                            export(record, kind: .save)
+                        } label: {
+                            Text("保存原始 IPA").frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(PrimaryButtonStyle())
+                        .disabled(service.isRunning)
+                        .accessibilityIdentifier("detail.export")
+                    } else {
+                        Button {
+                            beginSigning(record)
+                        } label: {
+                            Text("签名").frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(PrimaryButtonStyle())
+                        .disabled(service.isRunning || ui.currentOutput(record) == nil)
+                        .accessibilityIdentifier("detail.sign")
                     }
-                    .buttonStyle(PrimaryButtonStyle())
-                    .disabled(service.isRunning)
-                    .accessibilityIdentifier("detail.export")
 
                     Button {
                         export(record, kind: .share)
                     } label: {
-                        Label("分享 IPA", systemImage: "square.and.arrow.up")
+                        Label("分享保存IPA", systemImage: "square.and.arrow.up")
                     }
                     .font(.subheadline.weight(.medium))
                     .buttonStyle(.borderless)
@@ -460,6 +480,21 @@ struct DecryptDetailView: View {
     private func sourceJob(_ record: DecryptRecord) -> DownloadJob? { ui.job(for: record, manager: manager) }
     private func exportURL(_ record: DecryptRecord) -> URL? {
         record.state == .plain ? ui.source(for: record, manager: manager) : ui.currentOutput(record)
+    }
+
+    private func beginSigning(_ record: DecryptRecord) {
+        guard let output = ui.currentOutput(record),
+              FileManager.default.fileExists(atPath: output.path) else {
+            store.errorMessage = AppText.text("解密产物不存在，请重新解密后再签名。")
+            return
+        }
+        guard let job = sourceJob(record) else {
+            store.errorMessage = AppText.text("无法读取这份 IPA 的应用信息，请从 IPA 项目重新导入后再签名。")
+            return
+        }
+        signingJob = job
+        signingSourceURL = output
+        showingSigning = true
     }
 
     private func export(_ record: DecryptRecord, kind: PackageFilePresentation.Kind) {
