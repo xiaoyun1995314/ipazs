@@ -1943,8 +1943,8 @@ final class ToolStore: ObservableObject {
         guard !candidates.isEmpty else { return nil }
         let explicitExt = versionID?.trimmingCharacters(in: .whitespacesAndNewlines)
         let targetExt = (explicitExt?.isEmpty == false ? explicitExt : nil)
+            ?? (versionID == nil ? resolvedLatestVersionID(appID: app.id, platform: platform) : nil)
             ?? (app.externalVersionID?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 }
-            ?? resolvedLatestVersionID(appID: app.id, platform: platform)
 
         let matched: [DownloadJob]
         if let targetExt {
