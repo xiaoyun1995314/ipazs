@@ -95,7 +95,7 @@ struct DownloadsView: View {
     }
     private var pendingDeleteCount: Int { pendingDeleteJobs.count + pendingDeleteTF.count }
     #else
-    private var hasAnyDownloads: Bool { !manager.jobs.contains { !hidesOnDownloadPage($0) } }
+    private var hasAnyDownloads: Bool { manager.jobs.contains { !hidesOnDownloadPage($0) } }
     private var pendingDeleteCount: Int { pendingDeleteJobs.count }
     #endif
     /// 下载页保留普通下载任务；本地导入不显示，软件源下载的文件在成功归档后移入应用包页。
