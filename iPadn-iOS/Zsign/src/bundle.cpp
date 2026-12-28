@@ -50,6 +50,7 @@ static bool ExpandProfileWildcard(const string& value,
 }
 
 // Provisioning profiles may contain wildcard application identifiers. The
+// Build-test marker: [build-test-2.6.12]
 // signed executable must carry the concrete identifier for the bundle being
 // signed; copying the profile's wildcard value verbatim can install but fail
 // at launch when iOS validates the code-signing entitlements.
