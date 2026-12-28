@@ -330,7 +330,12 @@ struct AppDetailView: View {
     }
 
     @ViewBuilder private var primaryButton: some View {
-        if store.settings.store.platform.supportsIPA {
+        if autoStart && downloadLoading && store.settings.store.platform.supportsIPA {
+            HStack(spacing: 10) {
+                ProgressRing(progress: nil)
+                Text("正在准备…").font(.caption).foregroundStyle(.secondary)
+            }
+        } else if store.settings.store.platform.supportsIPA {
             if apple.active == nil {
                 RowCapsule(title: "登录", filled: true) { showLogin = true }
             } else {
