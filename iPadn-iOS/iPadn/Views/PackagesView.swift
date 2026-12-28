@@ -446,7 +446,29 @@ struct PackagesView: View {
                 }
             }
             .overlay(alignment: .bottomTrailing) {
-                if !selectableItems.isEmpty && !importing {
+                if isPluginLibrary && !isViewingPluginFolder && !importing {
+                    Menu {
+                        Button {
+                            pendingFolderRename = nil
+                            folderNameInput = ""
+                            showingFolderPrompt = true
+                        } label: {
+                            Label("新建文件夹", systemImage: "folder.badge.plus")
+                        }
+                    } label: {
+                        Text("选择")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(UX.tint)
+                            .padding(.horizontal, 22)
+                            .padding(.vertical, 13)
+                            .background(.regularMaterial, in: Capsule())
+                            .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08)))
+                            .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
+                    }
+                    .padding(.trailing, 20)
+                    .padding(.bottom, 20)
+                    .accessibilityIdentifier("packages.selection.folderMenu")
+                } else if !selectableItems.isEmpty && !importing {
                     Button(editing ? "取消" : "选择") {
                         withAnimation(UX.motion(reduceMotion)) {
                             if editing {
@@ -673,14 +695,6 @@ struct PackagesView: View {
                                 }
                             }
                         }
-                    }
-                    Button {
-                        pendingFolderRename = nil
-                        folderNameInput = ""
-                        showingFolderPrompt = true
-                    } label: {
-                        Label("新建文件夹", systemImage: "folder.badge.plus")
-                            .foregroundStyle(UX.tint)
                     }
                 }
             } else {
