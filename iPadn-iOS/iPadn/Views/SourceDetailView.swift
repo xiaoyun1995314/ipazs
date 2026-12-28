@@ -11,7 +11,6 @@ struct SourceDetailView: View {
     let isBuiltin: Bool
     let onRefresh: () -> Void
     var onDelete: (() -> Void)? = nil
-    var onSettings: (() -> Void)? = nil
     let openLink: (SourceApp) -> Void
 
     @State private var browsing: BrowserLink?
@@ -56,10 +55,8 @@ struct SourceDetailView: View {
                 }
                 .disabled(busy)
             }
-            ToolbarItem(placement: .topBarTrailing) {
-                if isBuiltin {
-                    Button { onSettings?() } label: { Image(systemName: "gearshape") }
-                } else {
+            if !isBuiltin {
+                ToolbarItem(placement: .topBarTrailing) {
                     Button(role: .destructive) { confirmDelete = true } label: { Image(systemName: "trash") }
                 }
             }
