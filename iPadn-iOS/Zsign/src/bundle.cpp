@@ -21,6 +21,94 @@ bool ZBundle::IsSignPathSkipped(const std::string& path)
 	return false;
 }
 
+static bool HasStringPrefix(const string& value, const string& prefix)
+{
+	return value.size() >= prefix.size() &&
+		value.compare(0, prefix.size(), prefix) == 0;
+}
+
+static bool ExpandProfileWildcard(const string& value,
+								  const string& appIdentifierPrefix,
+								  const string& bundleId,
+								  string& expanded)
+{
+	const string prefix = appIdentifierPrefix + ".";
+	if (!HasStringPrefix(value, prefix)) return false;
+	const string pattern = value.substr(prefix.size());
+	if (pattern == "*") {
+		expanded = prefix + bundleId;
+		return true;
+	}
+	if (!pattern.empty() && pattern[pattern.size() - 1] == '*') {
+		const string fixed = pattern.substr(0, pattern.size() - 1);
+		if (HasStringPrefix(bundleId, fixed)) {
+			expanded = prefix + bundleId;
+			return true;
+		}
+	}
+	return false;
+}
+
+// Provisioning profiles may contain wildcard application identifiers. The
+// signed executable must carry the concrete identifier for the bundle being
+// signed; copying the profile's wildcard value verbatim can install but fail
+// at launch when iOS validates the code-signing entitlements.
+static bool NormalizeBundleEntitlements(ZSignAsset* signAsset, const string& bundleId)
+{
+	if (NULL == signAsset || signAsset->m_strEntitleData.empty()) return true;
+
+	jvalue entitlements;
+	if (!entitlements.read_plist(signAsset->m_strEntitleData)) {
+		ZLog::Error(">>> Can't parse signing entitlements!\\n");
+		return false;
+	}
+
+	const string applicationIdentifier = entitlements["application-identifier"].as_cstr();
+	const size_t separator = applicationIdentifier.find('.');
+	if (separator == string::npos || separator == 0 || separator + 1 >= applicationIdentifier.size()) {
+		ZLog::Error(">>> Provisioning entitlements have no valid application-identifier!\\n");
+		return false;
+	}
+	const string appIdentifierPrefix = applicationIdentifier.substr(0, separator);
+	const string appIdentifierPattern = applicationIdentifier.substr(separator + 1);
+	const bool matches = appIdentifierPattern == "*" ||
+		(!appIdentifierPattern.empty() && appIdentifierPattern[appIdentifierPattern.size() - 1] == '*'
+			? HasStringPrefix(bundleId, appIdentifierPattern.substr(0, appIdentifierPattern.size() - 1))
+			: appIdentifierPattern == bundleId);
+	if (!matches) {
+		ZLog::ErrorV(">>> Provisioning application-identifier does not cover bundle: %s / %s\\n",
+					 applicationIdentifier.c_str(), bundleId.c_str());
+		return false;
+	}
+
+	entitlements["application-identifier"] = appIdentifierPrefix + "." + bundleId;
+
+	// Expand wildcard keychain groups only when they cover this bundle. Explicit
+	// shared groups remain untouched.
+	jvalue& keychainGroups = entitlements["keychain-access-groups"];
+	if (keychainGroups.is_array()) {
+		for (size_t i = 0; i < keychainGroups.size(); ++i) {
+			const string group = keychainGroups[i].as_cstr();
+			string expanded;
+			if (ExpandProfileWildcard(group, appIdentifierPrefix, bundleId, expanded)) {
+				keychainGroups[i] = expanded;
+			}
+		}
+	}
+
+	// This profile entitlement is also commonly emitted as TEAMID.*.
+	if (entitlements.has("com.apple.developer.ubiquity-kvstore-identifier")) {
+		const string ubiquity = entitlements["com.apple.developer.ubiquity-kvstore-identifier"].as_cstr();
+		string expanded;
+		if (ExpandProfileWildcard(ubiquity, appIdentifierPrefix, bundleId, expanded)) {
+			entitlements["com.apple.developer.ubiquity-kvstore-identifier"] = expanded;
+		}
+	}
+
+	entitlements.style_write_plist(signAsset->m_strEntitleData);
+	return true;
+}
+
 ZBundle::ZBundle()
 {
 	m_pSignAsset = NULL;
@@ -622,6 +710,20 @@ bool ZBundle::SignFolder(ZSignAsset* pSignAsset,
 		if (!ModifyBundleInfo(strBundleId, strBundleVersion, strDisplayName)) {
 			return false;
 		}
+	}
+
+	// Resolve wildcard profile entitlements against this exact app/extension ID
+	// before generating its CodeDirectory. Each nested target is signed in its
+	// own Zsign invocation and therefore receives its own concrete identifier.
+	jvalue appInfo;
+	if (!appInfo.read_plist_from_file("%s/Info.plist", m_strAppFolder.c_str())) {
+		ZLog::ErrorV(">>> Can't read bundle Info.plist for entitlement normalization: %s\\n", m_strAppFolder.c_str());
+		return false;
+	}
+	const string effectiveBundleId = appInfo["CFBundleIdentifier"].as_cstr();
+	if (effectiveBundleId.empty() || !NormalizeBundleEntitlements(pSignAsset, effectiveBundleId)) {
+		ZLog::ErrorV(">>> Can't normalize signing entitlements for bundle: %s\\n", m_strAppFolder.c_str());
+		return false;
 	}
 
 	ZFile::RemoveFileV("%s/embedded.mobileprovision", m_strAppFolder.c_str());
