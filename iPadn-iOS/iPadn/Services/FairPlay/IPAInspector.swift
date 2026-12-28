@@ -217,10 +217,11 @@ enum IPAInspector {
         let magicBE = (UInt32(data[0]) << 24) | (UInt32(data[1]) << 16)
             | (UInt32(data[2]) << 8) | UInt32(data[3])
 
-        // Thin, little endian (arm64 / armv7).
-        if magicLE == 0xFEEDFACF || magicLE == 0xFEEDFACE {
-            let is64 = magicLE == 0xFEEDFACF
-            let headerSize = is64 ? 32 : 28
+        // Match MachOScan: only 64-bit thin binaries are in the supported
+        // FairPlay processing scope. Legacy 32-bit binaries are not decrypted.
+        if magicLE == 0xFEEDFACF {
+            let is64 = true
+            let headerSize = 32
             guard data.count >= headerSize else { return .needMore(headerSize) }
             // mach_header_64: magic, cputype, cpusubtype, filetype, ncmds(16), sizeofcmds(20).
             guard let sizeofcmds = data.le32(20), sizeofcmds <= UInt32(maxLoadCommands - headerSize) else { return nil }
