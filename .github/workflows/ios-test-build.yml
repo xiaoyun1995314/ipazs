@@ -4,7 +4,7 @@ name: Build ipazs (test only)
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, '开发液态玻璃']
 
 permissions:
   contents: read
