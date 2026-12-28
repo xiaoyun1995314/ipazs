@@ -313,11 +313,11 @@ private struct StoreActionPhaseHost: View {
         case .pausing, .processing:
             return .processing
         case .paused:
-            return .capsule(title: "继续", filled: false, enabled: true)
+            return .downloading(liveJob.progress)
         case .failed:
             return .capsule(title: "重试", filled: false, enabled: true)
         case .completed:
-            if job.canInstallOnCurrentDevice {
+            if job.rawFormat == nil {
                 return .capsule(title: "安装", filled: filled, enabled: true)
             }
             return .capsule(title: "已完成", filled: false, enabled: true)
@@ -336,7 +336,7 @@ private struct StoreActionPhaseHost: View {
         case .pausing, .processing: return AppText.text("正在处理")
         case .paused: return AppText.text("继续")
         case .failed: return AppText.text("重试")
-        case .completed: return job.canInstallOnCurrentDevice ? AppText.text("安装") : AppText.text("已完成")
+        case .completed: return job.rawFormat == nil ? AppText.text("安装") : AppText.text("已完成")
         }
     }
 
@@ -353,7 +353,7 @@ private struct StoreActionPhaseHost: View {
             alignment: alignment,
             insideNavigationLink: insideNavigationLink,
             showsStopSquare: false,
-            ringSymbol: "pause.fill",
+            ringSymbol: job?.status == .paused ? "play.fill" : "pause.fill",
             usesSpinningProcessingRing: true,
             accessibilityLabelText: accessibilityLabelText,
             accessibilityValueText: accessibilityValueText,
