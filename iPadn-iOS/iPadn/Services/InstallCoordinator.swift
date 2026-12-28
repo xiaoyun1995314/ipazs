@@ -171,10 +171,14 @@ final class InstallCoordinator {
                 // actual version from the signed IPA instead of passing an empty string.
                 let packageInfo = try PackageService.inspect(signed)
                 let version = packageInfo.version.trimmingCharacters(in: .whitespacesAndNewlines)
+                let actualBundleID = packageInfo.bundleID.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !version.isEmpty else {
                     throw InstallFailure(message: AppText.text("安装包缺少版本号，无法生成安装链接。"), retryable: false)
                 }
-                let job = DownloadJob(app: StoreApp(id: bundleID, name: name, bundleID: bundleID, version: version), status: .completed)
+                guard !actualBundleID.isEmpty else {
+                    throw InstallFailure(message: AppText.text("签名后的安装包缺少有效 Bundle ID，无法生成安装链接。"), retryable: false)
+                }
+                let job = DownloadJob(app: StoreApp(id: actualBundleID, name: name, bundleID: actualBundleID, version: version), status: .completed)
                 let installURL = try await installation.automaticInstallURL(job: job, file: signed)
                 let opened = await UIApplication.shared.open(installURL)
                 guard opened else {
