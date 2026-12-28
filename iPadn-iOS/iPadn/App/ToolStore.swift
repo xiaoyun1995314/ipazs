@@ -1960,7 +1960,16 @@ final class ToolStore: ObservableObject {
                 matched = candidates
             }
         }
-        guard let best = matched.max(by: { lhs, rhs in
+        // Search and Purchased request the current version without an explicit
+        // version ID. Apple may return a different external version ID from the
+        // listing while resolving DownloadDispatch. Keep the active task visible
+        // for the app instead of leaving its action stuck on the idle "获取" state.
+        // Explicit historical-version requests remain strictly version-matched.
+        let activeMatches = versionID?.isEmpty != false
+            ? candidates.filter { [.queued, .running, .pausing, .processing, .paused].contains($0.status) }
+            : []
+        let preferred = matched.isEmpty ? activeMatches : matched
+        guard let best = preferred.max(by: { lhs, rhs in
             Self.jobPriorityRank(lhs.status) < Self.jobPriorityRank(rhs.status)
         }) else {
             return nil
