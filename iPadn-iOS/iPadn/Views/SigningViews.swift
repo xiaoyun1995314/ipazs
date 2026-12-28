@@ -1484,12 +1484,15 @@ struct SigningSignView: View {
                         Button("分享", systemImage: "square.and.arrow.up") {
                             share(resultURL, kind: .share)
                         }
-                        Button("保存导出", systemImage: "folder") {
-                            share(resultURL, kind: .save)
-                        }
-                        if processingMode == .sign && installAvailable {
-                            Button("安装", systemImage: "arrow.down.circle") {
-                                install(resultURL)
+                        if processingMode == .sign {
+                            if installAvailable {
+                                Button("安装", systemImage: "arrow.down.circle") {
+                                    install(resultURL)
+                                }
+                            }
+                        } else {
+                            Button("保存导出", systemImage: "folder") {
+                                share(resultURL, kind: .save)
                             }
                         }
                     }
