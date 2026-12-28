@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import ZIPFoundation
 
 /// Where a package came from. Display only: the install decision never branches on it.
 enum PackageSource: String, CaseIterable {
@@ -193,17 +194,33 @@ final class InstallCoordinator {
             .appendingPathComponent(package.deletingPathExtension().lastPathComponent + "-signed.ipa")
     }
 
-    /// 包自身是否已签名（查签名痕迹，不依赖文件名）
+    /// 包自身是否已签名。IPA 是 ZIP 容器，必须检查压缩包内部的 App 签名文件。
     nonisolated static func appearsSigned(_ package: URL) -> Bool {
         let fm = FileManager.default
-        let dir = package.deletingLastPathComponent()
-        let probes = [
-            dir.appendingPathComponent("embedded.mobileprovision"),
-            dir.appendingPathComponent("_CodeSignature/CodeResources"),
-            package.appendingPathComponent("embedded.mobileprovision"),
-            package.appendingPathComponent("_CodeSignature/CodeResources"),
-        ]
-        return probes.contains { fm.fileExists(atPath: $0.path) }
+
+        // 兼容传入已解包的 .app 目录。
+        if (try? package.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
+            let probes = [
+                package.appendingPathComponent("embedded.mobileprovision"),
+                package.appendingPathComponent("_CodeSignature/CodeResources"),
+            ]
+            return probes.contains { fm.fileExists(atPath: $0.path) }
+        }
+
+        // IPA 内的签名痕迹位于 Payload/<名称>.app/ 下，而不是 IPA 文件系统路径下。
+        guard let archive = try? ZIPFoundation.Archive(url: package, accessMode: .read) else {
+            return false
+        }
+        for entry in archive {
+            let path = entry.path
+            guard path.hasPrefix("Payload/"),
+                  path.contains(".app/") else { continue }
+            if path.hasSuffix(".app/embedded.mobileprovision")
+                || path.hasSuffix(".app/_CodeSignature/CodeResources") {
+                return true
+            }
+        }
+        return false
     }
 
     /// 解析真正已签名的包：先看自己，再回退 -signed 兄弟文件
