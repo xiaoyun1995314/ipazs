@@ -51,6 +51,11 @@ struct SigningCertificatesView: View {
     @State private var signedApps: [URL: StoreApp] = [:]
     @State private var signedIcons: [URL: URL] = [:]
     @State private var credentialTab: CredentialTab = .certificates
+    @State private var selectionMode = false
+    @State private var selectedSignedURLs = Set<URL>()
+    @State private var selectedCertificateIDs = Set<UUID>()
+    @State private var selectedProfileIDs = Set<UUID>()
+    @State private var confirmingBatchDelete = false
 
     private enum CredentialTab: Hashable {
         case certificates
@@ -99,7 +104,46 @@ struct SigningCertificatesView: View {
             }
         }
             .toolPage()
-            .navigationTitle(embedded ? "签名中心" : (mode?.title ?? "签名证书"))
+            .safeAreaInset(edge: .bottom) {
+                if embedded && selectionMode {
+                    HStack(spacing: 0) {
+                        Button("全选") { selectAllVisibleItems() }
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                        Rectangle().fill(Color.primary.opacity(0.12)).frame(width: 1, height: 24)
+                        Button("删除 (\\(selectedCount))", systemImage: "trash", role: .destructive) {
+                            confirmingBatchDelete = true
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .disabled(selectedCount == 0)
+                    }
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .background(.regularMaterial, in: Capsule())
+                    .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08)))
+                    .padding(.horizontal, 16).padding(.vertical, 8)
+                }
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if embedded && canSelectItems {
+                    Button(selectionMode ? "取消" : "选择") {
+                        selectionMode.toggle()
+                        if !selectionMode { clearSelection() }
+                        UX.feedback()
+                    }
+                    .font(.body.weight(.semibold)).foregroundStyle(UX.tint)
+                    .padding(.horizontal, 22).padding(.vertical, 13)
+                    .background(.regularMaterial, in: Capsule())
+                    .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08)))
+                    .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
+                    .padding(.trailing, 20).padding(.bottom, selectionMode ? 78 : 20)
+                }
+            }
+            .actionConfirmation(isPresented: $confirmingBatchDelete,
+                                title: "确定删除选中的 \\(selectedCount) 项？",
+                                message: "删除后无法恢复，请谨慎操作。",
+                                confirmTitle: "删除所选", destructive: true) {
+                deleteSelectedItems()
+            }
+            .navigationTitle(embedded ? (selectionMode ? "已选 \\(selectedCount) 项" : "签名中心") : (mode?.title ?? "签名证书"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if !embedded {
@@ -231,7 +275,11 @@ struct SigningCertificatesView: View {
     private func certificateRow(_ certificate: SigningCertificate) -> some View {
         let selected = signing.selectedCertificateID == certificate.id
         return Button {
-            signing.selectCertificate(certificate.id)
+            if selectionMode && embedded {
+                if !selectedCertificateIDs.insert(certificate.id).inserted { selectedCertificateIDs.remove(certificate.id) }
+            } else {
+                signing.selectCertificate(certificate.id)
+            }
             UX.feedback()
         } label: {
             HStack(spacing: 12) {
@@ -248,16 +296,18 @@ struct SigningCertificatesView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                if selected {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(UX.tint)
+                if selectionMode && embedded {
+                    Image(systemName: selectedCertificateIDs.contains(certificate.id) ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(selectedCertificateIDs.contains(certificate.id) ? UX.tint : .secondary)
+                } else {
+                    if selected {
+                        Image(systemName: "checkmark.circle.fill").foregroundStyle(UX.tint)
+                    }
+                    Button(role: .destructive) {
+                        deletingCertificate = certificate
+                    } label: { Image(systemName: "trash") }
+                    .buttonStyle(.borderless)
                 }
-                Button(role: .destructive) {
-                    deletingCertificate = certificate
-                } label: {
-                    Image(systemName: "trash")
-                }
-                .buttonStyle(.borderless)
             }
         }
     }
@@ -291,7 +341,11 @@ struct SigningCertificatesView: View {
     private func profileRow(_ profile: SigningProfile) -> some View {
         let selected = signing.selectedProfileID == profile.id
         return Button {
-            signing.selectProfile(profile.id)
+            if selectionMode && embedded {
+                if !selectedProfileIDs.insert(profile.id).inserted { selectedProfileIDs.remove(profile.id) }
+            } else {
+                signing.selectProfile(profile.id)
+            }
             UX.feedback()
         } label: {
             HStack(spacing: 12) {
@@ -310,16 +364,14 @@ struct SigningCertificatesView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                if selected {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(UX.tint)
+                if selectionMode && embedded {
+                    Image(systemName: selectedProfileIDs.contains(profile.id) ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(selectedProfileIDs.contains(profile.id) ? UX.tint : .secondary)
+                } else {
+                    if selected { Image(systemName: "checkmark.circle.fill").foregroundStyle(UX.tint) }
+                    Button(role: .destructive) { deletingProfile = profile } label: { Image(systemName: "trash") }
+                        .buttonStyle(.borderless)
                 }
-                Button(role: .destructive) {
-                    deletingProfile = profile
-                } label: {
-                    Image(systemName: "trash")
-                }
-                .buttonStyle(.borderless)
             }
         }
     }
@@ -349,6 +401,11 @@ struct SigningCertificatesView: View {
         let displayName = app?.name.isEmpty == false ? app!.name : file.url.deletingPathExtension().lastPathComponent
         let subtitle = app?.version.isEmpty == false ? "版本 " + app!.version : file.detail
         return HStack(alignment: .center, spacing: 14) {
+            if selectionMode && embedded {
+                Image(systemName: selectedSignedURLs.contains(file.url) ? "checkmark.circle.fill" : "circle")
+                    .font(.title2).foregroundStyle(selectedSignedURLs.contains(file.url) ? UX.tint : .secondary)
+                    .onTapGesture { toggleSignedSelection(file.url) }
+            }
             AppIcon(url: signedIcons[file.url], size: 64)
             VStack(alignment: .leading, spacing: 3) {
                 Text(verbatim: displayName)
@@ -360,14 +417,15 @@ struct SigningCertificatesView: View {
                     .lineLimit(1)
             }
             Spacer()
-            if installingSigned == file.url {
-                ProgressView().frame(width: 30, height: 30)
-            } else {
-                Button("安装") { installSigned(file) }
-                    .font(.subheadline.weight(.semibold))
-                    .disabled(installingSigned != nil)
+            if !selectionMode {
+                if installingSigned == file.url {
+                    ProgressView().frame(width: 30, height: 30)
+                } else {
+                    Button("安装") { installSigned(file) }
+                        .font(.subheadline.weight(.semibold)).disabled(installingSigned != nil)
+                }
             }
-            Menu {
+            if !selectionMode { Menu {
                 Button("分享", systemImage: "square.and.arrow.up") {
                     export(file.url, kind: .share)
                 }
@@ -381,6 +439,11 @@ struct SigningCertificatesView: View {
                 Image(systemName: "ellipsis.circle")
             }
             .disabled(installingSigned != nil)
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            if selectionMode && embedded { toggleSignedSelection(file.url) }
         }
         .padding(.vertical, 4)
         .confirmationDialog("删除这个签名包？", isPresented: Binding(
@@ -426,6 +489,52 @@ struct SigningCertificatesView: View {
                 store.errorMessage = error.localizedDescription
             }
         }
+    }
+
+    private var canSelectItems: Bool {
+        if mode == .signed { return !signedFiles.isEmpty }
+        if mode == .certificates {
+            return credentialTab == .certificates ? !signing.certificates.isEmpty : !signing.profiles.isEmpty
+        }
+        return false
+    }
+
+    private var selectedCount: Int {
+        if mode == .signed { return selectedSignedURLs.count }
+        if mode == .certificates { return credentialTab == .certificates ? selectedCertificateIDs.count : selectedProfileIDs.count }
+        return 0
+    }
+
+    private func clearSelection() {
+        selectedSignedURLs.removeAll()
+        selectedCertificateIDs.removeAll()
+        selectedProfileIDs.removeAll()
+    }
+
+    private func selectAllVisibleItems() {
+        if mode == .signed { selectedSignedURLs = Set(signedFiles.map(\\.url)) }
+        else if mode == .certificates && credentialTab == .certificates { selectedCertificateIDs = Set(signing.certificates.map(\\.id)) }
+        else if mode == .certificates { selectedProfileIDs = Set(signing.profiles.map(\\.id)) }
+    }
+
+    private func toggleSignedSelection(_ url: URL) {
+        if !selectedSignedURLs.insert(url).inserted { selectedSignedURLs.remove(url) }
+    }
+
+    private func deleteSelectedItems() {
+        if mode == .signed {
+            for url in selectedSignedURLs { try? FileManager.default.removeItem(at: url) }
+            selectedSignedURLs.removeAll()
+            refreshSigned()
+        } else if mode == .certificates && credentialTab == .certificates {
+            for item in signing.certificates where selectedCertificateIDs.contains(item.id) { signing.deleteCertificate(item) }
+            selectedCertificateIDs.removeAll()
+        } else if mode == .certificates {
+            for item in signing.profiles where selectedProfileIDs.contains(item.id) { signing.deleteProfile(item) }
+            selectedProfileIDs.removeAll()
+        }
+        selectionMode = false
+        store.infoMessage = AppText.text("已删除所选项目")
     }
 
     // MARK: 导入处理
