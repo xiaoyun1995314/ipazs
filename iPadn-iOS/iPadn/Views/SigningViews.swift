@@ -1565,8 +1565,11 @@ struct SigningSignView: View {
         guard let certificate = signing.selectedCertificate,
               signing.password(for: certificate) != nil,
               FileManager.default.fileExists(atPath: signing.certificateURL(for: certificate).path) else { return false }
-        let targetBundleID = customBundleID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            ? job.app.bundleID : customBundleID.trimmingCharacters(in: .whitespacesAndNewlines)
+        // 与 startSigning() 保持一致：优先读取 IPA 内真实 Bundle ID，
+        // 避免下载记录中的 Bundle ID 与 IPA 内容不一致时错误禁用签名按钮。
+        let sourceBundleID = (try? PackageService.inspect(ipaURL))?.bundleID ?? job.app.bundleID
+        let customID = customBundleID.trimmingCharacters(in: .whitespacesAndNewlines)
+        let targetBundleID = customID.isEmpty ? sourceBundleID : customID
         return signing.compatibleProfiles(with: certificate).contains { $0.covers(bundleID: targetBundleID) }
     }
 
