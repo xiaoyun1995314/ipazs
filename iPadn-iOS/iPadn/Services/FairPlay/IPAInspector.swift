@@ -235,13 +235,22 @@ enum IPAInspector {
             let is64 = magicBE == 0xCAFEBABF
             guard data.count >= 8, let count = data.be32(4) else { return nil }
             let stride = is64 ? 32 : 20
-            guard count > 0, count <= 32 else { return nil }
+            // Match MachOScan/FairPlayCore: only 64-bit slices are eligible for
+            // FairPlay processing on supported iOS devices. Counting legacy
+            // 32-bit slices here creates a false "still encrypted" result because
+            // the decryptor deliberately does not process those architectures.
+            guard count > 0, count <= 64 else { return nil }
             let tableSize = 8 + Int(count) * stride
             guard tableSize <= maxLoadCommands else { return nil }
             if data.count < tableSize { return .needMore(tableSize) }
             var slices: [FatSlice] = []
             for index in 0..<Int(count) {
                 let base = 8 + index * stride
+                guard let cpuType = data.be32(base) else { return nil }
+                // Keep the same architecture scope as MachOScan: 64-bit slices
+                // only. A FAT package may also carry obsolete 32-bit slices whose
+                // cryptid is intentionally outside the decryptor's processing path.
+                guard (cpuType & 0x0100_0000) != 0 else { continue }
                 let offset64: UInt64? = is64 ? data.be64(base + 8) : data.be32(base + 8).map(UInt64.init)
                 let size64: UInt64? = is64 ? data.be64(base + 16) : data.be32(base + 12).map(UInt64.init)
                 guard let offset64, let size64, size64 > 0, offset64 > 0,
