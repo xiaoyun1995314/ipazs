@@ -1625,6 +1625,7 @@ struct SigningSignView: View {
                 ipaURL: target.url,
                 certificateURL: certificateURL,
                 profileURL: profileURL,
+                primaryProfileBundleIDPattern: profile.bundleIDPattern,
                 password: password,
                 sourceName: target.name,
                 bundleIdentifier: batchSigningEnabled ? "" : bundleID,

@@ -102,6 +102,23 @@ enum SigningEngine {
         }
         try fm.createDirectory(at: request.outputDirectory, withIntermediateDirectories: true)
 
+        // Never sign an IPA whose FairPlay state is encrypted or cannot be verified.
+        // Signing such a package can produce an installable IPA that immediately exits on launch.
+        let encryptionCheck = IPAInspector.inspect(url: request.ipaURL)
+        switch encryptionCheck.state {
+        case .plain:
+            break
+        case .encrypted:
+            throw SigningEngineError.signFailed(
+                "IPA 仍有 \(encryptionCheck.encryptedCount) 个 Mach-O 文件处于 FairPlay 加密状态，请先完成解密并通过校验后再签名。"
+            )
+        case .unknown:
+            let detail = encryptionCheck.note.map { "（\($0)）" } ?? ""
+            throw SigningEngineError.signFailed(
+                "无法确认 IPA 是否已完整解密\(detail)，为避免生成安装后闪退的安装包，已阻止签名。"
+            )
+        }
+
         let tempRoot = fm.temporaryDirectory
             .appendingPathComponent("Signing-\(UUID().uuidString)", isDirectory: true)
         let workRoot = tempRoot.appendingPathComponent("work", isDirectory: true)
@@ -122,6 +139,16 @@ enum SigningEngine {
             throw SigningEngineError.noPayload
         }
         onUpdate(SigningProgress(phase: "定位", progress: 0.30, detail: appURL.lastPathComponent))
+
+        let sourceBundleID = try readBundleIdentifier(at: appURL)
+        let effectiveBundleID = request.bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? sourceBundleID
+            : request.bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard bundleID(effectiveBundleID, matches: request.primaryProfileBundleIDPattern) else {
+            throw SigningEngineError.signFailed(
+                "所选描述文件不适用于当前 APP。\nAPP Bundle ID：\(effectiveBundleID)\n描述文件授权：\(request.primaryProfileBundleIDPattern.isEmpty ? "未提供授权规则" : request.primaryProfileBundleIDPattern)\n请更换覆盖该 Bundle ID 的描述文件后重新签名。"
+            )
+        }
 
         // 两种处理模式统一顺序：先移除用户勾选的原包插件，再准备并注入新插件。
         try removeEmbeddedPlugins(request.embeddedPluginsToRemove, from: appURL)
@@ -1263,13 +1290,20 @@ enum SigningEngine {
 
     /// 为嵌套 App/Extension 选择能覆盖其 Bundle ID 的描述文件。
     /// 主应用描述文件也参与匹配，但不会被强行套用到不匹配的扩展。
+    private static func bundleID(_ bundleID: String, matches pattern: String) -> Bool {
+        let normalized = pattern.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalized.isEmpty else { return false }
+        if normalized == "*" { return true }
+        if normalized.hasSuffix("*") {
+            return bundleID.hasPrefix(String(normalized.dropLast()))
+        }
+        return normalized == bundleID
+    }
+
     private static func profileURL(for bundleID: String, request: SigningRequest) throws -> URL {
         var candidates: [(pattern: String, url: URL)] = []
         if !request.primaryProfileBundleIDPattern.isEmpty {
             candidates.append((request.primaryProfileBundleIDPattern, request.profileURL))
-        } else {
-            // 兼容签名中心其他既有入口：未提供主规则时保持旧版统一描述文件行为。
-            candidates.append(("*", request.profileURL))
         }
         for (pattern, path) in request.profileURLsByBundleIDPattern {
             candidates.append((pattern, URL(fileURLWithPath: path)))

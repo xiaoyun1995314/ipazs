@@ -47,7 +47,7 @@ final class FairPlayService: ObservableObject {
 
     var isRunning: Bool { phase == .running }
 
-    var canExport: Bool { resultURL != nil && phase != .running }
+    var canExport: Bool { resultURL != nil && phase == .finished && verification?.isClean == true }
 
     /// Starts a run; ignored while another one is in flight.
     func start(source: URL, displayName: String,
@@ -125,8 +125,8 @@ final class FairPlayService: ObservableObject {
             let allLogTexts = recordedLines.map(\.text)
             switch outcome {
             case .success(let value):
-                self.resultURL = value.outputURL
                 self.verification = value.verification
+                self.resultURL = value.verification?.isClean == true ? value.outputURL : nil
                 self.counts = (value.decrypted, value.plain, value.failed)
                 self.fraction = 1
                 self.step = "完成"

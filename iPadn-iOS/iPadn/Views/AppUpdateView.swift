@@ -374,6 +374,7 @@ struct AppUpdateView: View {
             ipaURL: package,
             certificateURL: certificateURL,
             profileURL: profileURL,
+            primaryProfileBundleIDPattern: profile.bundleIDPattern,
             password: password,
             sourceName: app.name,
             embedProvision: true,
