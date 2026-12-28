@@ -277,9 +277,6 @@ enum FairPlayDecryptor {
             let primaryFailure = attemptLines.first {
                 $0.localizedCaseInsensitiveContains("cryptid2")
             } ?? attemptLines.first
-            if firstFailure == nil, let primaryFailure {
-                firstFailure = primaryFailure
-            }
             switch status {
             case 0:
                 let countsConsistent = stats.slices_ok == stats.slices_total
@@ -288,7 +285,8 @@ enum FairPlayDecryptor {
                     try? manager.removeItem(at: scratch)
                     failed += 1
                     if firstFailure == nil {
-                        firstFailure = "core result mismatch: decrypted \(stats.slices_ok)/\(stats.slices_total) slices"
+                        firstFailure = primaryFailure
+                            ?? "core result mismatch: decrypted \(stats.slices_ok)/\(stats.slices_total) slices"
                     }
                     log(FairPlayLine(kind: .fail,
                                      text: "core result mismatch: \(stats.slices_ok)/\(stats.slices_total) encrypted slices verified by the decryptor"))
@@ -330,6 +328,7 @@ enum FairPlayDecryptor {
             default:
                 try? manager.removeItem(at: scratch)
                 failed += 1
+                if firstFailure == nil { firstFailure = primaryFailure }
                 let detail = primaryFailure.map { " — \($0)" } ?? ""
                 log(FairPlayLine(kind: .fail, text: "FairPlay refused \(row.path)\(detail)"))
             }

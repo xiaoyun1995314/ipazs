@@ -290,14 +290,22 @@ int fp_parse(const char *path, fp_slice_t *slices, int max, int *count,
             uint32_t ct = 0;
             if (is64) {
                 struct fat_arch_64 fa;
-                if (!fp_pread_full(fd, &fa, sizeof fa, (off_t)p)) break;
+                if (!fp_pread_full(fd, &fa, sizeof fa, (off_t)p)) {
+                    snprintf(err, errlen, "short read (FAT64 architecture table)");
+                    close(fd);
+                    return -1;
+                }
                 p += sizeof fa;
                 o = OSSwapBigToHostInt64(fa.offset);
                 sz = OSSwapBigToHostInt64(fa.size);
                 ct = OSSwapBigToHostInt32(fa.cputype);
             } else {
                 struct fat_arch fa;
-                if (!fp_pread_full(fd, &fa, sizeof fa, (off_t)p)) break;
+                if (!fp_pread_full(fd, &fa, sizeof fa, (off_t)p)) {
+                    snprintf(err, errlen, "short read (FAT architecture table)");
+                    close(fd);
+                    return -1;
+                }
                 p += sizeof fa;
                 o = OSSwapBigToHostInt32(fa.offset);
                 sz = OSSwapBigToHostInt32(fa.size);
