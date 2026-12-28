@@ -109,8 +109,16 @@ enum SigningEngine {
         case .plain:
             break
         case .encrypted:
+            let encryptedDetails = encryptionCheck.binaries
+                .filter { $0.state == .encrypted }
+                .prefix(5)
+                .map { binary in
+                    let ids = binary.cryptids.map(String.init).joined(separator: ",")
+                    return "\(binary.path) [cryptid: \(ids)]"
+                }
+                .joined(separator: "；")
             throw SigningEngineError.signFailed(
-                "IPA 仍有 \(encryptionCheck.encryptedCount) 个 Mach-O 文件处于 FairPlay 加密状态，请先完成解密并通过校验后再签名。"
+                "IPA 仍有 \(encryptionCheck.encryptedCount) 个 Mach-O 文件处于 FairPlay 加密状态，请先完成解密并通过校验后再签名。\n识别位置：\(encryptedDetails)"
             )
         case .unknown:
             let detail = encryptionCheck.note.map { "（\($0)）" } ?? ""
