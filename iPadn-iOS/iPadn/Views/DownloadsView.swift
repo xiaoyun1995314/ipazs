@@ -91,7 +91,7 @@ struct DownloadsView: View {
         }
     }
     private var hasAnyDownloads: Bool {
-        !manager.jobs.contains { !hidesOnDownloadPage($0) } || !tfProducts.items.isEmpty || !tfModel.activeDownloads.isEmpty
+        manager.jobs.contains { !hidesOnDownloadPage($0) } || !tfProducts.items.isEmpty || !tfModel.activeDownloads.isEmpty
     }
     private var pendingDeleteCount: Int { pendingDeleteJobs.count + pendingDeleteTF.count }
     #else
