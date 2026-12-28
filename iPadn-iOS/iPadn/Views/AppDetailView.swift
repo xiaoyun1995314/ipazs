@@ -5,9 +5,6 @@ struct AppDetailView: View {
     @EnvironmentObject private var store: ToolStore
     @EnvironmentObject private var apple: AppleService
     let app: StoreApp
-    /// Start the primary download as soon as the page opens (search "获取").
-    var autoStart = false
-    @State private var autoStarted = false
     @State private var versions: [AppVersion] = []
     @State private var versionsLoading = false
     @State private var downloadLoading = false
@@ -230,13 +227,8 @@ struct AppDetailView: View {
         }
         .onDisappear { downloadTask?.cancel(); macOfficialTask?.cancel() }
         .task {
-            // Getting the app needs the signing runtime; load it while the page is read.
+            // Prepare signing support while the detail page is viewed; do not start downloads automatically.
             if apple.active != nil, store.settings.useSignerCache { store.signer.prewarm() }
-            guard autoStart, !autoStarted else { return }
-            autoStarted = true
-            if apple.active == nil { showLogin = true }
-            else if store.settings.store.platform.supportsIPA { download(versionID: nil) }
-            else { downloadAppleMacPKG() }
         }
         .task(id: versionsKey) {
             // Coming back to the page (e.g. from the Downloads tab) keeps the
@@ -330,12 +322,7 @@ struct AppDetailView: View {
     }
 
     @ViewBuilder private var primaryButton: some View {
-        if autoStart && downloadLoading && store.settings.store.platform.supportsIPA {
-            HStack(spacing: 10) {
-                ProgressRing(progress: nil)
-                Text("正在准备…").font(.caption).foregroundStyle(.secondary)
-            }
-        } else if store.settings.store.platform.supportsIPA {
+        if store.settings.store.platform.supportsIPA {
             if apple.active == nil {
                 RowCapsule(title: "登录", filled: true) { showLogin = true }
             } else {
