@@ -15,7 +15,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define FP_MAX_SLICES 8
+#define FP_MAX_SLICES 64
 
 typedef void (*fp_log_t)(void *ctx, const char *msg);
 

@@ -238,7 +238,6 @@ enum FairPlayDecryptor {
         var decrypted = 0, plain = 0, failed = 0
         var heuristicRejected = 0
         var flagsCleared = 0
-        var lastAttempt: String?
         var firstFailure: String?
         let total = max(encryptedFiles.count, 1)
         for (index, row) in encryptedFiles.enumerated() {
@@ -273,9 +272,28 @@ enum FairPlayDecryptor {
                 try? manager.removeItem(at: scratch)
                 throw Failure.cancelled
             }
-            lastAttempt = attemptLines.last
+            // Preserve the primary non-executable attempt for diagnosis. The later
+            // READ|EXEC fallback commonly fails for unrelated entitlement reasons.
+            let primaryFailure = attemptLines.first {
+                $0.localizedCaseInsensitiveContains("cryptid2")
+            } ?? attemptLines.first
+            if firstFailure == nil, let primaryFailure {
+                firstFailure = primaryFailure
+            }
             switch status {
             case 0:
+                let countsConsistent = stats.slices_ok == stats.slices_total
+                    || (stats.slices_total == 0 && stats.slices_plain > 0)
+                guard countsConsistent else {
+                    try? manager.removeItem(at: scratch)
+                    failed += 1
+                    if firstFailure == nil {
+                        firstFailure = "core result mismatch: decrypted \(stats.slices_ok)/\(stats.slices_total) slices"
+                    }
+                    log(FairPlayLine(kind: .fail,
+                                     text: "core result mismatch: \(stats.slices_ok)/\(stats.slices_total) encrypted slices verified by the decryptor"))
+                    continue
+                }
                 var replaced = false
                 do {
                     _ = try manager.replaceItemAt(url, withItemAt: scratch)
@@ -303,12 +321,16 @@ enum FairPlayDecryptor {
                 }
             case 1:
                 try? manager.removeItem(at: scratch)
-                plain += 1
+                failed += 1
+                if firstFailure == nil {
+                    firstFailure = "parser mismatch: inventory found encrypted slices but FairPlayCore did not"
+                }
+                log(FairPlayLine(kind: .fail,
+                                 text: "parser mismatch: inventory found encrypted slices but FairPlayCore reported the file as plain"))
             default:
                 try? manager.removeItem(at: scratch)
                 failed += 1
-                if firstFailure == nil { firstFailure = lastAttempt }
-                let detail = lastAttempt.map { " — \($0)" } ?? ""
+                let detail = primaryFailure.map { " — \($0)" } ?? ""
                 log(FairPlayLine(kind: .fail, text: "FairPlay refused \(row.path)\(detail)"))
             }
         }

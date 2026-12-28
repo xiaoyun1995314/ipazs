@@ -279,9 +279,13 @@ int fp_parse(const char *path, fp_slice_t *slices, int max, int *count,
             return -1;
         }
         uint32_t n = OSSwapBigToHostInt32(fh.nfat_arch);
-        if (n > 64) n = 64;
+        if (n == 0 || n > 64 || n > (uint32_t)max) {
+            snprintf(err, errlen, "invalid FAT architecture count: %u", n);
+            close(fd);
+            return -1;
+        }
         uint64_t p = sizeof fh;
-        for (uint32_t i = 0; i < n && *count < max; i++) {
+        for (uint32_t i = 0; i < n; i++) {
             uint64_t o = 0, sz = 0;
             uint32_t ct = 0;
             if (is64) {
@@ -300,11 +304,22 @@ int fp_parse(const char *path, fp_slice_t *slices, int max, int *count,
                 ct = OSSwapBigToHostInt32(fa.cputype);
             }
             if (!(ct & CPU_ARCH_ABI64)) continue; // 32-bit slices never execute here
-            if (st.st_size < 0 || o > (uint64_t)st.st_size || sz > (uint64_t)st.st_size - o) continue;
-            char detail[128] = {0};
-            if (fp_parse_thin(fd, o, sz, &slices[*count], detail, sizeof detail) == 0) {
-                (*count)++;
+            if (o > (uint64_t)st.st_size || sz > (uint64_t)st.st_size - o) {
+                snprintf(err, errlen, "FAT slice[%u] is outside the file", i);
+                close(fd);
+                return -1;
             }
+            char detail[128] = {0};
+            if (fp_parse_thin(fd, o, sz, &slices[*count], detail, sizeof detail) != 0) {
+                snprintf(err, errlen, "FAT slice[%u] parse failed: %s", i, detail);
+                close(fd);
+                return -1;
+            }
+            (*count)++;
+        }
+        if (*count == 0) {
+            snprintf(err, errlen, "FAT file contains no supported 64-bit Mach-O slices");
+            rc = -1;
         }
     } else if (magic == MH_MAGIC_64) {
         rc = fp_parse_thin(fd, 0, (uint64_t)st.st_size, &slices[0], err, errlen);

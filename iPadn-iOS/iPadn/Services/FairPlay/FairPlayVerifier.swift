@@ -217,7 +217,10 @@ enum FairPlayVerifier {
             let inspectedSlices = slices(head)
             guard !inspectedSlices.isEmpty else { continue }
             let maxNeededU64 = inspectedSlices.map { info -> UInt64 in
-                UInt64(max(0, info.sliceOffset)) &+ UInt64(max(0, info.cryptoff)) &+ UInt64(max(0, info.cryptsize))
+                let (start, startOverflow) = UInt64(max(0, info.sliceOffset))
+                    .addingReportingOverflow(UInt64(max(0, info.cryptoff)))
+                let (end, endOverflow) = start.addingReportingOverflow(UInt64(max(0, info.cryptsize)))
+                return startOverflow || endOverflow ? UInt64.max : end
             }.max() ?? 0
             let cappedNeeded = Int(min(maxNeededU64, UInt64(maxVerifySliceCap)))
             let needed = min(max(64 << 10, cappedNeeded), maxVerifySliceCap)
@@ -233,20 +236,37 @@ enum FairPlayVerifier {
             var worstEntropy = 0.0
             var minCodeWords = Int.max
             var inspectedSize = 0
+            var sliceIndex = 0
             for info in inspectedSlices {
                 let (rawStart, startOverflow) = info.sliceOffset.addingReportingOverflow(info.cryptoff)
                 let start = startOverflow ? data.count : rawStart
                 let available = (start >= 0 && start <= data.count) ? (data.count - start) : 0
-                let size = min(max(0, info.cryptsize), available)
+                let declaredSize = max(0, info.cryptsize)
+                let size = min(declaredSize, available)
+                let rangeComplete = size == declaredSize
                 let crypt = (start >= 0 && start <= data.count && size > 0)
                     ? data.subdata(in: start..<(start + size))
                     : Data()
                 let sliceEntropy = entropy(crypt)
                 let sliceWords = codeWords(crypt)
-                if info.cryptid != 0 { worstCryptID = info.cryptid }
+                let slicePlausible = expected == nil
+                    || sliceEntropy < 7.5
+                    || (sliceEntropy < 7.8 && sliceWords >= 8)
+
+                if info.cryptid != 0 {
+                    worstCryptID = info.cryptid
+                    failures.append("\(relative) slice[\(sliceIndex)] still has cryptid=\(info.cryptid)")
+                }
+                if expected != nil && !rangeComplete {
+                    failures.append("\(relative) slice[\(sliceIndex)] plaintext range incomplete (\(size)/\(declaredSize) bytes)")
+                }
+                if expected != nil && rangeComplete && !slicePlausible {
+                    failures.append("\(relative) slice[\(sliceIndex)] plaintext plausibility check failed (entropy \(String(format: "%.2f", sliceEntropy)), code \(sliceWords))")
+                }
                 if sliceEntropy > worstEntropy { worstEntropy = sliceEntropy }
                 if sliceWords < minCodeWords { minCodeWords = sliceWords }
                 if size > inspectedSize { inspectedSize = size }
+                sliceIndex += 1
             }
             if minCodeWords == Int.max { minCodeWords = 0 }
 
@@ -261,6 +281,15 @@ enum FairPlayVerifier {
             total = totalOverflow ? .max : nextTotal
             if worstCryptID != 0 { remaining += 1 }
             if !report.ok { failures.append(report.path) }
+        }
+
+        for key in wasEncrypted.keys {
+            let found = files.contains { report in
+                matchesRelativePath(report.path, expectedKey: key)
+            }
+            if !found {
+                failures.append("\(key) (导出包中未找到可验证的 Mach-O)")
+            }
         }
 
         return FairPlayVerification(files: files, machOCount: files.count,
