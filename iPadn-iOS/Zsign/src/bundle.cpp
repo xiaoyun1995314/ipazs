@@ -236,7 +236,11 @@ bool ZBundle::GetObjectsToSign(const string& strFolder, jvalue& jvInfo)
 					return false;
 				}
 				collectBundleDylibs(strPath);
-			} else if (ZFile::IsPathSuffix(strPath, ".dylib")) {
+			} else if (ZFile::IsPathSuffix(strPath, ".dylib") ||
+				ZFile::IsPathSuffix(strPath, ".so")) {
+				// Loose dynamic libraries may use either the Apple .dylib suffix
+				// or the common .so suffix. Collect both so they are signed before
+				// this bundle's CodeResources seal is generated.
 				jvInfo["files"].push_back(strPath.substr(m_strAppFolder.size() + 1));
 			}
 			return false;
