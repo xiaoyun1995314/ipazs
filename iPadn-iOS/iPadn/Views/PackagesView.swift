@@ -444,7 +444,7 @@ struct PackagesView: View {
                 }
             }
             .overlay(alignment: .bottomTrailing) {
-                if hasVisibleItems && !importing {
+                if !selectableItems.isEmpty && !importing {
                     Button(editing ? "取消" : "选择") {
                         withAnimation(UX.motion(reduceMotion)) {
                             if editing {
