@@ -419,34 +419,44 @@ struct SigningCertificatesView: View {
             Spacer()
             if !selectionMode {
                 if installingSigned == file.url {
-                    ProgressView().frame(width: 30, height: 30)
+                    ProgressView().frame(width: 34, height: 34)
                 } else {
-                    Button("安装") { installSigned(file) }
-                        .font(.subheadline.weight(.semibold)).disabled(installingSigned != nil)
+                    Button {
+                        installSigned(file)
+                    } label: {
+                        Label("安装", systemImage: "square.and.arrow.down")
+                            .font(.subheadline.weight(.semibold))
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.regular)
+                    .disabled(installingSigned != nil)
                 }
-            }
-            if !selectionMode { Menu {
-                Button("分享", systemImage: "square.and.arrow.up") {
-                    export(file.url, kind: .share)
-                }
-                Button("保存导出", systemImage: "folder") {
-                    export(file.url, kind: .save)
-                }
-                Button("删除", systemImage: "trash", role: .destructive) {
-                    deletingSigned = file.url
-                }
-            } label: {
-                Image(systemName: "ellipsis.circle")
-            }
-            .disabled(installingSigned != nil)
             }
         }
         .contentShape(Rectangle())
-        // Use a simultaneous gesture so the row-selection tap never swallows
-        // the child Install / Menu button actions in the signed IPA list.
         .simultaneousGesture(TapGesture().onEnded {
             if selectionMode && embedded { toggleSignedSelection(file.url) }
         })
+        .contextMenu {
+            Button("分享", systemImage: "square.and.arrow.up") {
+                export(file.url, kind: .share)
+            }
+            Button("保存导出", systemImage: "folder") {
+                export(file.url, kind: .save)
+            }
+            Button("删除", systemImage: "trash", role: .destructive) {
+                deletingSigned = file.url
+            }
+        }
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            Button("删除", systemImage: "trash", role: .destructive) {
+                deletingSigned = file.url
+            }
+            Button("分享", systemImage: "square.and.arrow.up") {
+                export(file.url, kind: .share)
+            }
+            .tint(.blue)
+        }
         .padding(.vertical, 4)
         .confirmationDialog("删除这个签名包？", isPresented: Binding(
             get: { deletingSigned == file.url },
@@ -456,6 +466,7 @@ struct SigningCertificatesView: View {
                 do {
                     try FileManager.default.removeItem(at: file.url)
                     refreshSigned()
+                    store.infoMessage = AppText.text("已删除")
                 } catch {
                     store.errorMessage = error.localizedDescription
                 }
@@ -473,9 +484,12 @@ struct SigningCertificatesView: View {
         Task { @MainActor in
             defer { installingSigned = nil }
             do {
-                guard let app = try? PackageService.inspect(file.url, preferInfoPlistName: true) else {
-                    throw NSError(domain: "SigningCenter", code: 1,
-                                  userInfo: [NSLocalizedDescriptionKey: "无法读取 IPA 的应用信息"])
+                let app = try await Task.detached(priority: .utility) {
+                    try PackageService.inspect(file.url, preferInfoPlistName: true)
+                }.value
+                guard !app.bundleID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    throw NSError(domain: "SigningCenter", code: 2,
+                                  userInfo: [NSLocalizedDescriptionKey: "安装包缺少有效的 Bundle ID，无法安装"])
                 }
                 let job = DownloadJob(app: StoreApp(
                     id: app.id,
@@ -483,10 +497,14 @@ struct SigningCertificatesView: View {
                     bundleID: app.bundleID,
                     version: app.version
                 ), status: .completed)
-                let url = try await store.installation.automaticInstallURL(job: job, file: file.url)
+                let installURL = try await store.installation.automaticInstallURL(job: job, file: file.url)
                 try Task.checkCancellation()
+                let opened = await UIApplication.shared.open(installURL)
+                guard opened else {
+                    throw NSError(domain: "SigningCenter", code: 3,
+                                  userInfo: [NSLocalizedDescriptionKey: "无法打开系统安装入口，请重试或分享导出 IPA。"])
+                }
                 store.infoMessage = AppText.text("安装已发起")
-                openURL(url)
             } catch {
                 store.errorMessage = error.localizedDescription
             }
