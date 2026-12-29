@@ -258,13 +258,31 @@ enum FairPlayDecryptor {
                 log(FairPlayLine(kind: .info, text: line.trimmingCharacters(in: .whitespaces)))
             }
             var stats = fp_file_stats_t()
-            let status: Int32 = withExtendedLifetime(logBox) {
-                let ctx = Unmanaged.passUnretained(logBox).toOpaque()
-                return url.path.withCString { input in
-                    scratch.path.withCString { output in
-                        fp_decrypt_file_ex(input, output, coreLogTrampoline, ctx, &stats)
+            // Prefer the APP repository's FairPlayedCore backend. Retain the
+            // ipazs implementation as fallback for unsupported layouts or failures.
+            let appBackendStatus: Int32 = url.path.withCString { input in
+                scratch.path.withCString { output in
+                    appfp_decrypt_file_simple(input, output)
+                }
+            }
+            let status: Int32
+            if appBackendStatus == 0 {
+                status = 0
+                stats.slices_total = 1
+                stats.slices_ok = 1
+                log(FairPlayLine(kind: .info, text: "APP FairPlayedCore backend succeeded: \(row.path)"))
+            } else {
+                try? manager.removeItem(at: scratch)
+                status = withExtendedLifetime(logBox) {
+                    let ctx = Unmanaged.passUnretained(logBox).toOpaque()
+                    return url.path.withCString { input in
+                        scratch.path.withCString { output in
+                            fp_decrypt_file_ex(input, output, coreLogTrampoline, ctx, &stats)
+                        }
                     }
                 }
+                log(FairPlayLine(kind: .info,
+                                 text: "APP FairPlayedCore returned \(appBackendStatus); ipazs fallback used: \(row.path)"))
             }
             heuristicRejected += Int(stats.heuristic_rejected)
             flagsCleared += Int(stats.slices_plain)

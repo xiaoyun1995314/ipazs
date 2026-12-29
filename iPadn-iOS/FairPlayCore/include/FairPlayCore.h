@@ -102,3 +102,8 @@ bool fp_attempt_looks_decrypted(const fp_attempt_t *a);
 
 /// The pre-entropy rule, kept for regression comparisons and for the switch.
 bool fp_attempt_looks_decrypted_legacy(const fp_attempt_t *a);
+
+
+// Namespaced APP FairPlayedCore backend; coexists with the existing ipazs core.
+// Migrated from xiaoyun1995314/APP: APP/Vendor/FairPlayedCore.
+int appfp_decrypt_file_simple(const char *in_path, const char *out_path);
