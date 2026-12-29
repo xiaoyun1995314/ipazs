@@ -353,6 +353,9 @@ final class SigningStore: ObservableObject {
     /// 本地自适应选择：证书不按 IPA 原始 Bundle ID 匹配。
     /// 选取当前可用证书及其可配对的描述文件，并将该描述文件提供给主程序和所有扩展；
     /// 不因 IPA 原始标识与描述文件 App ID 不同而在签名前拒绝任务。
+    /// 本地自适应选择：证书不与 IPA 原始 Bundle ID 做相等比较。
+    /// 只校验证书与描述文件的真实授权关系，并为主程序及每个扩展分别选择
+    /// 能覆盖该组件 Bundle ID 的描述文件（精确 App ID 或 wildcard）。
     func bestSigningMatch(for bundleIDs: [String]) -> (
         certificate: SigningCertificate,
         password: String,
@@ -371,25 +374,37 @@ final class SigningStore: ObservableObject {
             if right.id == selectedCertificateID { return false }
             return (left.expiresAt ?? .distantFuture) > (right.expiresAt ?? .distantFuture)
         }
+
         for certificate in orderedCertificates {
             if let expiry = certificate.expiresAt, expiry <= now { continue }
             if let start = certificate.notBefore, start > now { continue }
             guard let certificatePassword = password(for: certificate) else { continue }
 
-            let orderedProfiles = profiles.sorted { left, right in
-                if left.id == selectedProfileID { return true }
-                if right.id == selectedProfileID { return false }
-                if left.isEnterprise != right.isEnterprise { return left.isEnterprise }
-                if left.isWildcard != right.isWildcard { return left.isWildcard }
-                return (left.expiresAt ?? .distantFuture) > (right.expiresAt ?? .distantFuture)
-            }
-            guard let profile = orderedProfiles.first(where: { candidate in
-                (candidate.expiresAt == nil || candidate.expiresAt! > now)
-                    && profileAuthorizesCertificate(candidate, certificate: certificate)
-            }) else { continue }
+            var selectedProfiles: [String: SigningProfile] = [:]
+            var allComponentsAuthorized = true
 
-            // 以通配键传递同一份已选描述文件；签名引擎不再按 IPA 原始 Bundle ID 二次拦截。
-            let selectedProfiles = Dictionary(uniqueKeysWithValues: identifiers.map { ($0, profile) })
+            for identifier in identifiers {
+                let candidates = profiles.filter { profile in
+                    (profile.expiresAt == nil || profile.expiresAt! > now)
+                        && profile.covers(bundleID: identifier)
+                        && profileAuthorizesCertificate(profile, certificate: certificate)
+                }.sorted { left, right in
+                    if left.id == selectedProfileID { return true }
+                    if right.id == selectedProfileID { return false }
+                    if left.isEnterprise != right.isEnterprise { return left.isEnterprise }
+                    return isBetterProfile(left, than: right, for: identifier)
+                }
+
+                guard let profile = candidates.first else {
+                    allComponentsAuthorized = false
+                    break
+                }
+                selectedProfiles[identifier] = profile
+            }
+
+            guard allComponentsAuthorized, selectedProfiles.count == identifiers.count else {
+                continue
+            }
             return (certificate, certificatePassword, selectedProfiles)
         }
         return nil
