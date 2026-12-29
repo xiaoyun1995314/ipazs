@@ -135,8 +135,11 @@ struct AppUpdateView: View {
                         download(usingBackup: false, installWhenFinished: true)
                     }
                 } label: {
-                    HStack {
-                        Label(installing ? "正在准备安装…" : "安装", systemImage: "arrow.down.app")
+                    HStack(spacing: 8) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "arrow.down.app")
+                            Text(installing ? "正在准备安装…" : "安装")
+                        }
                         Spacer()
                         if installing { ProgressView() }
                         else if downloaded != nil { Text("已下载").font(.subheadline).foregroundStyle(.secondary) }
