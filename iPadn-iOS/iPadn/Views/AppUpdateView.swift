@@ -305,49 +305,77 @@ struct AppUpdateView: View {
         }
     }
 
-    /// Reuses the Signing Center's local auto-matcher for the main app and every nested component.
+    /// Reuses the same certificate, provisioning-profile and signing engine as the Signing page.
     @MainActor
     private func signUpdatePackage(_ package: URL, app: StoreApp) async throws -> URL {
         let signing = SigningStore.shared
+        guard let certificate = signing.selectedCertificate else {
+            throw UpdateInstallError.unavailable("尚未选择签名证书，请先到「签名中心 → 证书管理」选择证书。")
+        }
+        if let expiry = certificate.expiresAt, expiry <= Date() {
+            throw UpdateInstallError.unavailable("所选签名证书已过期，请更换证书后再安装。")
+        }
 
-        // Scan the actual IPA instead of assuming the selected main-app profile
-        // can also authorize LiveActivity, widgets, or other extensions.
-        let bundleIDs = try await Task.detached(priority: .utility) {
-            try SigningEngine.bundleIdentifiers(in: package)
-        }.value
-        guard let primaryID = bundleIDs.first,
-              let match = signing.bestSigningMatch(for: bundleIDs),
-              let primaryProfile = match.profiles[primaryID] else {
-            let components = bundleIDs.isEmpty ? "主 APP 及其扩展" : bundleIDs.joined(separator: "、")
+        let selectedProfileAllowsCertificate: (SigningProfile) -> Bool = { candidate in
+            guard let allowed = candidate.certificates, !allowed.isEmpty else { return true }
+            guard let fingerprint = certificate.fingerprint?.replacingOccurrences(of: ":", with: "").uppercased() else { return false }
+            return allowed.contains {
+                $0.fingerprint?.replacingOccurrences(of: ":", with: "").uppercased() == fingerprint
+            }
+        }
+        let isUsableProfile: (SigningProfile) -> Bool = { candidate in
+            (candidate.expiresAt == nil || candidate.expiresAt! > Date()) &&
+            (certificate.teamID.isEmpty || candidate.teamID.isEmpty || certificate.teamID == candidate.teamID) &&
+            selectedProfileAllowsCertificate(candidate)
+        }
+        let profile: SigningProfile
+        if let selected = signing.selectedProfile, isUsableProfile(selected) {
+            profile = selected
+        } else if let fallback = signing.profiles
+            .filter(isUsableProfile)
+            .sorted(by: { ($0.expiresAt ?? .distantFuture) > ($1.expiresAt ?? .distantFuture) })
+            .first {
+            profile = fallback
+        } else {
             throw UpdateInstallError.unavailable(
-                "没有找到同时适用于以下组件、且获当前签名证书授权的描述文件：\(components)。请导入覆盖这些 Bundle ID 的描述文件；支持精确 App ID 和通配符。"
+                "当前选择的签名证书没有可用的描述文件。请在「签名中心 → 证书管理」导入与该证书匹配且未过期的描述文件。"
             )
         }
 
-        let certificateURL = signing.certificateURL(for: match.certificate)
-        guard FileManager.default.fileExists(atPath: certificateURL.path) else {
-            throw UpdateInstallError.unavailable("自动匹配到的签名证书文件缺失，请重新导入证书。")
+        if let expiry = profile.expiresAt, expiry <= Date() {
+            throw UpdateInstallError.unavailable("匹配的描述文件已过期，请更换描述文件后再安装。")
+        }
+        if !certificate.teamID.isEmpty, !profile.teamID.isEmpty, certificate.teamID != profile.teamID {
+            throw UpdateInstallError.unavailable("签名证书与描述文件的 Team ID 不匹配。")
+        }
+        if let allowed = profile.certificates, !allowed.isEmpty {
+            guard let fingerprint = certificate.fingerprint?.replacingOccurrences(of: ":", with: "").uppercased() else {
+                throw UpdateInstallError.unavailable("无法读取证书指纹，不能确认此证书是否受描述文件授权。")
+            }
+            let allowedFingerprints = allowed.compactMap {
+                $0.fingerprint?.replacingOccurrences(of: ":", with: "").uppercased()
+            }
+            guard allowedFingerprints.contains(fingerprint) else {
+                throw UpdateInstallError.unavailable("当前签名证书不在描述文件允许的证书列表中。")
+            }
         }
 
-        var profilePaths: [String: String] = [:]
-        for bundleID in bundleIDs {
-            guard let profile = match.profiles[bundleID] else {
-                throw UpdateInstallError.unavailable("组件「\(bundleID)」没有匹配到描述文件。")
-            }
-            let profileURL = signing.profileURL(for: profile)
-            guard FileManager.default.fileExists(atPath: profileURL.path) else {
-                throw UpdateInstallError.unavailable("组件「\(bundleID)」匹配到的描述文件文件缺失，请重新导入。")
-            }
-            profilePaths[bundleID] = profileURL.path
+        let certificateURL = signing.certificateURL(for: certificate)
+        let profileURL = signing.profileURL(for: profile)
+        guard FileManager.default.fileExists(atPath: certificateURL.path),
+              FileManager.default.fileExists(atPath: profileURL.path) else {
+            throw UpdateInstallError.unavailable("签名证书或描述文件文件缺失，请重新导入。")
+        }
+        guard let password = signing.password(for: certificate) else {
+            throw UpdateInstallError.unavailable("无法从钥匙串读取证书密码，请重新导入证书。")
         }
 
         let request = SigningRequest(
             ipaURL: package,
             certificateURL: certificateURL,
-            profileURL: signing.profileURL(for: primaryProfile),
-            profileURLsByBundleIDPattern: profilePaths,
-            primaryProfileBundleIDPattern: primaryID,
-            password: match.password,
+            profileURL: profileURL,
+            primaryProfileBundleIDPattern: profile.bundleIDPattern,
+            password: password,
             sourceName: app.name,
             embedProvision: true,
             outputDirectory: signing.signedOutputDirectory
