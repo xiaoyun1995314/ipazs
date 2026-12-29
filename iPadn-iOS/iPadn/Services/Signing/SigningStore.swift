@@ -526,7 +526,7 @@ final class SigningStore: ObservableObject {
         var best: SigningCertificate?
         for candidate in certificates {
             if let expiry = candidate.expiresAt, expiry <= now { continue }
-            guard profile(profile, authorizes: candidate) else { continue }
+            guard self.profile(profile, authorizes: candidate) else { continue }
             if let current = best {
                 if (candidate.expiresAt ?? .distantFuture) > (current.expiresAt ?? .distantFuture) {
                     best = candidate
