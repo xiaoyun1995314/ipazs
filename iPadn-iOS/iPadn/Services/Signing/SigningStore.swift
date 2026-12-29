@@ -372,7 +372,7 @@ final class SigningStore: ObservableObject {
         let candidates = profiles.filter { profile in
             guard profile.expiresAt == nil || profile.expiresAt! > now else { return false }
             guard profile.covers(bundleID: bundleID) else { return false }
-            if let certificate, !profile(profile, authorizes: certificate) {
+            if let certificate, !self.profile(profile, authorizes: certificate) {
                 return false
             }
             return true
@@ -429,12 +429,8 @@ final class SigningStore: ObservableObject {
     }
 
     private func pairProfileToCertificate() {
-        guard let certificate = selectedCertificate,
-              !certificate.teamID.isEmpty else { return }
+        guard let certificate = selectedCertificate else { return }
 
-        let fingerprint = certificate.fingerprint?
-            .replacingOccurrences(of: ":", with: "")
-            .uppercased()
         let now = Date()
         let candidates = profiles.filter { profile in
             guard profile.expiresAt == nil || profile.expiresAt! > now,
@@ -458,13 +454,8 @@ final class SigningStore: ObservableObject {
     }
 
     private func pairCertificateToProfile() {
-        guard let profile = selectedProfile,
-              !profile.teamID.isEmpty else { return }
+        guard let profile = selectedProfile else { return }
 
-        let profileHasCertificateList = !(profile.certificates ?? []).isEmpty
-        let allowedFingerprints = Set((profile.certificates ?? []).compactMap {
-            $0.fingerprint?.replacingOccurrences(of: ":", with: "").uppercased()
-        })
         let now = Date()
         let candidates = certificates.filter { certificate in
             guard certificate.expiresAt == nil || certificate.expiresAt! > now,
