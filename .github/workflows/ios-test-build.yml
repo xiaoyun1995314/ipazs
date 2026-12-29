@@ -79,3 +79,4 @@ jobs:
           retention-days: 14
 
 # Authorized test build trigger marker; no runtime behavior change.
+# [build-test-2.6.12] Verify loose Mach-O signing changes compile.
