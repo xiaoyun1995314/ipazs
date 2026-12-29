@@ -1199,8 +1199,7 @@ enum SigningEngine {
 
     // MARK: - 描述文件授权预检
 
-    /// 验证主应用（含自定义 Bundle ID）及嵌套 App Extension 是否落在当前描述文件授权范围内。
-    /// Zsign 的递归签名使用同一份描述文件，因此不允许扩展 ID 超出该描述文件的 App ID 模式。    // MARK: - 主签名与结果验证
+    // MARK: - 主签名与结果验证
 
     /// 签名后重新读取主程序，并确认 Mach-O 已带签名；需要安装时同时确认描述文件已嵌入。
     private static func verifySignedApp(appURL: URL, request: SigningRequest, sourceBundleID: String,
@@ -1257,7 +1256,14 @@ enum SigningEngine {
                 }
                 if ["app", "appex"].contains(ext) {
                     let actualID = try readBundleIdentifier(at: itemURL)
-                    _ = try profileURL(for: actualID, request: request)
+                    // Validate against the same remapped Bundle ID used when embedding
+                    // the component profile and signing this nested target.
+                    let signingID = mappedBundleID(
+                        actualID,
+                        sourceBundleID: sourceBundleID,
+                        targetBundleID: effectiveBundleID
+                    )
+                    _ = try profileURL(for: signingID, request: request)
                 }
                 let nestedExecutableURL = itemURL.appendingPathComponent(nestedExecutable)
                 guard FileManager.default.fileExists(atPath: nestedExecutableURL.path),
