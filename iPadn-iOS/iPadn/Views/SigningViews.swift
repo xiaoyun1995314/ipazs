@@ -1776,8 +1776,20 @@ struct SigningSignView: View {
                     }
 
                     var profilePaths: [String: String] = [:]
+                    var mappedBundleIDs: [String: String] = [:]
                     for (bundleID, profile) in match.profiles {
                         profilePaths[bundleID] = signing.profileURL(for: profile).path
+                        let authorizedPattern = profile.bundleIDPattern.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if authorizedPattern.hasSuffix("*") {
+                            let prefix = String(authorizedPattern.dropLast())
+                            mappedBundleIDs[bundleID] = bundleID.hasPrefix(prefix)
+                                ? bundleID
+                                : prefix + bundleID.split(separator: ".").last.map(String.init, orElse: { bundleID })
+                        } else if !authorizedPattern.isEmpty {
+                            mappedBundleIDs[bundleID] = authorizedPattern
+                        } else {
+                            mappedBundleIDs[bundleID] = bundleID
+                        }
                     }
                     let customEntitlementsData = try validatedEntitlementsData(for: primaryProfile)
 
@@ -1787,6 +1799,7 @@ struct SigningSignView: View {
                         profileURL: signing.profileURL(for: primaryProfile),
                         profileURLsByBundleIDPattern: profilePaths,
                         primaryProfileBundleIDPattern: primaryID,
+                        bundleIdentifiersByOriginal: mappedBundleIDs,
                         password: match.password,
                         sourceName: target.name,
                         bundleIdentifier: isBatch ? "" : requestedBundleID,
