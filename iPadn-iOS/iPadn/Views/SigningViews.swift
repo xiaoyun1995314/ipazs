@@ -1889,7 +1889,6 @@ struct SigningSignView: View {
                         busy = false
                         errorText = error.localizedDescription
                         signingLog.append("签名失败：\(error.localizedDescription)")
-                        store.errorMessage = error.localizedDescription
                     }
                 }
             }
