@@ -1422,11 +1422,31 @@ enum SigningEngine {
             }
         }
 
+        // 迁移 APP SigningService 的 Bundle ID 引用映射：
+        // Watch companion / extension plist 中引用的旧 Bundle ID 必须同步更新。
+        var referenceMappings: [String: String] = [:]
+        if !sourceBundleID.isEmpty, !effectiveBundleID.isEmpty {
+            referenceMappings[sourceBundleID] = effectiveBundleID
+        }
+        for target in targets {
+            let original = try readBundleIdentifier(at: target)
+            referenceMappings[original] = mappedBundleID(
+                original, sourceBundleID: sourceBundleID, targetBundleID: effectiveBundleID
+            )
+        }
+
         // 先签最深层组件，再签它们的父级，最后签主 App。
         // 这样父级 CodeResources 记录的是子组件最终签名后的内容，不会被后续子签名破坏。
         for (index, target) in targets.enumerated() {
             let originalIdentifier = try readBundleIdentifier(at: target)
             let identifier = mappedBundleID(originalIdentifier, sourceBundleID: sourceBundleID, targetBundleID: effectiveBundleID)
+            try rewriteTargetReferences(
+                at: target,
+                replacements: referenceMappings,
+                sourceBundleID: sourceBundleID,
+                targetBundleID: effectiveBundleID,
+                onUpdate: onUpdate
+            )
             onUpdate(SigningProgress(
                 phase: "签名组件",
                 progress: 0.48 + 0.18 * Double(index + 1) / Double(max(targets.count, 1)),
@@ -1450,6 +1470,60 @@ enum SigningEngine {
             request: request,
             skipSignPaths: targets.map(relativePath)
         )
+    }
+
+    /// Keeps embedded Watch/extension references aligned with the Bundle IDs
+    /// actually signed, matching the APP repository's SigningService behavior.
+    private static func rewriteTargetReferences(
+        at targetURL: URL,
+        replacements: [String: String],
+        sourceBundleID: String,
+        targetBundleID: String,
+        onUpdate: @escaping @Sendable (SigningProgress) -> Void
+    ) throws {
+        let infoURL = targetURL.appendingPathComponent("Info.plist")
+        guard let data = try? Data(contentsOf: infoURL),
+              var plist = (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String: Any] else {
+            return
+        }
+
+        func mapped(_ value: String) -> String {
+            if let exact = replacements[value] { return exact }
+            if !sourceBundleID.isEmpty, !targetBundleID.isEmpty,
+               value.hasPrefix(sourceBundleID + ".") {
+                return targetBundleID + String(value.dropFirst(sourceBundleID.count))
+            }
+            return value
+        }
+
+        var changed = false
+        if let companion = plist["WKCompanionAppBundleIdentifier"] as? String {
+            let updated = mapped(companion)
+            if updated != companion {
+                plist["WKCompanionAppBundleIdentifier"] = updated
+                changed = true
+                onUpdate(SigningProgress(phase: "更新组件引用", progress: 0.47,
+                                         detail: "\(companion) → \(updated)"))
+            }
+        }
+        if var extensionDict = plist["NSExtension"] as? [String: Any],
+           var attributes = extensionDict["NSExtensionAttributes"] as? [String: Any],
+           let appBundleID = attributes["WKAppBundleIdentifier"] as? String {
+            let updated = mapped(appBundleID)
+            if updated != appBundleID {
+                attributes["WKAppBundleIdentifier"] = updated
+                extensionDict["NSExtensionAttributes"] = attributes
+                plist["NSExtension"] = extensionDict
+                changed = true
+                onUpdate(SigningProgress(phase: "更新组件引用", progress: 0.47,
+                                         detail: "\(appBundleID) → \(updated)"))
+            }
+        }
+        guard changed else { return }
+        let updatedData = try PropertyListSerialization.data(
+            fromPropertyList: plist, format: .binary, options: 0
+        )
+        try updatedData.write(to: infoURL, options: .atomic)
     }
 
     private static func bundleExecutableURL(at bundleURL: URL) -> URL? {
