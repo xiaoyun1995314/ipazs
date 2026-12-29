@@ -155,7 +155,7 @@ final class FairPlayService: ObservableObject {
                 if clean && !untouched && !outputIsUsable {
                     self.phase = .failed
                     self.failure = DecryptFailure(
-                        kind: .verification,
+                        kind: .verifyFailed,
                         title: AppText.text("解密产物保存失败"),
                         reason: AppText.text("解密校验通过，但本地 IPA 文件不存在或为空，不能标记为解密成功。"),
                         advice: AppText.text("请保留原始 IPA，检查设备存储空间后重新解密。"),
@@ -256,7 +256,7 @@ final class FairPlayService: ObservableObject {
                 record.state = .failed
                 record.verification = .failed
                 record.failure = DecryptFailure(
-                    kind: .verification,
+                    kind: .verifyFailed,
                     title: AppText.text("解密产物未保存到本地"),
                     reason: AppText.text("解密产物未保存在本地解密目录，不能标记为成功。"),
                     advice: AppText.text("请保留原始 IPA 并重新解密。"),
