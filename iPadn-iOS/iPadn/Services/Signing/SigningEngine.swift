@@ -1229,7 +1229,9 @@ enum SigningEngine {
             at: appURL,
             includingPropertiesForKeys: [.isDirectoryKey],
             options: [.skipsHiddenFiles]
-        ) else { return }
+        ) else {
+            throw SigningEngineError.signFailed("无法扫描签名产物，不能确认所有组件均已签名")
+        }
         let bundleExtensions: Set<String> = ["app", "appex", "framework", "xctest"]
         for case let itemURL as URL in enumerator {
             let ext = itemURL.pathExtension.lowercased()
