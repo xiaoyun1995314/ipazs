@@ -427,24 +427,42 @@ final class SigningStore: ObservableObject {
     /// 描述文件必须属于同一 Team，并且其 DeveloperCertificates（如有）
     /// 必须实际包含当前 p12 证书。
     private func profileAuthorizesCertificate(_ profile: SigningProfile, certificate: SigningCertificate) -> Bool {
+        // Team ID 是第一层授权边界；两边都有值但不一致时绝不能配对。
         if !profile.teamID.isEmpty && !certificate.teamID.isEmpty
             && profile.teamID != certificate.teamID {
             return false
         }
 
+        // 没有 DeveloperCertificates 的旧版/特殊描述文件，保留原有 Team ID 兼容规则。
         guard let allowedCertificates = profile.certificates,
               !allowedCertificates.isEmpty else { return true }
-        guard let rawFingerprint = certificate.fingerprint, !rawFingerprint.isEmpty else {
-            return false
-        }
-        let fingerprint = rawFingerprint.replacingOccurrences(of: ":", with: "").uppercased()
-        for allowed in allowedCertificates {
-            let allowedFingerprint = (allowed.fingerprint ?? "")
+
+        let normalized: (String?) -> String = { value in
+            (value ?? "")
                 .replacingOccurrences(of: ":", with: "")
+                .replacingOccurrences(of: " ", with: "")
                 .uppercased()
-            if allowedFingerprint == fingerprint { return true }
         }
-        return false
+        let certificateFingerprint = normalized(certificate.fingerprint)
+        let allowedFingerprints = allowedCertificates
+            .map { normalized($0.fingerprint) }
+            .filter { !$0.isEmpty }
+
+        // 首选 SHA-256 指纹精确匹配，避免把同 Team 的其他证书误当成授权证书。
+        if !certificateFingerprint.isEmpty && !allowedFingerprints.isEmpty {
+            return allowedFingerprints.contains(certificateFingerprint)
+        }
+
+        // 某些历史导入记录/证书解析结果没有可用指纹时，才回退到证书序列号和颁发者双重校验。
+        // 不能只凭 Team ID 放行，否则可能选中描述文件未授权的证书。
+        let certificateSerial = normalized(certificate.serialNumber)
+        let certificateIssuer = normalized(certificate.issuer)
+        guard !certificateSerial.isEmpty, !certificateIssuer.isEmpty else { return false }
+
+        return allowedCertificates.contains { allowed in
+            normalized(allowed.serialNumber) == certificateSerial
+                && normalized(allowed.issuer) == certificateIssuer
+        }
     }
 
     func bestProfile(for bundleID: String, certificate: SigningCertificate?) -> SigningProfile? {
