@@ -376,7 +376,7 @@ final class SigningStore: ObservableObject {
             guard let certificatePassword = password(for: certificate) else { continue }
 
             var selectedProfiles: [String: SigningProfile] = [:]
-            var score = certificate.id == selectedCertificateID ? 1_000_000 : 0
+            var score = 0
             var compatible = true
 
             for bundleID in identifiers {
