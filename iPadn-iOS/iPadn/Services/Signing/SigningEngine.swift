@@ -107,11 +107,11 @@ enum SigningEngine {
         }
         try fm.createDirectory(at: request.outputDirectory, withIntermediateDirectories: true)
 
-        // Never sign an IPA whose FairPlay state is encrypted or cannot be verified.
-        // Signing such a package can produce an installable IPA that immediately exits on launch.
+        // 已明确识别为 FairPlay 加密时才阻止签名。
+        // 检测器无法判断（unknown）不等于 IPA 一定加密，避免误判直接拦截正常 IPA。
         let encryptionCheck = IPAInspector.inspect(url: request.ipaURL)
         switch encryptionCheck.state {
-        case .plain:
+        case .plain, .unknown:
             break
         case .encrypted:
             let encryptedDetails = encryptionCheck.binaries
@@ -123,12 +123,7 @@ enum SigningEngine {
                 }
                 .joined(separator: "；")
             throw SigningEngineError.signFailed(
-                "IPA 仍有 \(encryptionCheck.encryptedCount) 个 Mach-O 文件处于 FairPlay 加密状态，请先完成解密并通过校验后再签名。\n识别位置：\(encryptedDetails)"
-            )
-        case .unknown:
-            let detail = encryptionCheck.note.map { "（\($0)）" } ?? ""
-            throw SigningEngineError.signFailed(
-                "无法确认 IPA 是否已完整解密\(detail)，为避免生成安装后闪退的安装包，已阻止签名。"
+                "IPA 仍有 \(encryptionCheck.encryptedCount) 个 Mach-O 文件处于 FairPlay 加密状态，请先完成解密后再签名。\n识别位置：\(encryptedDetails)"
             )
         }
 
