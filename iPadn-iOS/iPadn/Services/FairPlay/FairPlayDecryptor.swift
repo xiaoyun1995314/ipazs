@@ -393,12 +393,41 @@ enum FairPlayDecryptor {
         var verification: FairPlayVerification?
         do {
             let result = try FairPlayVerifier.verify(ipa: output, wasEncrypted: encryptedSlicesByPath)
-            verification = result
-            let entropyRange = result.files.filter(\.wasEncrypted).prefix(3)
+
+            // Independently inspect the exact exported IPA with the same detector
+            // used by the signing gate. A clean FairPlayVerifier result alone must
+            // never allow a package that the signer still identifies as encrypted.
+            let independent = IPAInspector.inspect(url: output)
+            var failures = result.failures
+            var encryptedRemaining = result.encryptedRemaining
+            switch independent.state {
+            case .plain:
+                log(FairPlayLine(kind: .ok, text: "independent IPA scan: all supported Mach-O files are plain"))
+            case .encrypted:
+                encryptedRemaining = max(encryptedRemaining, independent.encryptedCount)
+                for binary in independent.binaries where binary.state == .encrypted {
+                    let ids = binary.cryptids.map(String.init).joined(separator: ",")
+                    failures.append("\(binary.path) still has cryptid=\(ids) (independent IPA scan)")
+                }
+            case .unknown:
+                failures.append("independent IPA scan could not confirm the exported package is fully decrypted: \(independent.note ?? "unknown")")
+                for binary in independent.binaries where binary.state == .unknown {
+                    failures.append("\(binary.path) could not be inspected by the independent IPA scan")
+                }
+            }
+            let verified = FairPlayVerification(
+                files: result.files,
+                machOCount: max(result.machOCount, independent.binaries.count),
+                encryptedRemaining: encryptedRemaining,
+                failures: Array(Set(failures)).sorted(),
+                totalBytes: result.totalBytes
+            )
+            verification = verified
+            let entropyRange = verified.files.filter(\.wasEncrypted).prefix(3)
                 .map { String(format: "%.2f", $0.entropy) }.joined(separator: "/")
-            log(FairPlayLine(kind: result.isClean ? .ok : .fail,
-                             text: "verify: \(result.summary)" + (entropyRange.isEmpty ? "" : " · entropy \(entropyRange)")))
-            for failure in result.failures.prefix(8) {
+            log(FairPlayLine(kind: verified.isClean ? .ok : .fail,
+                             text: "verify: \(verified.summary)" + (entropyRange.isEmpty ? "" : " · entropy \(entropyRange)")))
+            for failure in verified.failures.prefix(8) {
                 log(FairPlayLine(kind: .fail, text: "verify failed: \(failure)"))
             }
         } catch {
