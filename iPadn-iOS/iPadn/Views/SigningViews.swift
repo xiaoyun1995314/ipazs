@@ -1538,6 +1538,40 @@ struct SigningSignView: View {
                     }
                 }
             }
+            if !signingLog.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Label("实时执行日志", systemImage: "text.alignleft")
+                            .font(.subheadline.weight(.semibold))
+                        Spacer()
+                        Text("\(signingLog.count) 条")
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                    ScrollView(.vertical) {
+                        LazyVStack(alignment: .leading, spacing: 7) {
+                            ForEach(Array(signingLog.suffix(100).enumerated()), id: \.offset) { index, entry in
+                                HStack(alignment: .top, spacing: 8) {
+                                    Image(systemName: entry.contains("失败") ? "xmark.circle.fill" : (busy && index == min(signingLog.suffix(100).count - 1, index) ? "circle.fill" : "checkmark.circle.fill"))
+                                        .font(.caption)
+                                        .foregroundStyle(entry.contains("失败") ? .red : (busy && index == signingLog.suffix(100).count - 1 ? UX.tint : .green))
+                                        .padding(.top, 2)
+                                    Text(verbatim: entry)
+                                        .font(.system(.caption, design: .monospaced))
+                                        .foregroundStyle(.primary)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .textSelection(.enabled)
+                                }
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .frame(maxHeight: 190)
+                    .padding(10)
+                    .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+                .padding(.vertical, 4)
+            }
             if let errorText {
                 Text(errorText)
                     .font(.caption)
