@@ -423,9 +423,13 @@ struct SigningCertificatesView: View {
                     Button {
                         installSigned(file)
                     } label: {
-                        Label("安装", systemImage: "square.and.arrow.down")
-                            .font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity, alignment: .center)
+                        HStack(spacing: 6) {
+                            Image(systemName: "square.and.arrow.down")
+                            Text("安装")
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.regular)
