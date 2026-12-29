@@ -1601,12 +1601,8 @@ struct SigningSignView: View {
             guard !selectedBatchJobIDs.isEmpty,
                   selectedBatchJobIDs.allSatisfy({ id in batchIPAJobs.contains(where: { $0.id == id }) }) else { return false }
         }
-        guard let certificate = signing.selectedCertificate,
-              let profile = signing.selectedProfile,
-              signing.password(for: certificate) != nil,
-              FileManager.default.fileExists(atPath: signing.certificateURL(for: certificate).path),
-              FileManager.default.fileExists(atPath: signing.profileURL(for: profile).path) else { return false }
-        return true
+        return signing.certificates.contains { signing.password(for: $0) != nil }
+            && !signing.profiles.isEmpty
     }
 
     // MARK: 结果
@@ -1686,113 +1682,102 @@ struct SigningSignView: View {
             startModificationOnly()
             return
         }
-        guard let ipaURL = signingInputURL,
-              let certificate = signing.selectedCertificate,
-              let profile = signing.selectedProfile else {
-            errorText = AppText.text("缺少证书或描述文件，请先在「签名证书」中导入并选中。")
+        guard let ipaURL = signingInputURL else {
+            errorText = "请先选择 IPA。"
             return
         }
-        if let expiry = certificate.expiresAt, expiry <= Date() {
-            errorText = "所选证书已过期，请更换证书。"
-            return
-        }
-        if let expiry = profile.expiresAt, expiry <= Date() {
-            errorText = "所选描述文件已过期，请更换描述文件。"
-            return
-        }
-        if !certificate.teamID.isEmpty, !profile.teamID.isEmpty, certificate.teamID != profile.teamID {
-            errorText = "证书与描述文件的 Team ID 不匹配。"
-            return
-        }
-        if let allowed = profile.certificates, !allowed.isEmpty {
-            guard let fingerprint = certificate.fingerprint?.replacingOccurrences(of: ":", with: "").uppercased() else {
-                errorText = "无法读取证书指纹，不能确认它是否在描述文件允许列表中。"
-                return
-            }
-            let allowedFingerprints = allowed.compactMap { $0.fingerprint?.replacingOccurrences(of: ":", with: "").uppercased() }
-            guard !allowedFingerprints.isEmpty && allowedFingerprints.contains(fingerprint) else {
-                errorText = "当前证书不在描述文件允许的证书列表中。"
-                return
-            }
-        }
-        let customEntitlementsData: Data?
-        do {
-            customEntitlementsData = try validatedEntitlementsData(for: profile)
-        } catch {
-            errorText = error.localizedDescription
-            return
-        }
-        let certificateURL = signing.certificateURL(for: certificate)
-        let profileURL = signing.profileURL(for: profile)
-        guard let password = signing.password(for: certificate) else {
-            errorText = "无法从钥匙串读取证书密码，请重新导入证书。"
-            return
-        }
-
-        // 收集勾选的 dylib 插件注入。
-        var injections: [SigningInjection] = []
-        let orderedPluginIDs = pluginLoadOrder + injectablePlugins.map(\.id).filter {
-            selectedPluginIDs.contains($0) && !pluginLoadOrder.contains($0)
-        }
-        for pluginID in orderedPluginIDs where selectedPluginIDs.contains(pluginID) {
-            guard let plugin = injectablePlugins.first(where: { $0.id == pluginID }) else { continue }
-            if let url = manager.fileURL(plugin) {
-                injections.append(SigningInjection(
-                    fileURL: url,
-                    isFramework: url.pathExtension.lowercased() == "framework",
-                    weak: false,
-                    isResourceBundle: url.pathExtension.lowercased() == "bundle"
-                ))
-            }
-        }
-
-        let bundleID = customBundleID.trimmingCharacters(in: .whitespacesAndNewlines)
-        let displayName = customDisplayName.trimmingCharacters(in: .whitespacesAndNewlines)
 
         var targets: [(url: URL, name: String)] = []
         if batchSigningEnabled {
             let selected = batchIPAJobs.filter { selectedBatchJobIDs.contains($0.id) }
             guard !selected.isEmpty, selected.count == selectedBatchJobIDs.count else {
-                errorText = "批量任务列表已变化，请重新选择 IPA。"
+                errorText = "请重新选择批量签名任务。"
                 return
             }
             for candidate in selected {
-                guard let candidateURL = manager.fileURL(candidate),
-                      let appInfo = try? PackageService.inspect(candidateURL) else {
-                    errorText = "无法读取批量任务中的 IPA：\(candidate.app.name)"
+                guard let candidateURL = manager.fileURL(candidate) else {
+                    errorText = "无法读取批量任务中的 IPA：\\(candidate.app.name)"
                     return
                 }
-                targets.append((candidateURL, appInfo.name))
+                targets.append((candidateURL, candidate.app.name))
             }
         } else {
             targets.append((ipaURL, job.app.name))
         }
 
-        let requests = targets.map { target in
-            SigningRequest(
-                ipaURL: target.url,
-                certificateURL: certificateURL,
-                profileURL: profileURL,
-                password: password,
-                sourceName: target.name,
-                bundleIdentifier: batchSigningEnabled ? "" : bundleID,
-                displayName: batchSigningEnabled ? "" : displayName,
-                version: batchSigningEnabled ? "" : customVersion.trimmingCharacters(in: .whitespacesAndNewlines),
-                appIconURL: batchSigningEnabled ? nil : customAppIconURL,
-                embedProvision: true,
-                injections: injections,
-                // 当前页面只扫描单个 IPA；批量任务不能套用这份 IPA 的相对路径，避免误删其他包内容。
-                embeddedPluginsToRemove: batchSigningEnabled ? [] : embeddedPluginPathsToRemove,
-                entitlementsData: customEntitlementsData,
-                outputDirectory: signing.signedOutputDirectory
-            )
+        var injections: [SigningInjection] = []
+        let orderedPluginIDs = pluginLoadOrder + injectablePlugins.map(\\.id).filter {
+            selectedPluginIDs.contains($0) && !pluginLoadOrder.contains($0)
+        }
+        for pluginID in orderedPluginIDs where selectedPluginIDs.contains(pluginID) {
+            guard let plugin = injectablePlugins.first(where: { $0.id == pluginID }),
+                  let url = manager.fileURL(plugin) else { continue }
+            injections.append(SigningInjection(
+                fileURL: url,
+                isFramework: url.pathExtension.lowercased() == "framework",
+                weak: false,
+                isResourceBundle: url.pathExtension.lowercased() == "bundle"
+            ))
+        }
+
+        let requestedBundleID = customBundleID.trimmingCharacters(in: .whitespacesAndNewlines)
+        let displayName = customDisplayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        var requests: [SigningRequest] = []
+
+        for target in targets {
+            do {
+                var bundleIDs = try SigningEngine.bundleIdentifiers(in: target.url)
+                if !batchSigningEnabled, !requestedBundleID.isEmpty, !bundleIDs.isEmpty {
+                    bundleIDs[0] = requestedBundleID
+                }
+
+                guard let match = signing.bestSigningMatch(for: bundleIDs),
+                      let primaryID = bundleIDs.first,
+                      let primaryProfile = match.profiles[primaryID] else {
+                    errorText = "没有找到同时适用于此 IPA 主应用和扩展的证书及描述文件。请检查已导入的证书和描述文件。"
+                    return
+                }
+
+                let profilePaths = Dictionary(uniqueKeysWithValues: match.profiles.map { bundleID, profile in
+                    (bundleID, signing.profileURL(for: profile).path)
+                })
+                let customEntitlementsData = try validatedEntitlementsData(for: primaryProfile)
+
+                requests.append(SigningRequest(
+                    ipaURL: target.url,
+                    certificateURL: signing.certificateURL(for: match.certificate),
+                    profileURL: signing.profileURL(for: primaryProfile),
+                    profileURLsByBundleIDPattern: profilePaths,
+                    primaryProfileBundleIDPattern: primaryProfile.bundleIDPattern,
+                    password: match.password,
+                    sourceName: target.name,
+                    bundleIdentifier: batchSigningEnabled ? "" : requestedBundleID,
+                    displayName: batchSigningEnabled ? "" : displayName,
+                    version: batchSigningEnabled ? "" : customVersion.trimmingCharacters(in: .whitespacesAndNewlines),
+                    appIconURL: batchSigningEnabled ? nil : customAppIconURL,
+                    embedProvision: true,
+                    injections: injections,
+                    embeddedPluginsToRemove: batchSigningEnabled ? [] : embeddedPluginPathsToRemove,
+                    entitlementsData: customEntitlementsData,
+                    outputDirectory: signing.signedOutputDirectory
+                ))
+            } catch {
+                errorText = "签名前分析失败：\\(error.localizedDescription)"
+                return
+            }
+        }
+
+        guard !requests.isEmpty else {
+            errorText = "没有可执行的签名任务。"
+            return
         }
 
         busy = true
         progress = 0
         phase = batchSigningEnabled ? "准备批量签名" : "准备"
         detail = ""
-        signingLog = [batchSigningEnabled ? "开始批量签名：\(requests.count) 个 IPA" : "开始签名：\(job.app.name)"]
+        signingLog = [batchSigningEnabled ? "开始批量签名：\\(requests.count) 个 IPA" : "开始签名：\\(job.app.name)"]
+        signingLog.append("已完成 IPA 组件分析和本地证书/描述文件自动匹配")
         errorText = nil
         resultURL = nil
         batchOutputCount = 0
@@ -1822,9 +1807,8 @@ struct SigningSignView: View {
                     batchOutputCount = batchSigningEnabled ? outputs.count : 0
                     progress = 1
                     for output in outputs {
-                        signingLog.append("签名完成：\(output.lastPathComponent)")
+                        signingLog.append("签名完成：\\(output.lastPathComponent)")
                     }
-                    // 结果页已显示签名完成状态；不再额外弹出全局成功提示，避免重复显示。
                     if !batchSigningEnabled, let output = outputs.last {
                         if autoInstallAfterSign {
                             install(output)
@@ -1837,7 +1821,7 @@ struct SigningSignView: View {
                 await MainActor.run {
                     busy = false
                     errorText = error.localizedDescription
-                    signingLog.append("签名失败：\(error.localizedDescription)")
+                    signingLog.append("签名失败：\\(error.localizedDescription)")
                 }
             }
         }

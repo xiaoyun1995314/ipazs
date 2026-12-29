@@ -496,6 +496,46 @@ enum SigningEngine {
         }
     }
 
+
+    /// 从 IPA 本地解包读取主 App 与所有独立 App/Extension 的 Bundle ID。
+    /// 返回顺序以主 App 开头，供签名前自动匹配证书和描述文件。
+    static func bundleIdentifiers(in ipaURL: URL) throws -> [String] {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: ipaURL.path) else {
+            throw SigningEngineError.missingInput(ipaURL.lastPathComponent)
+        }
+        let root = fm.temporaryDirectory
+            .appendingPathComponent("IPABundleScan-\\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+
+        do {
+            try fm.unzipItem(at: ipaURL, to: root)
+        } catch {
+            throw SigningEngineError.unpackFailed(error.localizedDescription)
+        }
+
+        let appURL = try mainAppURL(in: root)
+        var identifiers = [try readBundleIdentifier(at: appURL)]
+        guard let enumerator = fm.enumerator(
+            at: appURL,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        ) else {
+            return identifiers
+        }
+
+        for case let bundleURL as URL in enumerator
+        where ["app", "appex"].contains(bundleURL.pathExtension.lowercased())
+            && bundleExecutableURL(at: bundleURL) != nil {
+            let identifier = try readBundleIdentifier(at: bundleURL)
+            if !identifiers.contains(identifier) {
+                identifiers.append(identifier)
+            }
+        }
+        return identifiers
+    }
+
     private static func mainAppURL(in root: URL) throws -> URL {
         let payload = root.appendingPathComponent("Payload", isDirectory: true)
         let apps = (try? FileManager.default.contentsOfDirectory(at: payload, includingPropertiesForKeys: nil)) ?? []

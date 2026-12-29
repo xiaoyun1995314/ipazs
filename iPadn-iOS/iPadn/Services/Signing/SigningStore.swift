@@ -349,6 +349,96 @@ final class SigningStore: ObservableObject {
         return destination
     }
 
+
+    /// 为 IPA 的所有独立 App/Extension 选择同一张证书及各自适用的描述文件。
+    /// 只读取本地已导入资料，不访问网络，也不修改应用标识。
+    func bestSigningMatch(for bundleIDs: [String]) -> (
+        certificate: SigningCertificate,
+        password: String,
+        profiles: [String: SigningProfile]
+    )? {
+        let identifiers = bundleIDs.reduce(into: [String]()) { result, value in
+            let id = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !id.isEmpty && !result.contains(id) { result.append(id) }
+        }
+        guard !identifiers.isEmpty else { return nil }
+
+        let now = Date()
+        var best: (
+            certificate: SigningCertificate,
+            password: String,
+            profiles: [String: SigningProfile],
+            score: Int
+        )?
+
+        for certificate in certificates {
+            guard certificate.expiresAt == nil || certificate.expiresAt! > now,
+                  certificate.notBefore == nil || certificate.notBefore! <= now,
+                  let password = password(for: certificate) else { continue }
+
+            var selected: [String: SigningProfile] = [:]
+            var score = certificate.id == selectedCertificateID ? 1_000_000 : 0
+            var compatible = true
+
+            for bundleID in identifiers {
+                let candidates = profiles.filter { profile in
+                    (profile.expiresAt == nil || profile.expiresAt! > now)
+                        && profile.covers(bundleID: bundleID)
+                        && self.profile(profile, authorizes: certificate)
+                }.sorted { lhs, rhs in
+                    let lhsExact = lhs.bundleIDPattern == bundleID
+                    let rhsExact = rhs.bundleIDPattern == bundleID
+                    if lhsExact != rhsExact { return lhsExact }
+                    if lhs.bundleIDPattern.count != rhs.bundleIDPattern.count {
+                        return lhs.bundleIDPattern.count > rhs.bundleIDPattern.count
+                    }
+                    return (lhs.expiresAt ?? .distantFuture) > (rhs.expiresAt ?? .distantFuture)
+                }
+
+                guard let match = candidates.first else {
+                    compatible = false
+                    break
+                }
+                selected[bundleID] = match
+                score += (match.bundleIDPattern == bundleID ? 100_000 : 0)
+                    + match.bundleIDPattern.count
+            }
+
+            guard compatible else { continue }
+            if best == nil || score > best!.score {
+                best = (certificate, password, selected, score)
+            }
+        }
+
+        guard let best else { return nil }
+        return (best.certificate, best.password, best.profiles)
+    }
+
+    /// 描述文件必须属于同一 Team，并且其 DeveloperCertificates（如有）
+    /// 必须实际包含当前 p12 证书。
+    private func profile(_ profile: SigningProfile, authorizes certificate: SigningCertificate) -> Bool {
+        if !profile.teamID.isEmpty, !certificate.teamID.isEmpty,
+           profile.teamID != certificate.teamID {
+            return false
+        }
+
+        guard let allowedCertificates = profile.certificates,
+              !allowedCertificates.isEmpty else {
+            return true
+        }
+        guard let rawFingerprint = certificate.fingerprint, !rawFingerprint.isEmpty else {
+            return false
+        }
+        let fingerprint = rawFingerprint
+            .replacingOccurrences(of: ":", with: "")
+            .uppercased()
+        return allowedCertificates.contains {
+            ($0.fingerprint ?? "")
+                .replacingOccurrences(of: ":", with: "")
+                .uppercased() == fingerprint
+        }
+    }
+
     func bestProfile(for bundleID: String, certificate: SigningCertificate?) -> SigningProfile? {
         let now = Date()
         let candidates = profiles.filter { profile in
