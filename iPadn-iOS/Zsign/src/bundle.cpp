@@ -419,8 +419,14 @@ bool ZBundle::SignNode(jvalue& jvNode)
 			}
 			ZLog::PrintV(">>> SignFile: \t%s\n", strFile.c_str());
 			ZMachO macho;
-			if (!macho.InitV("%s/%s", m_strAppFolder.c_str(), strFile.c_str()) ||
-				!macho.Sign(m_pSignAsset, m_bForceSign, "", "", "", "")) {
+			const bool initialized = macho.InitV("%s/%s", m_strAppFolder.c_str(), strFile.c_str());
+			// Some packages use the .so suffix for non-Mach-O resources. Zsign
+			// cannot sign those files; they are not code and must not block the IPA.
+			if (!initialized && ZFile::IsPathSuffix(strFile, ".so")) {
+				ZLog::PrintV(">>> Skip non-Mach-O .so resource: %s\\n", strFile.c_str());
+				continue;
+			}
+			if (!initialized || !macho.Sign(m_pSignAsset, m_bForceSign, "", "", "", "")) {
 				bAllDylibsSucceeded = false;
 				signFailedFiles += strFile;
 				signFailedFiles += "\n";
