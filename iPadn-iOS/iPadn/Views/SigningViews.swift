@@ -456,6 +456,10 @@ struct SigningCertificatesView: View {
                 export(file.url, kind: .share)
             }
             .tint(.blue)
+            Button("保存", systemImage: "folder") {
+                export(file.url, kind: .save)
+            }
+            .tint(.orange)
         }
         .padding(.vertical, 4)
         .confirmationDialog("删除这个签名包？", isPresented: Binding(
