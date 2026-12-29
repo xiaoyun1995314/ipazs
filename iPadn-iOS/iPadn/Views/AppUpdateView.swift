@@ -325,21 +325,21 @@ struct AppUpdateView: View {
               FileManager.default.fileExists(atPath: profileURL.path) else {
             throw UpdateInstallError.unavailable("签名证书或描述文件文件缺失，请重新导入。")
         }
+        let profilePaths = Dictionary(uniqueKeysWithValues: match.profiles.map {
+            ($0.key, signing.profileURL(for: $0.value).path)
+        })
+        let mappedBundleIDs = signing.mappedBundleIdentifiers(
+            for: match.profiles,
+            primaryBundleID: primaryID
+        )
         let request = SigningRequest(
             ipaURL: package,
             certificateURL: certificateURL,
             profileURL: profileURL,
             primaryProfileBundleIDPattern: primaryID,
-            bundleIdentifier: match.profiles[primaryID].map { $0.bundleIDPattern.hasSuffix("*") ? primaryID : $0.bundleIDPattern } ?? primaryID,
-            profileURLsByBundleIDPattern: Dictionary(uniqueKeysWithValues: match.profiles.map { ($0.key, signing.profileURL(for: $0.value).path) }),
-            bundleIdentifiersByOriginal: Dictionary(uniqueKeysWithValues: match.profiles.map { original, matchedProfile in
-                let pattern = matchedProfile.bundleIDPattern.trimmingCharacters(in: .whitespacesAndNewlines)
-                if pattern.hasSuffix("*") {
-                    let prefix = String(pattern.dropLast())
-                    return (original, original.hasPrefix(prefix) ? original : prefix + (original.split(separator: ".").last.map(String.init) ?? original))
-                }
-                return (original, pattern.isEmpty ? original : pattern)
-            }),
+            bundleIdentifier: mappedBundleIDs[primaryID] ?? primaryID,
+            profileURLsByBundleIDPattern: profilePaths,
+            bundleIdentifiersByOriginal: mappedBundleIDs,
             password: match.password,
             sourceName: app.name,
             embedProvision: true,
