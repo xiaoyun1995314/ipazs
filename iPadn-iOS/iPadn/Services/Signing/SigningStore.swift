@@ -349,31 +349,25 @@ final class SigningStore: ObservableObject {
         return destination
     }
 
-    /// Apple 的描述文件若包含 DeveloperCertificates，证书指纹才是签名者授权的直接依据。
-    /// TeamIdentifier 与证书 OU 在部分历史账号/证书资料中可能无法直接对应；
-    /// 只有描述文件没有 DeveloperCertificates 时，才退回 Team ID 匹配。
-    private func profile(_ profile: SigningProfile, authorizes certificate: SigningCertificate) -> Bool {
-        let allowedCertificates = profile.certificates ?? []
-        if !allowedCertificates.isEmpty {
-            guard let rawFingerprint = certificate.fingerprint,
-                  !rawFingerprint.isEmpty else { return false }
-            let fingerprint = rawFingerprint.replacingOccurrences(of: ":", with: "").uppercased()
-            return allowedCertificates.contains {
-                $0.fingerprint?.replacingOccurrences(of: ":", with: "").uppercased() == fingerprint
-            }
-        }
-        return !certificate.teamID.isEmpty &&
-            !profile.teamID.isEmpty &&
-            certificate.teamID == profile.teamID
-    }
-
     func bestProfile(for bundleID: String, certificate: SigningCertificate?) -> SigningProfile? {
         let now = Date()
         let candidates = profiles.filter { profile in
             guard profile.expiresAt == nil || profile.expiresAt! > now else { return false }
             guard profile.covers(bundleID: bundleID) else { return false }
-            if let certificate, !self.profile(profile, authorizes: certificate) {
+            if let certificate, !certificate.teamID.isEmpty, !profile.teamID.isEmpty,
+               certificate.teamID != profile.teamID {
                 return false
+            }
+            if let certificate,
+               let certificates = profile.certificates,
+               !certificates.isEmpty,
+               let rawFingerprint = certificate.fingerprint,
+               !rawFingerprint.isEmpty {
+                let fingerprint = rawFingerprint.replacingOccurrences(of: ":", with: "").uppercased()
+                let profileFingerprints = certificates.compactMap { $0.fingerprint?.replacingOccurrences(of: ":", with: "").uppercased() }
+                if !profileFingerprints.isEmpty, !profileFingerprints.contains(fingerprint) {
+                    return false
+                }
             }
             return true
         }
@@ -383,24 +377,6 @@ final class SigningStore: ObservableObject {
             if lhsExact != rhsExact { return lhsExact }
             return (lhs.expiresAt ?? .distantFuture) > (rhs.expiresAt ?? .distantFuture)
         }.first
-    }
-
-    /// 返回当前证书可使用的全部描述文件，供主 App 和嵌套扩展分别匹配。
-    func compatibleProfiles(with certificate: SigningCertificate) -> [SigningProfile] {
-        let now = Date()
-        guard certificate.notBefore == nil || certificate.notBefore! <= now,
-              certificate.expiresAt == nil || certificate.expiresAt! > now else { return [] }
-        return profiles.filter { profile in
-            guard profile.expiresAt == nil || profile.expiresAt! > now,
-                  self.profile(profile, authorizes: certificate) else { return false }
-            return true
-        }.sorted { lhs, rhs in
-            let lhsUniversal = lhs.isEnterprise && lhs.bundleIDPattern == "*"
-            let rhsUniversal = rhs.isEnterprise && rhs.bundleIDPattern == "*"
-            if lhsUniversal != rhsUniversal { return lhsUniversal }
-            if lhs.isWildcard != rhs.isWildcard { return lhs.isWildcard }
-            return (lhs.expiresAt ?? .distantFuture) > (rhs.expiresAt ?? .distantFuture)
-        }
     }
 
     @discardableResult
