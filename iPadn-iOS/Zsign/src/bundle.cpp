@@ -7,6 +7,21 @@
 
 std::set<std::string> ZBundle::s_skipSignPaths;
 
+static bool IsMachOFile(const string& path)
+{
+	FILE* file = fopen(path.c_str(), "rb");
+	if (NULL == file) return false;
+	unsigned char magic[4] = {0, 0, 0, 0};
+	const size_t readSize = fread(magic, 1, sizeof(magic), file);
+	fclose(file);
+	if (readSize != sizeof(magic)) return false;
+	return
+		(magic[0] == 0xFE && magic[1] == 0xED && magic[2] == 0xFA && (magic[3] == 0xCE || magic[3] == 0xCF)) ||
+		((magic[0] == 0xCE || magic[0] == 0xCF) && magic[1] == 0xFA && magic[2] == 0xED && magic[3] == 0xFE) ||
+		(magic[0] == 0xCA && magic[1] == 0xFE && magic[2] == 0xBA && (magic[3] == 0xBE || magic[3] == 0xBF)) ||
+		((magic[0] == 0xBE || magic[0] == 0xBF) && magic[1] == 0xBA && magic[2] == 0xFE && magic[3] == 0xCA);
+}
+
 bool ZBundle::IsSignPathSkipped(const std::string& path)
 {
 	if (path.empty()) return false;
@@ -224,29 +239,31 @@ bool ZBundle::GetObjectsToSign(const string& strFolder, jvalue& jvInfo)
 		}
 	}
 	
-	// Collect dylibs owned by this bundle only. Do not descend into nested code
-	// bundles: each child bundle is signed independently before its parent.
-	std::function<void(const string&)> collectBundleDylibs = [&](const string& currentPath) {
+	// Collect every loose Mach-O owned by this bundle, regardless of filename
+	// extension. Nested code bundles are signed independently, and this bundle's
+	// CFBundleExecutable is signed with its CodeResources below.
+	jvalue bundleInfo;
+	bundleInfo.read_plist_from_file("%s/Info.plist", strFolder.c_str());
+	const string ownExecutable = bundleInfo["CFBundleExecutable"].as_cstr();
+	const string ownExecutablePath = ownExecutable.empty() ? "" : strFolder + "/" + ownExecutable;
+	std::function<void(const string&)> collectBundleMachO = [&](const string& currentPath) {
 		ZFile::EnumFolder(currentPath.c_str(), false, NULL, [&](bool bFolder, const string& strPath) {
 			if (bFolder) {
 				if (ZFile::IsPathSuffix(strPath, ".app") ||
 					ZFile::IsPathSuffix(strPath, ".appex") ||
 					ZFile::IsPathSuffix(strPath, ".framework") ||
-					ZFile::IsPathSuffix(strPath, ".xctest")) {
+					ZFile::IsPathSuffix(strPath, ".xctest") ||
+					ZFile::IsPathSuffix(strPath, ".dSYM")) {
 					return false;
 				}
-				collectBundleDylibs(strPath);
-			} else if (ZFile::IsPathSuffix(strPath, ".dylib") ||
-				ZFile::IsPathSuffix(strPath, ".so")) {
-				// Loose dynamic libraries may use either the Apple .dylib suffix
-				// or the common .so suffix. Collect both so they are signed before
-				// this bundle's CodeResources seal is generated.
+				collectBundleMachO(strPath);
+			} else if (strPath != ownExecutablePath && IsMachOFile(strPath)) {
 				jvInfo["files"].push_back(strPath.substr(m_strAppFolder.size() + 1));
 			}
 			return false;
 		});
 	};
-	collectBundleDylibs(strFolder);
+	collectBundleMachO(strFolder);
 	
 	return true;
 }
