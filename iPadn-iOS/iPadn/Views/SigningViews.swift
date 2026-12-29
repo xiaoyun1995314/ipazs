@@ -1762,7 +1762,7 @@ struct SigningSignView: View {
                         certificateURL: signing.certificateURL(for: match.certificate),
                         profileURL: signing.profileURL(for: primaryProfile),
                         profileURLsByBundleIDPattern: profilePaths,
-                        primaryProfileBundleIDPattern: primaryProfile.bundleIDPattern,
+                        primaryProfileBundleIDPattern: "*",
                         password: match.password,
                         sourceName: target.name,
                         bundleIdentifier: isBatch ? "" : requestedBundleID,
