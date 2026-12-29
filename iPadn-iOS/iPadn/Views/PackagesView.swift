@@ -1429,16 +1429,29 @@ struct PackagesView: View {
 
     /// 本地独立 IPA 一键安装：inspect 出元信息后起本地 manifest 服务，把安装链接交给系统。
     private func installStandaloneIPA(_ url: URL) {
+        // Prefer the verified, persistent decrypted artifact whenever this source has one.
+        let successfulAttempt = ui.attempts(url: url).first { DecryptOutcomeStyle($0) == .success }
+        let installURL: URL
+        if let successfulAttempt {
+            guard let output = ui.currentOutput(successfulAttempt),
+                  FileManager.default.fileExists(atPath: output.path) else {
+                store.errorMessage = AppText.text("已解密记录对应的 IPA 产物不存在，请重新解密后再安装。")
+                return
+            }
+            installURL = output
+        } else {
+            installURL = url
+        }
         installingStandalone = url
         Task { @MainActor in
             do {
                 let app = try await Task.detached(priority: .utility) {
-                    try PackageService.inspect(url, preferInfoPlistName: true)
+                    try PackageService.inspect(installURL, preferInfoPlistName: true)
                 }.value
                 let job = DownloadJob(app: StoreApp(
                     id: app.id, name: app.name, bundleID: app.bundleID, version: app.version
                 ), status: .completed)
-                let link = try await store.installation.automaticInstallURL(job: job, file: url)
+                let link = try await store.installation.automaticInstallURL(job: job, file: installURL)
                 try Task.checkCancellation()
                 installingStandalone = nil
                 store.infoMessage = AppText.text("安装已发起")
