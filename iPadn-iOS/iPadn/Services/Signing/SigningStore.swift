@@ -349,30 +349,31 @@ final class SigningStore: ObservableObject {
         return destination
     }
 
+    /// Apple 的描述文件若包含 DeveloperCertificates，证书指纹才是签名者授权的直接依据。
+    /// TeamIdentifier 与证书 OU 在部分历史账号/证书资料中可能无法直接对应；
+    /// 只有描述文件没有 DeveloperCertificates 时，才退回 Team ID 匹配。
+    private func profile(_ profile: SigningProfile, authorizes certificate: SigningCertificate) -> Bool {
+        let allowedCertificates = profile.certificates ?? []
+        if !allowedCertificates.isEmpty {
+            guard let rawFingerprint = certificate.fingerprint,
+                  !rawFingerprint.isEmpty else { return false }
+            let fingerprint = rawFingerprint.replacingOccurrences(of: ":", with: "").uppercased()
+            return allowedCertificates.contains {
+                $0.fingerprint?.replacingOccurrences(of: ":", with: "").uppercased() == fingerprint
+            }
+        }
+        return !certificate.teamID.isEmpty &&
+            !profile.teamID.isEmpty &&
+            certificate.teamID == profile.teamID
+    }
+
     func bestProfile(for bundleID: String, certificate: SigningCertificate?) -> SigningProfile? {
         let now = Date()
         let candidates = profiles.filter { profile in
             guard profile.expiresAt == nil || profile.expiresAt! > now else { return false }
             guard profile.covers(bundleID: bundleID) else { return false }
-            if let certificate, !certificate.teamID.isEmpty, !profile.teamID.isEmpty,
-               certificate.teamID != profile.teamID {
+            if let certificate, !profile(profile, authorizes: certificate) {
                 return false
-            }
-            if let certificate,
-               let certificates = profile.certificates,
-               !certificates.isEmpty {
-                guard let rawFingerprint = certificate.fingerprint,
-                      !rawFingerprint.isEmpty else {
-                    return false
-                }
-                let fingerprint = rawFingerprint.replacingOccurrences(of: ":", with: "").uppercased()
-                let profileFingerprints = certificates.compactMap {
-                    $0.fingerprint?.replacingOccurrences(of: ":", with: "").uppercased()
-                }
-                guard !profileFingerprints.isEmpty,
-                      profileFingerprints.contains(fingerprint) else {
-                    return false
-                }
             }
             return true
         }
@@ -391,19 +392,7 @@ final class SigningStore: ObservableObject {
               certificate.expiresAt == nil || certificate.expiresAt! > now else { return [] }
         return profiles.filter { profile in
             guard profile.expiresAt == nil || profile.expiresAt! > now,
-                  !certificate.teamID.isEmpty,
-                  !profile.teamID.isEmpty,
-                  certificate.teamID == profile.teamID else { return false }
-            if let allowed = profile.certificates, !allowed.isEmpty {
-                guard let fingerprint = certificate.fingerprint?
-                    .replacingOccurrences(of: ":", with: "")
-                    .uppercased(),
-                      !fingerprint.isEmpty else { return false }
-                let allowedFingerprints = Set(allowed.compactMap {
-                    $0.fingerprint?.replacingOccurrences(of: ":", with: "").uppercased()
-                })
-                guard allowedFingerprints.contains(fingerprint) else { return false }
-            }
+                  self.profile(profile, authorizes: certificate) else { return false }
             return true
         }.sorted { lhs, rhs in
             let lhsUniversal = lhs.isEnterprise && lhs.bundleIDPattern == "*"
@@ -448,18 +437,9 @@ final class SigningStore: ObservableObject {
             .uppercased()
         let now = Date()
         let candidates = profiles.filter { profile in
-            guard profile.teamID == certificate.teamID,
-                  profile.expiresAt == nil || profile.expiresAt! > now else {
+            guard profile.expiresAt == nil || profile.expiresAt! > now,
+                  self.profile(profile, authorizes: certificate) else {
                 return false
-            }
-            if let allowed = profile.certificates, !allowed.isEmpty {
-                guard let fingerprint,
-                      allowed.compactMap({ $0.fingerprint?
-                          .replacingOccurrences(of: ":", with: "")
-                          .uppercased()
-                      }).contains(fingerprint) else {
-                    return false
-                }
             }
             return true
         }
@@ -487,18 +467,9 @@ final class SigningStore: ObservableObject {
         })
         let now = Date()
         let candidates = certificates.filter { certificate in
-            guard certificate.teamID == profile.teamID,
-                  certificate.expiresAt == nil || certificate.expiresAt! > now else {
+            guard certificate.expiresAt == nil || certificate.expiresAt! > now,
+                  self.profile(profile, authorizes: certificate) else {
                 return false
-            }
-            if profileHasCertificateList {
-                guard !allowedFingerprints.isEmpty,
-                      let fingerprint = certificate.fingerprint?
-                        .replacingOccurrences(of: ":", with: "")
-                        .uppercased(),
-                      allowedFingerprints.contains(fingerprint) else {
-                    return false
-                }
             }
             return true
         }
