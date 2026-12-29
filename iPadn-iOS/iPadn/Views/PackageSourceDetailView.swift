@@ -13,6 +13,7 @@ struct PackageSourceDetailView: View {
     @State private var deleting = false
     @State private var quickBuildInfo: QuickBuildInfo?
     @State private var signingJob: DownloadJob?
+    @State private var signingSourceURL: URL?
     @Environment(\.dismiss) private var dismiss
 
     private var job: DownloadJob? { manager.jobs.first { $0.id == jobID } }
@@ -78,6 +79,14 @@ struct PackageSourceDetailView: View {
         attempts.first { DecryptOutcomeStyle($0) == .success && ui.currentOutput($0) != nil }
     }
 
+    private var signingInputForCurrentSource: URL? {
+        if let successful = attempts.first(where: { DecryptOutcomeStyle($0) == .success }) {
+            return ui.currentOutput(successful)
+        }
+        if let url, ui.detections[url]?.state == .encrypted { return nil }
+        return url
+    }
+
     var body: some View {
         List {
             heroSection
@@ -122,6 +131,11 @@ struct PackageSourceDetailView: View {
                     if exists, let url {
                         if let job {
                             Button {
+                                guard let input = signingInputForCurrentSource else {
+                                    store.errorMessage = AppText.text("这份 IPA 已有解密记录，但解密产物不可用；请重新解密，不能回退使用原始加密文件。")
+                                    return
+                                }
+                                signingSourceURL = input
                                 signingJob = job
                             } label: {
                                 SigningActionLabel()
@@ -153,10 +167,7 @@ struct PackageSourceDetailView: View {
         }
         .packageFilePresenter($presentation)
         .sheet(item: $signingJob) { job in
-            SigningSignView(
-                job: job,
-                sourceIPAURL: latestCleanOutput.flatMap { ui.currentOutput($0) } ?? url
-            )
+            SigningSignView(job: job, sourceIPAURL: signingSourceURL)
                 .sheetNotice()
                 .environmentObject(store)
                 .environmentObject(manager)
