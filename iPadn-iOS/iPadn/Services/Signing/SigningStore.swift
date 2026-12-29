@@ -350,8 +350,9 @@ final class SigningStore: ObservableObject {
     }
 
 
-    /// 为 IPA 的所有独立 App/Extension 选择同一张证书及各自适用的描述文件。
-    /// 只读取本地已导入资料，不访问网络，也不修改应用标识。
+    /// 本地自适应选择：证书不按 IPA 原始 Bundle ID 匹配。
+    /// 选取当前可用证书及其可配对的描述文件，并将该描述文件提供给主程序和所有扩展；
+    /// 不因 IPA 原始标识与描述文件 App ID 不同而在签名前拒绝任务。
     func bestSigningMatch(for bundleIDs: [String]) -> (
         certificate: SigningCertificate,
         password: String,
@@ -365,55 +366,33 @@ final class SigningStore: ObservableObject {
         guard !identifiers.isEmpty else { return nil }
 
         let now = Date()
-        var bestCertificate: SigningCertificate?
-        var bestPassword: String?
-        var bestProfiles: [String: SigningProfile] = [:]
-        var bestScore = Int.min
-
-        for certificate in certificates {
+        let orderedCertificates = certificates.sorted { left, right in
+            if left.id == selectedCertificateID { return true }
+            if right.id == selectedCertificateID { return false }
+            return (left.expiresAt ?? .distantFuture) > (right.expiresAt ?? .distantFuture)
+        }
+        for certificate in orderedCertificates {
             if let expiry = certificate.expiresAt, expiry <= now { continue }
             if let start = certificate.notBefore, start > now { continue }
             guard let certificatePassword = password(for: certificate) else { continue }
 
-            var selectedProfiles: [String: SigningProfile] = [:]
-            var score = 0
-            var compatible = true
-
-            for bundleID in identifiers {
-                var selectedProfile: SigningProfile?
-                for candidate in profiles {
-                    if let expiry = candidate.expiresAt, expiry <= now { continue }
-                    guard candidate.covers(bundleID: bundleID),
-                          profileAuthorizesCertificate(candidate, certificate: certificate) else { continue }
-                    if let current = selectedProfile {
-                        if isBetterProfile(candidate, than: current, for: bundleID) {
-                            selectedProfile = candidate
-                        }
-                    } else {
-                        selectedProfile = candidate
-                    }
-                }
-
-                guard let selectedProfile else {
-                    compatible = false
-                    break
-                }
-                selectedProfiles[bundleID] = selectedProfile
-                score += selectedProfile.bundleIDPattern == bundleID ? 100_000 : 0
-                score += selectedProfile.bundleIDPattern.count
+            let orderedProfiles = profiles.sorted { left, right in
+                if left.id == selectedProfileID { return true }
+                if right.id == selectedProfileID { return false }
+                if left.isEnterprise != right.isEnterprise { return left.isEnterprise }
+                if left.isWildcard != right.isWildcard { return left.isWildcard }
+                return (left.expiresAt ?? .distantFuture) > (right.expiresAt ?? .distantFuture)
             }
+            guard let profile = orderedProfiles.first(where: { candidate in
+                (candidate.expiresAt == nil || candidate.expiresAt! > now)
+                    && profileAuthorizesCertificate(candidate, certificate: certificate)
+            }) else { continue }
 
-            if compatible && score > bestScore {
-                bestCertificate = certificate
-                bestPassword = certificatePassword
-                bestProfiles = selectedProfiles
-                bestScore = score
-            }
+            // 以通配键传递同一份已选描述文件；签名引擎不再按 IPA 原始 Bundle ID 二次拦截。
+            let selectedProfiles = Dictionary(uniqueKeysWithValues: identifiers.map { ($0, profile) })
+            return (certificate, certificatePassword, selectedProfiles)
         }
-
-        guard let certificate = bestCertificate,
-              let certificatePassword = bestPassword else { return nil }
-        return (certificate, certificatePassword, bestProfiles)
+        return nil
     }
 
     private func isBetterProfile(
