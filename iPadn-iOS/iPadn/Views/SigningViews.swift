@@ -1722,108 +1722,131 @@ struct SigningSignView: View {
 
         let requestedBundleID = customBundleID.trimmingCharacters(in: .whitespacesAndNewlines)
         let displayName = customDisplayName.trimmingCharacters(in: .whitespacesAndNewlines)
-        var requests: [SigningRequest] = []
-
-        for target in targets {
-            do {
-                var bundleIDs = try SigningEngine.bundleIdentifiers(in: target.url)
-                if !batchSigningEnabled, !requestedBundleID.isEmpty, !bundleIDs.isEmpty {
-                    bundleIDs[0] = requestedBundleID
-                }
-
-                guard let match = signing.bestSigningMatch(for: bundleIDs),
-                      let primaryID = bundleIDs.first,
-                      let primaryProfile = match.profiles[primaryID] else {
-                    errorText = "没有找到同时适用于此 IPA 主应用和扩展的证书及描述文件。请检查已导入的证书和描述文件。"
-                    return
-                }
-
-                var profilePaths: [String: String] = [:]
-                for (bundleID, profile) in match.profiles {
-                    profilePaths[bundleID] = signing.profileURL(for: profile).path
-                }
-                let customEntitlementsData = try validatedEntitlementsData(for: primaryProfile)
-
-                requests.append(SigningRequest(
-                    ipaURL: target.url,
-                    certificateURL: signing.certificateURL(for: match.certificate),
-                    profileURL: signing.profileURL(for: primaryProfile),
-                    profileURLsByBundleIDPattern: profilePaths,
-                    primaryProfileBundleIDPattern: primaryProfile.bundleIDPattern,
-                    password: match.password,
-                    sourceName: target.name,
-                    bundleIdentifier: batchSigningEnabled ? "" : requestedBundleID,
-                    displayName: batchSigningEnabled ? "" : displayName,
-                    version: batchSigningEnabled ? "" : customVersion.trimmingCharacters(in: .whitespacesAndNewlines),
-                    appIconURL: batchSigningEnabled ? nil : customAppIconURL,
-                    embedProvision: true,
-                    injections: injections,
-                    embeddedPluginsToRemove: batchSigningEnabled ? [] : embeddedPluginPathsToRemove,
-                    entitlementsData: customEntitlementsData,
-                    outputDirectory: signing.signedOutputDirectory
-                ))
-            } catch {
-                errorText = "签名前分析失败：\(error.localizedDescription)"
-                return
-            }
-        }
-
-        guard !requests.isEmpty else {
-            errorText = "没有可执行的签名任务。"
-            return
-        }
+        let isBatch = batchSigningEnabled
 
         busy = true
         progress = 0
-        phase = batchSigningEnabled ? "准备批量签名" : "准备"
+        phase = "分析 IPA"
         detail = ""
-        signingLog = [batchSigningEnabled ? "开始批量签名：\(requests.count) 个 IPA" : "开始签名：\(job.app.name)"]
-        signingLog.append("已完成 IPA 组件分析和本地证书/描述文件自动匹配")
+        signingLog = [isBatch ? "开始分析批量签名任务：\(targets.count) 个 IPA" : "开始分析：\(job.app.name)"]
         errorText = nil
         resultURL = nil
         batchOutputCount = 0
 
-        Task.detached(priority: .userInitiated) {
+        // IPA 解包和组件扫描放到后台执行，避免大包分析时阻塞界面。
+        Task { @MainActor in
             do {
-                let outputs: [URL]
-                let progressHandler: @Sendable (SigningProgress) -> Void = { update in
-                    Task { @MainActor in
-                        progress = update.progress
-                        phase = update.phase
-                        detail = update.detail
-                        signingLog.append([update.phase, update.detail].filter { !$0.isEmpty }.joined(separator: " · "))
-                        if signingLog.count > 100 { signingLog.removeFirst(signingLog.count - 100) }
+                var requests: [SigningRequest] = []
+                for target in targets {
+                    phase = "分析 IPA"
+                    detail = target.name
+                    signingLog.append("正在读取应用及扩展：\(target.name)")
+                    let scannedBundleIDs = try await Task.detached(priority: .utility) {
+                        try SigningEngine.bundleIdentifiers(in: target.url)
+                    }.value
+
+                    var bundleIDs = scannedBundleIDs
+                    if !isBatch, !requestedBundleID.isEmpty, !bundleIDs.isEmpty {
+                        bundleIDs[0] = requestedBundleID
                     }
-                }
-                if batchSigningEnabled {
-                    outputs = try SigningEngine.signBatch(requests: requests, onUpdate: progressHandler)
-                } else if let request = requests.first {
-                    outputs = [try SigningEngine.sign(request: request, onUpdate: progressHandler)]
-                } else {
-                    throw SigningEngineError.missingInput("签名任务")
-                }
-                await MainActor.run {
-                    busy = false
-                    resultURL = outputs.last
-                    batchOutputCount = batchSigningEnabled ? outputs.count : 0
-                    progress = 1
-                    for output in outputs {
-                        signingLog.append("签名完成：\(output.lastPathComponent)")
+
+                    guard let match = signing.bestSigningMatch(for: bundleIDs),
+                          let primaryID = bundleIDs.first,
+                          let primaryProfile = match.profiles[primaryID] else {
+                        throw NSError(
+                            domain: "SigningAutoMatch",
+                            code: 1,
+                            userInfo: [NSLocalizedDescriptionKey: "没有找到同时适用于此 IPA 主应用和扩展的证书及描述文件。请检查已导入的证书和描述文件。"]
+                        )
                     }
-                    if !batchSigningEnabled, let output = outputs.last {
-                        if autoInstallAfterSign {
-                            install(output)
-                        } else if autoShareAfterSign {
-                            share(output, kind: .share)
+
+                    var profilePaths: [String: String] = [:]
+                    for (bundleID, profile) in match.profiles {
+                        profilePaths[bundleID] = signing.profileURL(for: profile).path
+                    }
+                    let customEntitlementsData = try validatedEntitlementsData(for: primaryProfile)
+
+                    requests.append(SigningRequest(
+                        ipaURL: target.url,
+                        certificateURL: signing.certificateURL(for: match.certificate),
+                        profileURL: signing.profileURL(for: primaryProfile),
+                        profileURLsByBundleIDPattern: profilePaths,
+                        primaryProfileBundleIDPattern: primaryProfile.bundleIDPattern,
+                        password: match.password,
+                        sourceName: target.name,
+                        bundleIdentifier: isBatch ? "" : requestedBundleID,
+                        displayName: isBatch ? "" : displayName,
+                        version: isBatch ? "" : customVersion.trimmingCharacters(in: .whitespacesAndNewlines),
+                        appIconURL: isBatch ? nil : customAppIconURL,
+                        embedProvision: true,
+                        injections: injections,
+                        embeddedPluginsToRemove: isBatch ? [] : embeddedPluginPathsToRemove,
+                        entitlementsData: customEntitlementsData,
+                        outputDirectory: signing.signedOutputDirectory
+                    ))
+                    signingLog.append("组件分析完成，已自动匹配证书和描述文件：\(target.name)")
+                }
+
+                guard !requests.isEmpty else {
+                    throw NSError(
+                        domain: "SigningAutoMatch",
+                        code: 2,
+                        userInfo: [NSLocalizedDescriptionKey: "没有可执行的签名任务。"]
+                    )
+                }
+
+                phase = "开始签名"
+                detail = ""
+                signingLog.append("本地自动匹配完成，开始执行签名")
+                let preparedRequests = requests
+
+                Task.detached(priority: .userInitiated) {
+                    do {
+                        let outputs: [URL]
+                        let progressHandler: @Sendable (SigningProgress) -> Void = { update in
+                            Task { @MainActor in
+                                progress = update.progress
+                                phase = update.phase
+                                detail = update.detail
+                                signingLog.append([update.phase, update.detail].filter { !$0.isEmpty }.joined(separator: " · "))
+                                if signingLog.count > 100 { signingLog.removeFirst(signingLog.count - 100) }
+                            }
+                        }
+                        if isBatch {
+                            outputs = try SigningEngine.signBatch(requests: preparedRequests, onUpdate: progressHandler)
+                        } else if let request = preparedRequests.first {
+                            outputs = [try SigningEngine.sign(request: request, onUpdate: progressHandler)]
+                        } else {
+                            throw SigningEngineError.missingInput("签名任务")
+                        }
+                        await MainActor.run {
+                            busy = false
+                            resultURL = outputs.last
+                            batchOutputCount = isBatch ? outputs.count : 0
+                            progress = 1
+                            for output in outputs {
+                                signingLog.append("签名完成：\(output.lastPathComponent)")
+                            }
+                            if !isBatch, let output = outputs.last {
+                                if autoInstallAfterSign {
+                                    install(output)
+                                } else if autoShareAfterSign {
+                                    share(output, kind: .share)
+                                }
+                            }
+                        }
+                    } catch {
+                        await MainActor.run {
+                            busy = false
+                            errorText = error.localizedDescription
+                            signingLog.append("签名失败：\(error.localizedDescription)")
                         }
                     }
                 }
             } catch {
-                await MainActor.run {
-                    busy = false
-                    errorText = error.localizedDescription
-                    signingLog.append("签名失败：\(error.localizedDescription)")
-                }
+                busy = false
+                errorText = error.localizedDescription
+                signingLog.append("签名前分析失败：\(error.localizedDescription)")
             }
         }
     }
