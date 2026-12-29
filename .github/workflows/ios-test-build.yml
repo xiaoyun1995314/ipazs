@@ -4,7 +4,7 @@ name: Build ipazs (test only)
 on:
   workflow_dispatch:
   push:
-    branches: [main, '开发液态玻璃']
+    branches: [main, '开发液态玻璃', '本地自适应签名']
 
 permissions:
   contents: read
