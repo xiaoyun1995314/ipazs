@@ -1786,7 +1786,14 @@ struct SigningSignView: View {
                                 ? bundleID
                                 : prefix + (bundleID.split(separator: ".").last.map(String.init) ?? bundleID)
                         } else if !authorizedPattern.isEmpty {
-                            mappedBundleIDs[bundleID] = authorizedPattern
+                            if bundleID != primaryID && profile.id == primaryProfile.id {
+                                let suffix = bundleID.hasPrefix(primaryID + ".")
+                                    ? String(bundleID.dropFirst(primaryID.count + 1))
+                                    : (bundleID.split(separator: ".").last.map(String.init) ?? bundleID)
+                                mappedBundleIDs[bundleID] = authorizedPattern + "." + suffix
+                            } else {
+                                mappedBundleIDs[bundleID] = authorizedPattern
+                            }
                         } else {
                             mappedBundleIDs[bundleID] = bundleID
                         }
