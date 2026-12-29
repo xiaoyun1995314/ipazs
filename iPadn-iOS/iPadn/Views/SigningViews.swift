@@ -426,17 +426,19 @@ struct SigningCertificatesView: View {
                     } label: {
                         Label("安装", systemImage: "square.and.arrow.down")
                             .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity, alignment: .center)
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.regular)
+                    .frame(width: 88, alignment: .center)
                     .disabled(installingSigned != nil)
                 }
             }
         }
         .contentShape(Rectangle())
-        .simultaneousGesture(TapGesture().onEnded {
+        .onTapGesture {
             if selectionMode && embedded { toggleSignedSelection(file.url) }
-        })
+        }
         .contextMenu {
             Button("分享", systemImage: "square.and.arrow.up") {
                 export(file.url, kind: .share)
@@ -445,12 +447,12 @@ struct SigningCertificatesView: View {
                 export(file.url, kind: .save)
             }
             Button("删除", systemImage: "trash", role: .destructive) {
-                deletingSigned = file.url
+                deleteSignedFile(file)
             }
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button("删除", systemImage: "trash", role: .destructive) {
-                deletingSigned = file.url
+                deleteSignedFile(file)
             }
             Button("分享", systemImage: "square.and.arrow.up") {
                 export(file.url, kind: .share)
@@ -462,23 +464,16 @@ struct SigningCertificatesView: View {
             .tint(.orange)
         }
         .padding(.vertical, 4)
-        .confirmationDialog("删除这个签名包？", isPresented: Binding(
-            get: { deletingSigned == file.url },
-            set: { if !$0 { deletingSigned = nil } }
-        ), titleVisibility: .visible) {
-            Button("删除", role: .destructive) {
-                do {
-                    try FileManager.default.removeItem(at: file.url)
-                    refreshSigned()
-                    store.infoMessage = AppText.text("已删除")
-                } catch {
-                    store.errorMessage = error.localizedDescription
-                }
-                deletingSigned = nil
-            }
-            Button("取消", role: .cancel) { deletingSigned = nil }
-        } message: {
-            Text("只删除本机保存的签名产物，不会影响原始 IPA。")
+    }
+
+    private func deleteSignedFile(_ file: SignedFile) {
+        do {
+            try FileManager.default.removeItem(at: file.url)
+            selectedSignedURLs.remove(file.url)
+            refreshSigned()
+            store.infoMessage = AppText.text("已删除")
+        } catch {
+            store.errorMessage = error.localizedDescription
         }
     }
 
