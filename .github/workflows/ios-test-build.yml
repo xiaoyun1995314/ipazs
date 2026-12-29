@@ -83,3 +83,5 @@ jobs:
 # [build-test-2.6.12] Verify local automatic credential selection and signing UI changes.
 
 # [build-test-2.6.12] Verify signed IPA actions and installation flow.
+
+# [build-test-2.6.12] Verify strict nested Mach-O signing failure propagation.
