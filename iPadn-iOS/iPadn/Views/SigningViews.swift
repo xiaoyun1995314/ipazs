@@ -1790,7 +1790,7 @@ struct SigningSignView: View {
                         bundleIdentifiersByOriginal: mappedBundleIDs,
                         password: match.password,
                         sourceName: target.name,
-                        bundleIdentifier: isBatch ? "" : (!requestedBundleID.isEmpty ? requestedBundleID : (mappedBundleIDs[primaryID] ?? "")),
+                        bundleIdentifier: isBatch ? "" : (mappedBundleIDs[primaryID] ?? ""),
                         displayName: isBatch ? "" : displayName,
                         version: isBatch ? "" : customVersion.trimmingCharacters(in: .whitespacesAndNewlines),
                         appIconURL: isBatch ? nil : customAppIconURL,
