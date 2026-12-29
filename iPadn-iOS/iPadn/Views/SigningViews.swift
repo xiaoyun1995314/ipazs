@@ -938,7 +938,23 @@ struct SigningSignView: View {
     let sourceIPAURL: URL?
 
     @State private var preparedIPAURL: URL?
-    private var signingInputURL: URL? { preparedIPAURL ?? sourceIPAURL ?? manager.fileURL(job) }
+    private var signingInputURL: URL? {
+        if let preparedIPAURL { return preparedIPAURL }
+
+        let presentation = FairPlayPresentation.shared
+        let source = sourceIPAURL ?? manager.fileURL(job)
+        guard let source else { return nil }
+
+        // If this IPA has a successful decrypt record, the persistent decrypted
+        // artifact is the only valid signing input. A missing artifact must not
+        // silently fall back to the original encrypted download.
+        let attempts = presentation.attempts(url: source, jobID: job.id)
+        if let successful = attempts.first(where: { DecryptOutcomeStyle($0) == .success }) {
+            return presentation.currentOutput(successful)
+        }
+        if presentation.detections[source]?.state == .encrypted { return nil }
+        return source
+    }
 
     /// 每次输入 IPA 变化时重新扫描，避免把上一份 IPA 的移除选择带到新包。
     private func scanEmbeddedPlugins() {
