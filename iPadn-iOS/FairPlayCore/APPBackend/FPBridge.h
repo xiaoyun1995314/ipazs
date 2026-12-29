@@ -35,6 +35,9 @@ int appfp_decrypt_tree(const char *appDir,
 
 int appfp_probe_one(const char *path);
 
+// Narrow single-file entry point used by the existing ipazs Swift pipeline.
+int appfp_decrypt_file_simple(const char *in_path, const char *out_path);
+
 #ifdef __cplusplus
 }
 #endif
