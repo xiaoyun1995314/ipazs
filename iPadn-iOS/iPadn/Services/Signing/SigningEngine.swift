@@ -107,26 +107,6 @@ enum SigningEngine {
         }
         try fm.createDirectory(at: request.outputDirectory, withIntermediateDirectories: true)
 
-        // 已明确识别为 FairPlay 加密时才阻止签名。
-        // 检测器无法判断（unknown）不等于 IPA 一定加密，避免误判直接拦截正常 IPA。
-        let encryptionCheck = IPAInspector.inspect(url: request.ipaURL)
-        switch encryptionCheck.state {
-        case .plain, .unknown:
-            break
-        case .encrypted:
-            let encryptedDetails = encryptionCheck.binaries
-                .filter { $0.state == .encrypted }
-                .prefix(5)
-                .map { binary in
-                    let ids = binary.cryptids.map(String.init).joined(separator: ",")
-                    return "\(binary.path) [cryptid: \(ids)]"
-                }
-                .joined(separator: "；")
-            throw SigningEngineError.signFailed(
-                "IPA 仍有 \(encryptionCheck.encryptedCount) 个 Mach-O 文件处于 FairPlay 加密状态，请先完成解密后再签名。\n识别位置：\(encryptedDetails)"
-            )
-        }
-
         let tempRoot = fm.temporaryDirectory
             .appendingPathComponent("Signing-\(UUID().uuidString)", isDirectory: true)
         let workRoot = tempRoot.appendingPathComponent("work", isDirectory: true)
