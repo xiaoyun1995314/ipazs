@@ -1673,8 +1673,12 @@ struct SigningSignView: View {
             startModificationOnly()
             return
         }
-        guard let ipaURL = signingInputURL else {
-            errorText = "请先选择 IPA。"
+        // preparedIPAURL has highest priority, followed by the explicitly supplied sourceIPAURL.
+        // Only the ordinary signing-center entry (no explicit source) may use the download record.
+        guard let ipaURL = signingInputURL,
+              FileManager.default.fileExists(atPath: ipaURL.path),
+              ipaURL.pathExtension.lowercased() == "ipa" else {
+            errorText = "签名输入 IPA 不存在或无效，请返回重新解密/导入；不会自动回退到原始加密文件。"
             return
         }
 
