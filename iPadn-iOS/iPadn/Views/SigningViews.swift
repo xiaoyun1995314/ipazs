@@ -30,7 +30,6 @@ struct SigningCertificatesView: View {
     @ObservedObject private var signing = SigningStore.shared
 
     @State private var installingSigned: URL?
-    @State private var deletingSigned: URL?
     @State private var importKind: ImportKind = .p12
     /// 在打开系统选择器前固定本次导入类型，避免 sheet 延迟关闭期间状态变化导致证书/描述文件走错解析器。
     @State private var pendingImportKind: ImportKind = .p12
