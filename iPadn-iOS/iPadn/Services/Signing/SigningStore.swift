@@ -388,10 +388,13 @@ final class SigningStore: ObservableObject {
                     (profile.expiresAt == nil || profile.expiresAt! > now)
                         && profileAuthorizesCertificate(profile, certificate: certificate)
                 }.sorted { left, right in
+                    // 先优先精确规则和更具体的授权规则，不能让“当前选中”覆盖更合适的组件描述文件。
+                    if isBetterProfile(left, than: right, for: identifier) { return true }
+                    if isBetterProfile(right, than: left, for: identifier) { return false }
                     if left.id == selectedProfileID { return true }
                     if right.id == selectedProfileID { return false }
                     if left.isEnterprise != right.isEnterprise { return left.isEnterprise }
-                    return isBetterProfile(left, than: right, for: identifier)
+                    return left.id.uuidString < right.id.uuidString
                 }
 
                 guard let profile = candidates.first else {
