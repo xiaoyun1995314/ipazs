@@ -7,21 +7,6 @@
 
 std::set<std::string> ZBundle::s_skipSignPaths;
 
-static bool IsMachOFile(const string& path)
-{
-	FILE* file = fopen(path.c_str(), "rb");
-	if (NULL == file) return false;
-	unsigned char magic[4] = {0, 0, 0, 0};
-	const size_t readSize = fread(magic, 1, sizeof(magic), file);
-	fclose(file);
-	if (readSize != sizeof(magic)) return false;
-	return
-		(magic[0] == 0xFE && magic[1] == 0xED && magic[2] == 0xFA && (magic[3] == 0xCE || magic[3] == 0xCF)) ||
-		((magic[0] == 0xCE || magic[0] == 0xCF) && magic[1] == 0xFA && magic[2] == 0xED && magic[3] == 0xFE) ||
-		(magic[0] == 0xCA && magic[1] == 0xFE && magic[2] == 0xBA && (magic[3] == 0xBE || magic[3] == 0xBF)) ||
-		((magic[0] == 0xBE || magic[0] == 0xBF) && magic[1] == 0xBA && magic[2] == 0xFE && magic[3] == 0xCA);
-}
-
 bool ZBundle::IsSignPathSkipped(const std::string& path)
 {
 	if (path.empty()) return false;
@@ -239,32 +224,29 @@ bool ZBundle::GetObjectsToSign(const string& strFolder, jvalue& jvInfo)
 		}
 	}
 	
-	// Collect every loose Mach-O owned by this bundle, regardless of filename
-	// extension. Nested code bundles are signed independently (inside-out), and
-	// this bundle's own CFBundleExecutable is signed with its CodeResources below.
-	// This also catches helper tools and extensionless executable/dylib files.
-	jvalue bundleInfo;
-	bundleInfo.read_plist_from_file("%s/Info.plist", strFolder.c_str());
-	const string ownExecutable = bundleInfo["CFBundleExecutable"].as_cstr();
-	const string ownExecutablePath = ownExecutable.empty() ? "" : strFolder + "/" + ownExecutable;
-	std::function<void(const string&)> collectBundleMachO = [&](const string& currentPath) {
+	// Collect dylibs owned by this bundle only. Do not descend into nested code
+	// bundles: each child bundle is signed independently before its parent.
+	std::function<void(const string&)> collectBundleDylibs = [&](const string& currentPath) {
 		ZFile::EnumFolder(currentPath.c_str(), false, NULL, [&](bool bFolder, const string& strPath) {
 			if (bFolder) {
 				if (ZFile::IsPathSuffix(strPath, ".app") ||
 					ZFile::IsPathSuffix(strPath, ".appex") ||
 					ZFile::IsPathSuffix(strPath, ".framework") ||
-					ZFile::IsPathSuffix(strPath, ".xctest") ||
-					ZFile::IsPathSuffix(strPath, ".dSYM")) {
+					ZFile::IsPathSuffix(strPath, ".xctest")) {
 					return false;
 				}
-				collectBundleMachO(strPath);
-			} else if (strPath != ownExecutablePath && IsMachOFile(strPath)) {
+				collectBundleDylibs(strPath);
+			} else if (ZFile::IsPathSuffix(strPath, ".dylib") ||
+				ZFile::IsPathSuffix(strPath, ".so")) {
+				// Loose dynamic libraries may use either the Apple .dylib suffix
+				// or the common .so suffix. Collect both so they are signed before
+				// this bundle's CodeResources seal is generated.
 				jvInfo["files"].push_back(strPath.substr(m_strAppFolder.size() + 1));
 			}
 			return false;
 		});
 	};
-	collectBundleMachO(strFolder);
+	collectBundleDylibs(strFolder);
 	
 	return true;
 }
@@ -425,9 +407,9 @@ bool ZBundle::SignNode(jvalue& jvNode)
 		}
 	}
 
-	// Sign this bundle's loose Mach-O code files after nested bundles are final,
-	// but before generating this bundle's CodeResources seal.
-	bool bAllLooseMachOSucceeded = true;
+	// Sign this bundle's own loose dylibs after nested bundles are final, but
+	// before generating this bundle's CodeResources seal.
+	bool bAllDylibsSucceeded = true;
 	if (jvNode.has("files")) {
 		for (size_t i = 0; i < jvNode["files"].size(); i++) {
 			string strFile = jvNode["files"][i];
@@ -438,17 +420,23 @@ bool ZBundle::SignNode(jvalue& jvNode)
 			ZLog::PrintV(">>> SignFile: \t%s\n", strFile.c_str());
 			ZMachO macho;
 			const bool initialized = macho.InitV("%s/%s", m_strAppFolder.c_str(), strFile.c_str());
+			// Some packages use the .so suffix for non-Mach-O resources. Zsign
+			// cannot sign those files; they are not code and must not block the IPA.
+			if (!initialized && ZFile::IsPathSuffix(strFile, ".so")) {
+				ZLog::PrintV(">>> Skip non-Mach-O .so resource: %s\\n", strFile.c_str());
+				continue;
+			}
 			if (!initialized || !macho.Sign(m_pSignAsset, m_bForceSign, "", "", "", "")) {
-				bAllLooseMachOSucceeded = false;
+				bAllDylibsSucceeded = false;
 				signFailedFiles += strFile;
 				signFailedFiles += "\n";
-				ZLog::ErrorV(">>> Sign Mach-O file failed: %s\n", strFile.c_str());
+				ZLog::ErrorV(">>> Sign dylib failed: %s\n", strFile.c_str());
 				// Continue signing remaining dylibs; the bundle will not be sealed
 				// or reported successful while any required dylib remains unsigned.
 			}
 		}
 	}
-	if (!bAllNestedBundlesSucceeded || !bAllLooseMachOSucceeded) {
+	if (!bAllNestedBundlesSucceeded || !bAllDylibsSucceeded) {
 		return false;
 	}
 
