@@ -17,9 +17,9 @@ static bool IsMachOFile(const string& path)
 	if (readSize != sizeof(magic)) return false;
 	return
 		(magic[0] == 0xFE && magic[1] == 0xED && magic[2] == 0xFA && (magic[3] == 0xCE || magic[3] == 0xCF)) ||
-		(magic[0] == 0xCE && magic[1] == 0xFA && magic[2] == 0xED && (magic[3] == 0xFE || magic[3] == 0xCF)) ||
+		((magic[0] == 0xCE || magic[0] == 0xCF) && magic[1] == 0xFA && magic[2] == 0xED && magic[3] == 0xFE) ||
 		(magic[0] == 0xCA && magic[1] == 0xFE && magic[2] == 0xBA && (magic[3] == 0xBE || magic[3] == 0xBF)) ||
-		(magic[0] == 0xBE && magic[1] == 0xBA && magic[2] == 0xFE && (magic[3] == 0xCA || magic[3] == 0xBF));
+		((magic[0] == 0xBE || magic[0] == 0xBF) && magic[1] == 0xBA && magic[2] == 0xFE && magic[3] == 0xCA);
 }
 
 bool ZBundle::IsSignPathSkipped(const std::string& path)
