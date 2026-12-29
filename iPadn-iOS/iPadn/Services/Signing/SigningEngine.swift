@@ -40,6 +40,8 @@ struct SigningRequest: Sendable {
     var profileURLsByBundleIDPattern: [String: String] = [:]
     /// 主描述文件对应的 Bundle ID 规则；空值表示沿用旧版统一描述文件行为。
     var primaryProfileBundleIDPattern: String = ""
+    /// 原始组件 Bundle ID 到第三方授权 Bundle ID 的映射。
+    var bundleIdentifiersByOriginal: [String: String] = [:]
     let password: String
     /// 原始应用名（签名前），用于给输出文件命名；可空。
     var sourceName: String = ""
@@ -1392,11 +1394,13 @@ enum SigningEngine {
                 detail: "\(identifier) · \(target.lastPathComponent)"
             ))
             let targetProfileURL = try profileURL(for: identifier, request: request)
+            let signingIdentifier = request.bundleIdentifiersByOriginal[identifier] ?? ""
             try SigningGateway.signBundle(
                 appPath: target.path,
                 profilePath: targetProfileURL.path,
                 p12Path: request.certificateURL.path,
                 password: request.password,
+                customIdentifier: signingIdentifier,
                 removeProvision: !request.embedProvision,
                 skipSignPaths: descendants(of: target)
             )
