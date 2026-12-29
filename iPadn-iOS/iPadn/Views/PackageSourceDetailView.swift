@@ -153,7 +153,10 @@ struct PackageSourceDetailView: View {
         }
         .packageFilePresenter($presentation)
         .sheet(item: $signingJob) { job in
-            SigningSignView(job: job, sourceIPAURL: url)
+            SigningSignView(
+                job: job,
+                sourceIPAURL: latestCleanOutput.flatMap { ui.currentOutput($0) } ?? url
+            )
                 .sheetNotice()
                 .environmentObject(store)
                 .environmentObject(manager)
