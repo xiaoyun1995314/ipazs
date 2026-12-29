@@ -1552,7 +1552,7 @@ struct SigningSignView: View {
                         LazyVStack(alignment: .leading, spacing: 7) {
                             ForEach(Array(signingLog.suffix(100).enumerated()), id: \.offset) { index, entry in
                                 HStack(alignment: .top, spacing: 8) {
-                                    Image(systemName: entry.contains("失败") ? "xmark.circle.fill" : (busy && index == min(signingLog.suffix(100).count - 1, index) ? "circle.fill" : "checkmark.circle.fill"))
+                                    Image(systemName: entry.contains("失败") ? "xmark.circle.fill" : (busy && index == signingLog.suffix(100).count - 1 ? "circle.fill" : "checkmark.circle.fill"))
                                         .font(.caption)
                                         .foregroundStyle(entry.contains("失败") ? .red : (busy && index == signingLog.suffix(100).count - 1 ? UX.tint : .green))
                                         .padding(.top, 2)
