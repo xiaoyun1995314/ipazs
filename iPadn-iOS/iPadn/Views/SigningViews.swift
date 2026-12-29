@@ -1784,7 +1784,7 @@ struct SigningSignView: View {
                             let prefix = String(authorizedPattern.dropLast())
                             mappedBundleIDs[bundleID] = bundleID.hasPrefix(prefix)
                                 ? bundleID
-                                : prefix + bundleID.split(separator: ".").last.map(String.init, orElse: { bundleID })
+                                : prefix + (bundleID.split(separator: ".").last.map(String.init) ?? bundleID)
                         } else if !authorizedPattern.isEmpty {
                             mappedBundleIDs[bundleID] = authorizedPattern
                         } else {
@@ -1802,7 +1802,7 @@ struct SigningSignView: View {
                         bundleIdentifiersByOriginal: mappedBundleIDs,
                         password: match.password,
                         sourceName: target.name,
-                        bundleIdentifier: isBatch ? "" : requestedBundleID,
+                        bundleIdentifier: isBatch ? "" : (!requestedBundleID.isEmpty ? requestedBundleID : (mappedBundleIDs[primaryID] ?? "")),
                         displayName: isBatch ? "" : displayName,
                         version: isBatch ? "" : customVersion.trimmingCharacters(in: .whitespacesAndNewlines),
                         appIconURL: isBatch ? nil : customAppIconURL,
