@@ -7,21 +7,6 @@
 
 std::set<std::string> ZBundle::s_skipSignPaths;
 
-static bool IsMachOFile(const string& path)
-{
-	FILE* file = fopen(path.c_str(), "rb");
-	if (NULL == file) return false;
-	unsigned char magic[4] = {0, 0, 0, 0};
-	const size_t readSize = fread(magic, 1, sizeof(magic), file);
-	fclose(file);
-	if (readSize != sizeof(magic)) return false;
-	return
-		(magic[0] == 0xFE && magic[1] == 0xED && magic[2] == 0xFA && (magic[3] == 0xCE || magic[3] == 0xCF)) ||
-		((magic[0] == 0xCE || magic[0] == 0xCF) && magic[1] == 0xFA && magic[2] == 0xED && magic[3] == 0xFE) ||
-		(magic[0] == 0xCA && magic[1] == 0xFE && magic[2] == 0xBA && (magic[3] == 0xBE || magic[3] == 0xBF)) ||
-		((magic[0] == 0xBE || magic[0] == 0xBF) && magic[1] == 0xBA && magic[2] == 0xFE && magic[3] == 0xCA);
-}
-
 bool ZBundle::IsSignPathSkipped(const std::string& path)
 {
 	if (path.empty()) return false;
@@ -34,95 +19,6 @@ bool ZBundle::IsSignPathSkipped(const std::string& path)
 		}
 	}
 	return false;
-}
-
-static bool HasStringPrefix(const string& value, const string& prefix)
-{
-	return value.size() >= prefix.size() &&
-		value.compare(0, prefix.size(), prefix) == 0;
-}
-
-static bool ExpandProfileWildcard(const string& value,
-								  const string& appIdentifierPrefix,
-								  const string& bundleId,
-								  string& expanded)
-{
-	const string prefix = appIdentifierPrefix + ".";
-	if (!HasStringPrefix(value, prefix)) return false;
-	const string pattern = value.substr(prefix.size());
-	if (pattern == "*") {
-		expanded = prefix + bundleId;
-		return true;
-	}
-	if (!pattern.empty() && pattern[pattern.size() - 1] == '*') {
-		const string fixed = pattern.substr(0, pattern.size() - 1);
-		if (HasStringPrefix(bundleId, fixed)) {
-			expanded = prefix + bundleId;
-			return true;
-		}
-	}
-	return false;
-}
-
-// Provisioning profiles may contain wildcard application identifiers. The
-// Build-test marker: [build-test-2.6.12]
-// signed executable must carry the concrete identifier for the bundle being
-// signed; copying the profile's wildcard value verbatim can install but fail
-// at launch when iOS validates the code-signing entitlements.
-static bool NormalizeBundleEntitlements(ZSignAsset* signAsset, const string& bundleId)
-{
-	if (NULL == signAsset || signAsset->m_strEntitleData.empty()) return true;
-
-	jvalue entitlements;
-	if (!entitlements.read_plist(signAsset->m_strEntitleData)) {
-		ZLog::Error(">>> Can't parse signing entitlements!\n");
-		return false;
-	}
-
-	const string applicationIdentifier = entitlements["application-identifier"].as_cstr();
-	const size_t separator = applicationIdentifier.find('.');
-	if (separator == string::npos || separator == 0 || separator + 1 >= applicationIdentifier.size()) {
-		ZLog::Error(">>> Provisioning entitlements have no valid application-identifier!\n");
-		return false;
-	}
-	const string appIdentifierPrefix = applicationIdentifier.substr(0, separator);
-	const string appIdentifierPattern = applicationIdentifier.substr(separator + 1);
-	const bool matches = appIdentifierPattern == "*" ||
-		(!appIdentifierPattern.empty() && appIdentifierPattern[appIdentifierPattern.size() - 1] == '*'
-			? HasStringPrefix(bundleId, appIdentifierPattern.substr(0, appIdentifierPattern.size() - 1))
-			: appIdentifierPattern == bundleId);
-	if (!matches) {
-		ZLog::ErrorV(">>> Provisioning application-identifier does not cover bundle: %s / %s\n",
-					 applicationIdentifier.c_str(), bundleId.c_str());
-		return false;
-	}
-
-	entitlements["application-identifier"] = appIdentifierPrefix + "." + bundleId;
-
-	// Expand wildcard keychain groups only when they cover this bundle. Explicit
-	// shared groups remain untouched.
-	jvalue& keychainGroups = entitlements["keychain-access-groups"];
-	if (keychainGroups.is_array()) {
-		for (size_t i = 0; i < keychainGroups.size(); ++i) {
-			const string group = keychainGroups[i].as_cstr();
-			string expanded;
-			if (ExpandProfileWildcard(group, appIdentifierPrefix, bundleId, expanded)) {
-				keychainGroups[i] = expanded;
-			}
-		}
-	}
-
-	// This profile entitlement is also commonly emitted as TEAMID.*.
-	if (entitlements.has("com.apple.developer.ubiquity-kvstore-identifier")) {
-		const string ubiquity = entitlements["com.apple.developer.ubiquity-kvstore-identifier"].as_cstr();
-		string expanded;
-		if (ExpandProfileWildcard(ubiquity, appIdentifierPrefix, bundleId, expanded)) {
-			entitlements["com.apple.developer.ubiquity-kvstore-identifier"] = expanded;
-		}
-	}
-
-	entitlements.style_write_plist(signAsset->m_strEntitleData);
-	return true;
 }
 
 ZBundle::ZBundle()
@@ -232,38 +128,15 @@ bool ZBundle::GetObjectsToSign(const string& strFolder, jvalue& jvInfo)
 		jvalue jvNode;
 		if (GetSignFolderInfo(bundlePath, jvNode)) {
 			jvInfo["folders"].push_back(jvNode);
-		} else if (!ZFile::IsPathSuffix(bundlePath, ".app")) {
-			// A malformed appex/framework/test bundle must not be silently omitted.
-			ZLog::ErrorV(">>> Can't read required nested bundle metadata! %s\n", bundlePath.c_str());
-			return false;
 		}
 	}
 	
-	// Collect every loose Mach-O owned by this bundle, regardless of filename
-	// extension. Nested code bundles are signed independently, and this bundle's
-	// CFBundleExecutable is signed with its CodeResources below.
-	jvalue bundleInfo;
-	bundleInfo.read_plist_from_file("%s/Info.plist", strFolder.c_str());
-	const string ownExecutable = bundleInfo["CFBundleExecutable"].as_cstr();
-	const string ownExecutablePath = ownExecutable.empty() ? "" : strFolder + "/" + ownExecutable;
-	std::function<void(const string&)> collectBundleMachO = [&](const string& currentPath) {
-		ZFile::EnumFolder(currentPath.c_str(), false, NULL, [&](bool bFolder, const string& strPath) {
-			if (bFolder) {
-				if (ZFile::IsPathSuffix(strPath, ".app") ||
-					ZFile::IsPathSuffix(strPath, ".appex") ||
-					ZFile::IsPathSuffix(strPath, ".framework") ||
-					ZFile::IsPathSuffix(strPath, ".xctest") ||
-					ZFile::IsPathSuffix(strPath, ".dSYM")) {
-					return false;
-				}
-				collectBundleMachO(strPath);
-			} else if (strPath != ownExecutablePath && IsMachOFile(strPath)) {
-				jvInfo["files"].push_back(strPath.substr(m_strAppFolder.size() + 1));
-			}
-			return false;
-		});
-	};
-	collectBundleMachO(strFolder);
+	ZFile::EnumFolder(strFolder.c_str(), true, NULL, [&](bool bFolder, const string& strPath) {
+		if (!bFolder && ZFile::IsPathSuffix(strPath, ".dylib")) {
+			jvInfo["files"].push_back(strPath.substr(m_strAppFolder.size() + 1));
+		}
+		return false;
+	});
 	
 	return true;
 }
@@ -411,22 +284,6 @@ bool ZBundle::SignNode(jvalue& jvNode)
 		return true;
 	}
 
-	bool bAllNestedBundlesSucceeded = true;
-	if (jvNode.has("folders")) {
-		for (size_t i = 0; i < jvNode["folders"].size(); i++) {
-			if (!SignNode(jvNode["folders"][i])) {
-				bAllNestedBundlesSucceeded = false;
-				string strChildPath = jvNode["folders"][i]["path"];
-				signFailedFiles += strChildPath;
-				signFailedFiles += "\n";
-				// Continue with sibling bundles to collect all recoverable failures.
-			}
-		}
-	}
-
-	// Sign this bundle's own loose dylibs after nested bundles are final, but
-	// before generating this bundle's CodeResources seal.
-	bool bAllDylibsSucceeded = true;
 	if (jvNode.has("files")) {
 		for (size_t i = 0; i < jvNode["files"].size(); i++) {
 			string strFile = jvNode["files"][i];
@@ -436,25 +293,26 @@ bool ZBundle::SignNode(jvalue& jvNode)
 			}
 			ZLog::PrintV(">>> SignFile: \t%s\n", strFile.c_str());
 			ZMachO macho;
-			const bool initialized = macho.InitV("%s/%s", m_strAppFolder.c_str(), strFile.c_str());
-			// Some packages use the .so suffix for non-Mach-O resources. Zsign
-			// cannot sign those files; they are not code and must not block the IPA.
-			if (!initialized && ZFile::IsPathSuffix(strFile, ".so")) {
-				ZLog::PrintV(">>> Skip non-Mach-O .so resource: %s\\n", strFile.c_str());
-				continue;
-			}
-			if (!initialized || !macho.Sign(m_pSignAsset, m_bForceSign, "", "", "", "")) {
-				bAllDylibsSucceeded = false;
+			if (macho.InitV("%s/%s", m_strAppFolder.c_str(), strFile.c_str())) {
+				if (!macho.Sign(m_pSignAsset, m_bForceSign, "", "", "", "")) {
+					signFailedFiles += strFile;
+					signFailedFiles += "\n";
+//					return false;
+				}
+			} else {
 				signFailedFiles += strFile;
 				signFailedFiles += "\n";
-				ZLog::ErrorV(">>> Sign dylib failed: %s\n", strFile.c_str());
-				// Continue signing remaining dylibs; the bundle will not be sealed
-				// or reported successful while any required dylib remains unsigned.
+//				return false;
 			}
 		}
 	}
-	if (!bAllNestedBundlesSucceeded || !bAllDylibsSucceeded) {
-		return false;
+	
+	if (jvNode.has("folders")) {
+		for (size_t i = 0; i < jvNode["folders"].size(); i++) {
+			if (!SignNode(jvNode["folders"][i])) {
+				return false;
+			}
+		}
 	}
 
 	jbase64 b64;
@@ -490,7 +348,8 @@ bool ZBundle::SignNode(jvalue& jvNode)
 		ZLog::ErrorV(">>> Can't parse BundleExecute file! %s\n", strExePath.c_str());
 		signFailedFiles += strExePath;
 		signFailedFiles += "\n";
-		return false;
+//		return false;
+		return true;
 	}
 
 	ZFile::CreateFolderV("%s/_CodeSignature", strBaseFolder.c_str());
@@ -540,20 +399,10 @@ bool ZBundle::SignNode(jvalue& jvNode)
 
 	bool bForceSign = m_bForceSign;
 	if ("/" == strFolder) { // inject dylib
-		bool bAllInjectionsSucceeded = true;
 		for (const string& strDylibFile : m_arrInjectDylibs) {
 			if (macho.InjectDylib(m_bWeakInject, strDylibFile.c_str())) {
 				bForceSign = true;
-			} else {
-				bAllInjectionsSucceeded = false;
-				signFailedFiles += strDylibFile;
-				signFailedFiles += "\n";
-				ZLog::ErrorV(">>> Inject dylib failed: %s\n", strDylibFile.c_str());
 			}
-		}
-		if (!bAllInjectionsSucceeded) {
-			// Do not sign or package an executable after a requested plugin failed to load.
-			return false;
 		}
 	}
 
@@ -654,41 +503,18 @@ bool ZBundle::ModifyBundleInfo(const string& strBundleId, const string& strBundl
 		jvInfo["CFBundleName"] = strNewDisplayName;
 		jvInfo["CFBundleDisplayName"] = strNewDisplayName;
 
-		// Update every root-app localized display name. A localized InfoPlist.strings
-		// value takes precedence over Info.plist on the device, so changing only the
-		// Chinese localization leaves the old name visible on other system languages.
-		bool bLocalizationUpdateSucceeded = true;
-		ZFile::EnumFolder(m_strAppFolder.c_str(), true, NULL, [&](bool bFolder, const string& strPath) {
-			if (bFolder || !ZFile::IsPathSuffix(strPath, ".lproj/InfoPlist.strings")) {
-				return false;
-			}
-
-			string strRelativePath = strPath.substr(m_strAppFolder.size() + 1);
-			// Only update localization files directly inside the main .app.
-			// Do not rename nested extensions, frameworks, or watch apps.
-			size_t firstSlash = strRelativePath.find('/');
-			if (firstSlash == string::npos ||
-				strRelativePath.find('/', firstSlash + 1) != string::npos) {
-				return false;
-			}
-
-			jvalue jvInfoStrings;
-			if (!jvInfoStrings.read_plist_from_file("%s", strPath.c_str())) {
-				bLocalizationUpdateSucceeded = false;
-				ZLog::ErrorV(">>> Can't read localized InfoPlist.strings! %s\n", strPath.c_str());
-				return false;
-			}
-
+		jvalue jvInfoStrings;
+		if (jvInfoStrings.read_plist_from_file("%s/zh_CN.lproj/InfoPlist.strings", m_strAppFolder.c_str())) {
 			jvInfoStrings["CFBundleName"] = strNewDisplayName;
 			jvInfoStrings["CFBundleDisplayName"] = strNewDisplayName;
-			if (!jvInfoStrings.style_write_plist_to_file("%s", strPath.c_str())) {
-				bLocalizationUpdateSucceeded = false;
-				ZLog::ErrorV(">>> Can't write localized InfoPlist.strings! %s\n", strPath.c_str());
-			}
-			return false;
-		});
-		if (!bLocalizationUpdateSucceeded) {
-			return false;
+			jvInfoStrings.style_write_plist_to_file("%s/zh_CN.lproj/InfoPlist.strings", m_strAppFolder.c_str());
+		}
+
+		jvInfoStrings.clear();
+		if (jvInfoStrings.read_plist_from_file("%s/zh-Hans.lproj/InfoPlist.strings", m_strAppFolder.c_str())) {
+			jvInfoStrings["CFBundleName"] = strNewDisplayName;
+			jvInfoStrings["CFBundleDisplayName"] = strNewDisplayName;
+			jvInfoStrings.style_write_plist_to_file("%s/zh-Hans.lproj/InfoPlist.strings", m_strAppFolder.c_str());
 		}
 
 #ifdef _WIN32
@@ -740,20 +566,6 @@ bool ZBundle::SignFolder(ZSignAsset* pSignAsset,
 		}
 	}
 
-	// Resolve wildcard profile entitlements against this exact app/extension ID
-	// before generating its CodeDirectory. Each nested target is signed in its
-	// own Zsign invocation and therefore receives its own concrete identifier.
-	jvalue appInfo;
-	if (!appInfo.read_plist_from_file("%s/Info.plist", m_strAppFolder.c_str())) {
-		ZLog::ErrorV(">>> Can't read bundle Info.plist for entitlement normalization: %s\n", m_strAppFolder.c_str());
-		return false;
-	}
-	const string effectiveBundleId = appInfo["CFBundleIdentifier"].as_cstr();
-	if (effectiveBundleId.empty() || !NormalizeBundleEntitlements(pSignAsset, effectiveBundleId)) {
-		ZLog::ErrorV(">>> Can't normalize signing entitlements for bundle: %s\n", m_strAppFolder.c_str());
-		return false;
-	}
-
 	ZFile::RemoveFileV("%s/embedded.mobileprovision", m_strAppFolder.c_str());
 	if (!pSignAsset->m_strProvData.empty()) {
 		if (excludeProvisioning) {
@@ -766,20 +578,11 @@ bool ZBundle::SignFolder(ZSignAsset* pSignAsset,
 
 	if (!arrInjectDylibs.empty()) {
 		m_bForceSign = true;
-		bool bAllPluginsCopied = true;
 		for (const string& strDylibFile : arrInjectDylibs) {
 			string strFileName = ZUtil::GetBaseName(strDylibFile.c_str());
 			if (ZFile::CopyFileV(strDylibFile.c_str(), "%s/%s", m_strAppFolder.c_str(), strFileName.c_str())) {
 				m_arrInjectDylibs.push_back("@executable_path/" + strFileName);
-			} else {
-				bAllPluginsCopied = false;
-				signFailedFiles += strDylibFile;
-				signFailedFiles += "\n";
-				ZLog::ErrorV(">>> Copy injection dylib failed: %s\n", strDylibFile.c_str());
 			}
-		}
-		if (!bAllPluginsCopied) {
-			return false;
 		}
 	}
 
@@ -822,6 +625,33 @@ bool ZBundle::SignFolder(ZSignAsset* pSignAsset,
 	ZLog::PrintV(">>> Exclude MobileProvision: \t%s\n", excludeProvisioning ? "NO" : "YES");
 
 	if (SignNode(jvRoot)) {
+		// sign bare .dylib files (zsign's GetObjectsToSign only walks .app/.appex/.framework/.xctest)
+		std::function<void(const string&)> signBareDylibs = [&](const string& strDylibFolder) {
+			vector<string> arrDylibs;
+			ZFile::EnumFolder(strDylibFolder.c_str(), false, NULL, [&](bool bFolder, const string& strPath) {
+				if (!bFolder && ZFile::IsPathSuffix(strPath, ".dylib")) {
+					arrDylibs.push_back(strPath);
+				}
+				return false;
+			});
+			for (const string& strDylib : arrDylibs) {
+				ZMachO machoDylib;
+				if (machoDylib.Init(strDylib.c_str())) {
+					if (machoDylib.Sign(m_pSignAsset, true, "", "", "", "")) {
+						ZLog::PrintV(">>> Sign dylib: %s\n", strDylib.c_str());
+					} else {
+						ZLog::ErrorV(">>> Sign dylib failed: %s\n", strDylib.c_str());
+					}
+				}
+			}
+		};
+		signBareDylibs(m_strAppFolder + "/Frameworks");
+		ZFile::EnumFolder(m_strAppFolder.c_str(), true, NULL, [&](bool bFolder, const string& strPath) {
+			if (bFolder && ZFile::IsPathSuffix(strPath, ".appex")) {
+				signBareDylibs(strPath + "/Frameworks");
+			}
+			return false;
+		});
 		if (bEnableCache) {
 			ZFile::CreateFolder("./.zsign_cache");
 			jvRoot.style_write_to_file("./.zsign_cache/%s.json", strCacheName.c_str());
