@@ -126,13 +126,18 @@ final class FairPlayService: ObservableObject {
             switch outcome {
             case .success(let value):
                 self.verification = value.verification
-                self.resultURL = value.verification?.isClean == true ? value.outputURL : nil
                 self.counts = (value.decrypted, value.plain, value.failed)
                 self.fraction = 1
                 self.step = "完成"
                 self.detail = value.outputURL.lastPathComponent
                 let clean = value.verification?.isClean ?? false
                 let untouched = value.decrypted == 0 && value.failed == 0
+                // A clean verification is not enough: the persistent local IPA must
+                // still exist before the record can be marked as successfully decrypted.
+                let outputExists = FileManager.default.fileExists(atPath: value.outputURL.path)
+                let outputBytes = (try? FileManager.default.attributesOfItem(atPath: value.outputURL.path)[.size] as? NSNumber)?.int64Value ?? 0
+                let outputIsUsable = outputExists && outputBytes > 0
+                self.resultURL = clean && !untouched && outputIsUsable ? value.outputURL : nil
                 self.phase = clean && !untouched ? .finished : (untouched ? .finished : .failed)
                 if untouched {
                     self.failure = DecryptFailureMapper.alreadyPlain(details: value.verification?.summary)
@@ -146,8 +151,19 @@ final class FairPlayService: ObservableObject {
                         : DecryptFailureMapper.verificationFailure(summary: summary, details: nil)
                     self.errorText = self.failure?.reason
                 }
-                self.finishRecord(with: value, clean: clean, untouched: untouched)
-                self.append(FairPlayLine(kind: clean ? .ok : .warn,
+                self.finishRecord(with: value, clean: clean && outputIsUsable, untouched: untouched)
+                if clean && !untouched && !outputIsUsable {
+                    self.phase = .failed
+                    self.failure = DecryptFailure(
+                        kind: .verification,
+                        title: AppText.text("解密产物保存失败"),
+                        reason: AppText.text("解密校验通过，但本地 IPA 文件不存在或为空，不能标记为解密成功。"),
+                        advice: AppText.text("请保留原始 IPA，检查设备存储空间后重新解密。"),
+                        details: "verified output missing or empty"
+                    )
+                    self.errorText = self.failure?.reason
+                }
+                self.append(FairPlayLine(kind: clean && outputIsUsable ? .ok : .warn,
                     text: "done: decrypted=\(value.decrypted) plain=\(value.plain) failed=\(value.failed) "
                         + "machO=\(value.machO) in \(String(format: "%.1f", value.elapsed))s"))
             case .failure(let error):
@@ -230,6 +246,25 @@ final class FairPlayService: ObservableObject {
         guard let id = activeRecordID else { return }
         let bytes = (try? FileManager.default.attributesOfItem(atPath: value.outputURL.path)[.size] as? NSNumber)?.intValue
         DecryptRecordStore.shared.update(id: id) { record in
+            // Store a record only for an output that physically exists in the
+            // persistent Decrypted directory; never point the record at a transient share copy.
+            let expectedDirectory = DecryptRecordStore.shared.outputDirectory.standardizedFileURL
+            let actualDirectory = value.outputURL.deletingLastPathComponent().standardizedFileURL
+            if clean && (bytes == nil || (bytes ?? 0) <= 0 || actualDirectory != expectedDirectory) {
+                record.outputName = nil
+                record.outputBytes = nil
+                record.state = .failed
+                record.verification = .failed
+                record.failure = DecryptFailure(
+                    kind: .verification,
+                    title: AppText.text("解密产物未保存到本地"),
+                    reason: AppText.text("解密产物未保存在本地解密目录，不能标记为成功。"),
+                    advice: AppText.text("请保留原始 IPA 并重新解密。"),
+                    details: "output outside persistent directory"
+                )
+                record.finishedAt = Date()
+                return
+            }
             record.outputName = value.outputURL.lastPathComponent
             record.outputBytes = bytes
             record.counts = DecryptCounts(decrypted: value.decrypted, plain: value.plain,
