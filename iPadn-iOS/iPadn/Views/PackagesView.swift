@@ -79,6 +79,7 @@ struct PackagesView: View {
         case standalone(URL)
         case output(UUID)
         case orphan(URL)
+        case pluginFolder(String?)
         #if canImport(TestFlightKit)
         case tf(String)
         #endif
@@ -304,7 +305,9 @@ struct PackagesView: View {
             return filteredZips.map { .job($0.id) }
         }
         if isPluginLibrary {
-            guard isViewingPluginFolder else { return [] }
+            if !isViewingPluginFolder {
+                return [SelectionItem.pluginFolder(nil)] + pluginFolderStore.folders.map { SelectionItem.pluginFolder($0) }
+            }
             return filteredPlugins.filter { $0.pluginFolder == selectedPluginFolder }.map { .job($0.id) }
         }
         if products {
@@ -406,11 +409,13 @@ struct PackagesView: View {
             .actionConfirmation(
                 isPresented: $confirmingBatchDelete,
                 title: "删除 \(selection.count) 个文件？",
-                message: isPluginLibrary || isZIPLibrary
+                message: isPluginLibrary
+                    ? (isViewingPluginFolder ? "将删除所选插件及对应下载任务。" : "将删除所选文件夹及其中的全部插件，无法恢复。")
+                    : (isZIPLibrary
                     ? "将删除所选文件及对应下载任务。"
                     : (products
                         ? "只删除所选产物和未关联文件，原始 IPA 和处理记录保留。"
-                        : "将删除所选原始 IPA 及对应下载任务，解密产物和处理记录保留。"),
+                        : "将删除所选原始 IPA 及对应下载任务，解密产物和处理记录保留.")),
                 confirmTitle: "删除所选"
             ) {
                 executeBatchDelete()
@@ -426,19 +431,6 @@ struct PackagesView: View {
                         }
                         .frame(maxWidth: .infinity, minHeight: 48)
                         .disabled(items.isEmpty)
-
-                        if isPluginLibrary {
-                            Rectangle().fill(Color.primary.opacity(0.12)).frame(width: 1, height: 24)
-                            Button {
-                                pendingFolderRename = nil
-                                folderNameInput = ""
-                                showingFolderPrompt = true
-                            } label: {
-                                Label("新建文件夹", systemImage: "folder.badge.plus")
-                                    .labelStyle(.titleAndIcon)
-                            }
-                            .frame(maxWidth: .infinity, minHeight: 48)
-                        }
 
                         Rectangle().fill(Color.primary.opacity(0.12)).frame(width: 1, height: 24)
 
@@ -651,28 +643,29 @@ struct PackagesView: View {
         Group {
             if !isViewingPluginFolder {
                 Section("文件夹") {
-                    Button {
-                        selectedPluginFolder = nil
-                        isViewingPluginFolder = true
-                    } label: {
+                    selectableRow(.pluginFolder(nil), disabled: false, content: {
                         pluginFolderSummaryRow(title: "默认插件库", folder: nil)
-                    }
-                    .buttonStyle(.plain)
-                    .contextMenu {
-                        Button("新建文件夹", systemImage: "folder.badge.plus") {
-                            pendingFolderRename = nil
-                            folderNameInput = ""
-                            showingFolderPrompt = true
-                        }
-                    }
-                    ForEach(pluginFolderStore.folders, id: \.self) { folder in
+                    }, active: {
                         Button {
-                            selectedPluginFolder = folder
+                            selectedPluginFolder = nil
                             isViewingPluginFolder = true
                         } label: {
-                            pluginFolderSummaryRow(title: folder, folder: folder)
+                            pluginFolderSummaryRow(title: "默认插件库", folder: nil)
                         }
                         .buttonStyle(.plain)
+                    })
+                    ForEach(pluginFolderStore.folders, id: \.self) { folder in
+                        selectableRow(.pluginFolder(folder), disabled: false, content: {
+                            pluginFolderSummaryRow(title: folder, folder: folder)
+                        }, active: {
+                            Button {
+                                selectedPluginFolder = folder
+                                isViewingPluginFolder = true
+                            } label: {
+                                pluginFolderSummaryRow(title: folder, folder: folder)
+                            }
+                            .buttonStyle(.plain)
+                        })
                         .contextMenu {
                             Button("重命名文件夹", systemImage: "pencil") {
                                 pendingFolderRename = folder
@@ -1882,6 +1875,7 @@ struct PackagesView: View {
         guard !targets.isEmpty else { return }
 
         var jobIDs: [UUID] = []
+        var selectedPluginFolders = Set<String?>()
         var fileURLs: [URL] = []
         var outputRecordIDs: [UUID] = []
         #if canImport(TestFlightKit)
@@ -1897,10 +1891,21 @@ struct PackagesView: View {
                 if !service.isRunning { outputRecordIDs.append(id) }
             case .orphan(let url):
                 if !service.isRunning { fileURLs.append(url) }
+            case .pluginFolder(let folder):
+                selectedPluginFolders.insert(folder)
             #if canImport(TestFlightKit)
             case .tf(let bundle):
                 tfBundles.append(bundle)
             #endif
+            }
+        }
+
+        if isPluginLibrary && !selectedPluginFolders.isEmpty {
+            for folder in selectedPluginFolders {
+                for job in pluginJobs where job.pluginFolder == folder && !ui.protects(job.id) {
+                    if !jobIDs.contains(job.id) { jobIDs.append(job.id) }
+                }
+                if let folder { pluginFolderStore.remove(folder) }
             }
         }
 
