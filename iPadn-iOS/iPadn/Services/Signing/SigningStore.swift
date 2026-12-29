@@ -409,6 +409,43 @@ final class SigningStore: ObservableObject {
         return nil
     }
 
+    /// 为签名页和更新页统一生成原始组件 ID 到第三方签名 ID 的映射。
+    /// 所有查找键始终保留 IPA 内的原始 Bundle ID，避免签名阶段无法定位对应描述文件。
+    func mappedBundleIdentifiers(
+        for matchedProfiles: [String: SigningProfile],
+        primaryBundleID: String,
+        primaryBundleIDOverride: String = ""
+    ) -> [String: String] {
+        guard let primaryProfile = matchedProfiles[primaryBundleID] else { return [:] }
+        var result: [String: String] = [:]
+        for (originalID, profile) in matchedProfiles {
+            let pattern = profile.bundleIDPattern.trimmingCharacters(in: .whitespacesAndNewlines)
+            let mappedID: String
+            if pattern.hasSuffix("*") {
+                let prefix = String(pattern.dropLast())
+                mappedID = originalID.hasPrefix(prefix)
+                    ? originalID
+                    : prefix + (originalID.split(separator: ".").last.map(String.init) ?? originalID)
+            } else if !pattern.isEmpty {
+                if originalID != primaryBundleID && profile.id == primaryProfile.id {
+                    let suffix = originalID.hasPrefix(primaryBundleID + ".")
+                        ? String(originalID.dropFirst(primaryBundleID.count + 1))
+                        : (originalID.split(separator: ".").last.map(String.init) ?? originalID)
+                    mappedID = pattern + "." + suffix
+                } else {
+                    mappedID = pattern
+                }
+            } else {
+                mappedID = originalID
+            }
+            result[originalID] = mappedID
+        }
+        if !primaryBundleIDOverride.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            result[primaryBundleID] = primaryBundleIDOverride.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return result
+    }
+
     private func isBetterProfile(
         _ candidate: SigningProfile,
         than current: SigningProfile,
