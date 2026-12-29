@@ -386,7 +386,6 @@ final class SigningStore: ObservableObject {
             for identifier in identifiers {
                 let candidates = profiles.filter { profile in
                     (profile.expiresAt == nil || profile.expiresAt! > now)
-                        && profile.covers(bundleID: identifier)
                         && profileAuthorizesCertificate(profile, certificate: certificate)
                 }.sorted { left, right in
                     if left.id == selectedProfileID { return true }
