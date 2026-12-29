@@ -1696,7 +1696,7 @@ struct SigningSignView: View {
             }
             for candidate in selected {
                 guard let candidateURL = manager.fileURL(candidate) else {
-                    errorText = "无法读取批量任务中的 IPA：\\(candidate.app.name)"
+                    errorText = "无法读取批量任务中的 IPA：\(candidate.app.name)"
                     return
                 }
                 targets.append((candidateURL, candidate.app.name))
@@ -1706,7 +1706,7 @@ struct SigningSignView: View {
         }
 
         var injections: [SigningInjection] = []
-        let orderedPluginIDs = pluginLoadOrder + injectablePlugins.map(\\.id).filter {
+        let orderedPluginIDs = pluginLoadOrder + injectablePlugins.map(\.id).filter {
             selectedPluginIDs.contains($0) && !pluginLoadOrder.contains($0)
         }
         for pluginID in orderedPluginIDs where selectedPluginIDs.contains(pluginID) {
@@ -1762,7 +1762,7 @@ struct SigningSignView: View {
                     outputDirectory: signing.signedOutputDirectory
                 ))
             } catch {
-                errorText = "签名前分析失败：\\(error.localizedDescription)"
+                errorText = "签名前分析失败：\(error.localizedDescription)"
                 return
             }
         }
@@ -1776,7 +1776,7 @@ struct SigningSignView: View {
         progress = 0
         phase = batchSigningEnabled ? "准备批量签名" : "准备"
         detail = ""
-        signingLog = [batchSigningEnabled ? "开始批量签名：\\(requests.count) 个 IPA" : "开始签名：\\(job.app.name)"]
+        signingLog = [batchSigningEnabled ? "开始批量签名：\(requests.count) 个 IPA" : "开始签名：\(job.app.name)"]
         signingLog.append("已完成 IPA 组件分析和本地证书/描述文件自动匹配")
         errorText = nil
         resultURL = nil
@@ -1807,7 +1807,7 @@ struct SigningSignView: View {
                     batchOutputCount = batchSigningEnabled ? outputs.count : 0
                     progress = 1
                     for output in outputs {
-                        signingLog.append("签名完成：\\(output.lastPathComponent)")
+                        signingLog.append("签名完成：\(output.lastPathComponent)")
                     }
                     if !batchSigningEnabled, let output = outputs.last {
                         if autoInstallAfterSign {
@@ -1821,7 +1821,7 @@ struct SigningSignView: View {
                 await MainActor.run {
                     busy = false
                     errorText = error.localizedDescription
-                    signingLog.append("签名失败：\\(error.localizedDescription)")
+                    signingLog.append("签名失败：\(error.localizedDescription)")
                 }
             }
         }

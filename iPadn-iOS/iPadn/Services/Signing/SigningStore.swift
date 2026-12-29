@@ -357,116 +357,118 @@ final class SigningStore: ObservableObject {
         password: String,
         profiles: [String: SigningProfile]
     )? {
-        let identifiers = bundleIDs.reduce(into: [String]()) { result, value in
+        var identifiers: [String] = []
+        for value in bundleIDs {
             let id = value.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !id.isEmpty && !result.contains(id) { result.append(id) }
+            if !id.isEmpty && !identifiers.contains(id) { identifiers.append(id) }
         }
         guard !identifiers.isEmpty else { return nil }
 
         let now = Date()
-        var best: (
-            certificate: SigningCertificate,
-            password: String,
-            profiles: [String: SigningProfile],
-            score: Int
-        )?
+        var bestCertificate: SigningCertificate?
+        var bestPassword: String?
+        var bestProfiles: [String: SigningProfile] = [:]
+        var bestScore = Int.min
 
         for certificate in certificates {
-            guard certificate.expiresAt == nil || certificate.expiresAt! > now,
-                  certificate.notBefore == nil || certificate.notBefore! <= now,
-                  let password = password(for: certificate) else { continue }
+            if let expiry = certificate.expiresAt, expiry <= now { continue }
+            if let start = certificate.notBefore, start > now { continue }
+            guard let certificatePassword = password(for: certificate) else { continue }
 
-            var selected: [String: SigningProfile] = [:]
+            var selectedProfiles: [String: SigningProfile] = [:]
             var score = certificate.id == selectedCertificateID ? 1_000_000 : 0
             var compatible = true
 
             for bundleID in identifiers {
-                let candidates = profiles.filter { profile in
-                    (profile.expiresAt == nil || profile.expiresAt! > now)
-                        && profile.covers(bundleID: bundleID)
-                        && self.profile(profile, authorizes: certificate)
-                }.sorted { lhs, rhs in
-                    let lhsExact = lhs.bundleIDPattern == bundleID
-                    let rhsExact = rhs.bundleIDPattern == bundleID
-                    if lhsExact != rhsExact { return lhsExact }
-                    if lhs.bundleIDPattern.count != rhs.bundleIDPattern.count {
-                        return lhs.bundleIDPattern.count > rhs.bundleIDPattern.count
+                var selectedProfile: SigningProfile?
+                for candidate in profiles {
+                    if let expiry = candidate.expiresAt, expiry <= now { continue }
+                    guard candidate.covers(bundleID: bundleID),
+                          profile(candidate, authorizes: certificate) else { continue }
+                    if let current = selectedProfile {
+                        if isBetterProfile(candidate, than: current, for: bundleID) {
+                            selectedProfile = candidate
+                        }
+                    } else {
+                        selectedProfile = candidate
                     }
-                    return (lhs.expiresAt ?? .distantFuture) > (rhs.expiresAt ?? .distantFuture)
                 }
 
-                guard let match = candidates.first else {
+                guard let selectedProfile else {
                     compatible = false
                     break
                 }
-                selected[bundleID] = match
-                score += (match.bundleIDPattern == bundleID ? 100_000 : 0)
-                    + match.bundleIDPattern.count
+                selectedProfiles[bundleID] = selectedProfile
+                score += selectedProfile.bundleIDPattern == bundleID ? 100_000 : 0
+                score += selectedProfile.bundleIDPattern.count
             }
 
-            guard compatible else { continue }
-            if best == nil || score > best!.score {
-                best = (certificate, password, selected, score)
+            if compatible && score > bestScore {
+                bestCertificate = certificate
+                bestPassword = certificatePassword
+                bestProfiles = selectedProfiles
+                bestScore = score
             }
         }
 
-        guard let best else { return nil }
-        return (best.certificate, best.password, best.profiles)
+        guard let certificate = bestCertificate,
+              let certificatePassword = bestPassword else { return nil }
+        return (certificate, certificatePassword, bestProfiles)
+    }
+
+    private func isBetterProfile(
+        _ candidate: SigningProfile,
+        than current: SigningProfile,
+        for bundleID: String
+    ) -> Bool {
+        let candidateExact = candidate.bundleIDPattern == bundleID
+        let currentExact = current.bundleIDPattern == bundleID
+        if candidateExact != currentExact { return candidateExact }
+        if candidate.bundleIDPattern.count != current.bundleIDPattern.count {
+            return candidate.bundleIDPattern.count > current.bundleIDPattern.count
+        }
+        return (candidate.expiresAt ?? .distantFuture) > (current.expiresAt ?? .distantFuture)
     }
 
     /// 描述文件必须属于同一 Team，并且其 DeveloperCertificates（如有）
     /// 必须实际包含当前 p12 证书。
     private func profile(_ profile: SigningProfile, authorizes certificate: SigningCertificate) -> Bool {
-        if !profile.teamID.isEmpty, !certificate.teamID.isEmpty,
-           profile.teamID != certificate.teamID {
+        if !profile.teamID.isEmpty && !certificate.teamID.isEmpty
+            && profile.teamID != certificate.teamID {
             return false
         }
 
         guard let allowedCertificates = profile.certificates,
-              !allowedCertificates.isEmpty else {
-            return true
-        }
+              !allowedCertificates.isEmpty else { return true }
         guard let rawFingerprint = certificate.fingerprint, !rawFingerprint.isEmpty else {
             return false
         }
-        let fingerprint = rawFingerprint
-            .replacingOccurrences(of: ":", with: "")
-            .uppercased()
-        return allowedCertificates.contains {
-            ($0.fingerprint ?? "")
+        let fingerprint = rawFingerprint.replacingOccurrences(of: ":", with: "").uppercased()
+        for allowed in allowedCertificates {
+            let allowedFingerprint = (allowed.fingerprint ?? "")
                 .replacingOccurrences(of: ":", with: "")
-                .uppercased() == fingerprint
+                .uppercased()
+            if allowedFingerprint == fingerprint { return true }
         }
+        return false
     }
 
     func bestProfile(for bundleID: String, certificate: SigningCertificate?) -> SigningProfile? {
         let now = Date()
-        let candidates = profiles.filter { profile in
-            guard profile.expiresAt == nil || profile.expiresAt! > now else { return false }
-            guard profile.covers(bundleID: bundleID) else { return false }
-            if let certificate, !certificate.teamID.isEmpty, !profile.teamID.isEmpty,
-               certificate.teamID != profile.teamID {
-                return false
-            }
-            if let certificate,
-               let certificates = profile.certificates,
-               !certificates.isEmpty,
-               let rawFingerprint = certificate.fingerprint,
-               !rawFingerprint.isEmpty {
-                let fingerprint = rawFingerprint.replacingOccurrences(of: ":", with: "").uppercased()
-                let profileFingerprints = certificates.compactMap { $0.fingerprint?.replacingOccurrences(of: ":", with: "").uppercased() }
-                if !profileFingerprints.isEmpty, !profileFingerprints.contains(fingerprint) {
-                    return false
+        var best: SigningProfile?
+        for candidate in profiles {
+            if let expiry = candidate.expiresAt, expiry <= now { continue }
+            guard candidate.covers(bundleID: bundleID) else { continue }
+            if let certificate, !profile(candidate, authorizes: certificate) { continue }
+            if let current = best {
+                if isBetterProfile(candidate, than: current, for: bundleID) {
+                    best = candidate
                 }
+            } else {
+                best = candidate
             }
-            return true
         }
-        return candidates.sorted { lhs, rhs in
-            let lhsExact = lhs.bundleIDPattern == bundleID
-            let rhsExact = rhs.bundleIDPattern == bundleID
-            if lhsExact != rhsExact { return lhsExact }
-            return (lhs.expiresAt ?? .distantFuture) > (rhs.expiresAt ?? .distantFuture)
-        }.first
+        return best
     }
 
     @discardableResult
@@ -496,46 +498,44 @@ final class SigningStore: ObservableObject {
 
     private func pairProfileToCertificate() {
         guard let certificate = selectedCertificate else { return }
-
         let now = Date()
-        let candidates = profiles.filter { profile in
-            guard profile.expiresAt == nil || profile.expiresAt! > now,
-                  self.profile(profile, authorizes: certificate) else {
-                return false
+        var best: SigningProfile?
+        for candidate in profiles {
+            if let expiry = candidate.expiresAt, expiry <= now { continue }
+            guard profile(candidate, authorizes: certificate) else { continue }
+            if let current = best {
+                let candidateUniversal = candidate.isEnterprise && candidate.bundleIDPattern == "*"
+                let currentUniversal = current.isEnterprise && current.bundleIDPattern == "*"
+                if candidateUniversal != currentUniversal {
+                    if candidateUniversal { best = candidate }
+                } else if candidate.isWildcard != current.isWildcard {
+                    if candidate.isWildcard { best = candidate }
+                } else if (candidate.expiresAt ?? .distantFuture) > (current.expiresAt ?? .distantFuture) {
+                    best = candidate
+                }
+            } else {
+                best = candidate
             }
-            return true
         }
-
-        let match = candidates.sorted { lhs, rhs in
-            let lhsUniversal = lhs.isEnterprise && lhs.bundleIDPattern == "*"
-            let rhsUniversal = rhs.isEnterprise && rhs.bundleIDPattern == "*"
-            if lhsUniversal != rhsUniversal { return lhsUniversal }
-            if lhs.isWildcard != rhs.isWildcard { return lhs.isWildcard }
-            return (lhs.expiresAt ?? .distantFuture) > (rhs.expiresAt ?? .distantFuture)
-        }.first
-
-        if let match {
-            selectedProfileID = match.id
-        }
+        if let best { selectedProfileID = best.id }
     }
 
     private func pairCertificateToProfile() {
         guard let profile = selectedProfile else { return }
-
         let now = Date()
-        let candidates = certificates.filter { certificate in
-            guard certificate.expiresAt == nil || certificate.expiresAt! > now,
-                  self.profile(profile, authorizes: certificate) else {
-                return false
+        var best: SigningCertificate?
+        for candidate in certificates {
+            if let expiry = candidate.expiresAt, expiry <= now { continue }
+            guard profile(profile, authorizes: candidate) else { continue }
+            if let current = best {
+                if (candidate.expiresAt ?? .distantFuture) > (current.expiresAt ?? .distantFuture) {
+                    best = candidate
+                }
+            } else {
+                best = candidate
             }
-            return true
         }
-
-        if let match = candidates.sorted(by: {
-            ($0.expiresAt ?? .distantFuture) > ($1.expiresAt ?? .distantFuture)
-        }).first {
-            selectedCertificateID = match.id
-        }
+        if let best { selectedCertificateID = best.id }
     }
 
     func importInjection(from source: URL, isFramework: Bool) throws -> URL {

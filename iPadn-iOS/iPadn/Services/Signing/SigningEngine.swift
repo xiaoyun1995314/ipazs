@@ -505,7 +505,7 @@ enum SigningEngine {
             throw SigningEngineError.missingInput(ipaURL.lastPathComponent)
         }
         let root = fm.temporaryDirectory
-            .appendingPathComponent("IPABundleScan-\\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("IPABundleScan-\(UUID().uuidString)", isDirectory: true)
         try fm.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: root) }
 
