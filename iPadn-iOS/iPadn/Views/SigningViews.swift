@@ -1738,9 +1738,10 @@ struct SigningSignView: View {
                     return
                 }
 
-                let profilePaths = Dictionary(uniqueKeysWithValues: match.profiles.map { bundleID, profile in
-                    (bundleID, signing.profileURL(for: profile).path)
-                })
+                var profilePaths: [String: String] = [:]
+                for (bundleID, profile) in match.profiles {
+                    profilePaths[bundleID] = signing.profileURL(for: profile).path
+                }
                 let customEntitlementsData = try validatedEntitlementsData(for: primaryProfile)
 
                 requests.append(SigningRequest(
