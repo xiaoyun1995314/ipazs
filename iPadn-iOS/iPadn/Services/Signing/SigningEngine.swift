@@ -1277,10 +1277,12 @@ enum SigningEngine {
                         throw SigningEngineError.signFailed("嵌套应用或扩展缺少内嵌描述文件：\(itemURL.lastPathComponent)")
                     }
                 }
-            } else if ext == "dylib" {
-                guard hasMachOMagic(at: itemURL),
-                      SigningGateway.isSigned(executablePath: itemURL.path) else {
-                    throw SigningEngineError.signFailed("动态库签名校验失败：\(itemURL.lastPathComponent)")
+            } else if hasMachOMagic(at: itemURL) {
+                // Validate every standalone Mach-O, including extensionless helper
+                // executables and libraries. Bundle executables are also checked here;
+                // the earlier bundle-specific checks additionally validate metadata.
+                guard SigningGateway.isSigned(executablePath: itemURL.path) else {
+                    throw SigningEngineError.signFailed("内嵌 Mach-O 文件签名校验失败：\(itemURL.lastPathComponent)")
                 }
             }
         }
