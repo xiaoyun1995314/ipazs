@@ -81,3 +81,5 @@ jobs:
 # Authorized test build trigger marker; no runtime behavior change.
 # [build-test-2.6.12] Verify loose Mach-O signing changes compile.
 # [build-test-2.6.12] Verify local automatic credential selection and signing UI changes.
+
+# [build-test-2.6.12] Verify signed IPA actions and installation flow.
