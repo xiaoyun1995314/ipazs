@@ -1300,58 +1300,33 @@ struct SigningSignView: View {
         }
     }
 
-    // MARK: 证书与描述文件（合并折叠，默认收起）
+    // MARK: 本地自动匹配证书与描述文件
 
     private var certProfileSection: some View {
         Section {
-            DisclosureGroup(isExpanded: $certProfileExpanded) {
-                // 证书
-                if signing.certificates.isEmpty {
-                    Text("尚未导入证书，请先在「签名证书」中导入 p12。")
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(signing.certificates) { certificate in
-                        selectableRow(
-                            selected: signing.selectedCertificateID == certificate.id,
-                            title: certificate.displayName,
-                            subtitle: certificate.teamID.isEmpty ? nil : "Team \(certificate.teamID)"
-                        ) {
-                            signing.selectCertificate(certificate.id)
-                            UX.feedback()
-                        }
-                    }
-                }
-                Divider()
-                // 描述文件
-                if signing.profiles.isEmpty {
-                    Text("尚未导入描述文件，请先在「签名证书」中导入 mobileprovision。")
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(signing.profiles) { profile in
-                        selectableRow(
-                            selected: signing.selectedProfileID == profile.id,
-                            title: profile.displayName,
-                            subtitle: profile.teamID.isEmpty ? nil : "Team \(profile.teamID)"
-                        ) {
-                            signing.selectProfile(profile.id)
-                            UX.feedback()
-                        }
-                    }
-                }
-            } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "person.badge.key.fill")
+                    .font(.title3)
+                    .foregroundStyle(UX.tint)
                 VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "person.badge.key.fill")
-                            .foregroundStyle(UX.tint)
-                        Text("证书与描述文件")
-                            .font(.headline)
-                        Spacer()
-                    }
-                    Text("签名必需：先选 p12 证书，再选 Team ID 匹配的描述文件，两者缺一不可。")
+                    Text("证书与描述文件")
+                        .font(.headline)
+                    Text("已导入的 p12 证书和描述文件会由 ipazs 自动分析、匹配，无需手动选择。")
                         .font(.footnote)
-                        .fontWeight(.semibold)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(.secondary)
                 }
+            }
+            HStack {
+                Label("证书：\(signing.certificates.count) 份", systemImage: "checkmark.seal")
+                Spacer()
+                Label("描述文件：\(signing.profiles.count) 份", systemImage: "doc.text")
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            if signing.certificates.isEmpty || signing.profiles.isEmpty {
+                Text("请先在「签名证书」中导入 p12 和 mobileprovision 文件。")
+                    .font(.footnote)
+                    .foregroundStyle(.orange)
             }
         }
     }
