@@ -43,6 +43,9 @@ bool ZArchO::Init(uint8_t* pBase, uint32_t uLength)
 	m_bBigEndian = (MH_CIGAM == m_pHeader->magic || MH_CIGAM_64 == m_pHeader->magic) ? true : false;
 	m_uHeaderSize = m_b64Bit ? sizeof(mach_header_64) : sizeof(mach_header);
 
+	// Only treat the gap before the earliest non-zero section offset as verified header padding.
+	// Looking at __text alone can overestimate free space when another section comes first.
+	uint32_t minSectionOffset = UINT32_MAX;
 	uint8_t* pLoadCommand = m_pBase + m_uHeaderSize;
 	for (uint32_t i = 0; i < BO(m_pHeader->ncmds); i++) {
 		load_command* plc = (load_command*)pLoadCommand;
@@ -54,12 +57,12 @@ bool ZArchO::Init(uint8_t* pBase, uint32_t uLength)
 				s_uExecSegLimit = seglc->vmsize;
 				for (uint32_t j = 0; j < BO(seglc->nsects); j++) {
 					section* sect = (section*)((pLoadCommand + sizeof(segment_command)) + sizeof(section) * j);
-					if (0 == strcmp("__text", sect->sectname)) {
-						if (BO(sect->offset) > (BO(m_pHeader->sizeofcmds) + m_uHeaderSize)) {
-							m_uLoadCommandsFreeSpace = BO(sect->offset) - BO(m_pHeader->sizeofcmds) - m_uHeaderSize;
-						}
-					} else if (0 == strcmp("__info_plist", sect->sectname)) {
-						m_strInfoPlist.append((const char*)m_pBase + BO(sect->offset), BO(sect->size));
+					const uint32_t sectionOffset = BO(sect->offset);
+					if (sectionOffset != 0 && sectionOffset < minSectionOffset) {
+						minSectionOffset = sectionOffset;
+					}
+					if (0 == strcmp("__info_plist", sect->sectname)) {
+						m_strInfoPlist.append((const char*)m_pBase + sectionOffset, BO(sect->size));
 					}
 				}
 			} else if (0 == strcmp("__LINKEDIT", seglc->segname)) {
@@ -74,12 +77,12 @@ bool ZArchO::Init(uint8_t* pBase, uint32_t uLength)
 				s_uExecSegLimit = seglc->vmsize;
 				for (uint32_t j = 0; j < BO(seglc->nsects); j++) {
 					section_64* sect = (section_64*)((pLoadCommand + sizeof(segment_command_64)) + sizeof(section_64) * j);
-					if (0 == strcmp("__text", sect->sectname)) {
-						if (BO(sect->offset) > (BO(m_pHeader->sizeofcmds) + m_uHeaderSize)) {
-							m_uLoadCommandsFreeSpace = BO(sect->offset) - BO(m_pHeader->sizeofcmds) - m_uHeaderSize;
-						}
-					} else if (0 == strcmp("__info_plist", sect->sectname)) {
-						m_strInfoPlist.append((const char*)m_pBase + BO(sect->offset), BO((uint32_t)sect->size));
+					const uint32_t sectionOffset = BO(sect->offset);
+					if (sectionOffset != 0 && sectionOffset < minSectionOffset) {
+						minSectionOffset = sectionOffset;
+					}
+					if (0 == strcmp("__info_plist", sect->sectname)) {
+						m_strInfoPlist.append((const char*)m_pBase + sectionOffset, BO((uint32_t)sect->size));
 					}
 				}
 			} else if (0 == strcmp("__LINKEDIT", seglc->segname)) {
@@ -108,6 +111,13 @@ bool ZArchO::Init(uint8_t* pBase, uint32_t uLength)
 		}
 
 		pLoadCommand += BO(plc->cmdsize);
+	}
+
+	const uint32_t loadCommandsEnd = m_uHeaderSize + BO(m_pHeader->sizeofcmds);
+	if (minSectionOffset != UINT32_MAX && minSectionOffset > loadCommandsEnd) {
+		m_uLoadCommandsFreeSpace = minSectionOffset - loadCommandsEnd;
+	} else {
+		m_uLoadCommandsFreeSpace = 0;
 	}
 
 	return true;
@@ -635,7 +645,7 @@ uint32_t ZArchO::ReallocCodeSignSpace(const string& strNewFile)
 
 	codesignature_command* pcslc = (codesignature_command*)m_pCodeSignSegment;
 	if (NULL == pcslc) {
-		if (m_uLoadCommandsFreeSpace < 4) {
+		if (m_uLoadCommandsFreeSpace < sizeof(codesignature_command)) {
 			ZLog::Error(">>> Can't find free space of LoadCommands for CodeSignature!\n");
 			return 0;
 		}
