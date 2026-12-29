@@ -442,9 +442,11 @@ struct SigningCertificatesView: View {
             }
         }
         .contentShape(Rectangle())
-        .onTapGesture {
+        // Use a simultaneous gesture so the row-selection tap never swallows
+        // the child Install / Menu button actions in the signed IPA list.
+        .simultaneousGesture(TapGesture().onEnded {
             if selectionMode && embedded { toggleSignedSelection(file.url) }
-        }
+        })
         .padding(.vertical, 4)
         .confirmationDialog("删除这个签名包？", isPresented: Binding(
             get: { deletingSigned == file.url },
