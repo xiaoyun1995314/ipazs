@@ -1760,13 +1760,9 @@ struct SigningSignView: View {
                         try SigningEngine.bundleIdentifiers(in: target.url)
                     }.value
 
-                    var bundleIDs = scannedBundleIDs
-                    if !isBatch, !requestedBundleID.isEmpty, !bundleIDs.isEmpty {
-                        bundleIDs[0] = requestedBundleID
-                    }
-
-                    guard let match = signing.bestSigningMatch(for: bundleIDs),
-                          let primaryID = bundleIDs.first,
+                    // 始终用 IPA 内的原始 ID 做组件索引；自定义 ID 只在最终签名映射时覆盖主 App。
+                    guard let match = signing.bestSigningMatch(for: scannedBundleIDs),
+                          let primaryID = scannedBundleIDs.first,
                           let primaryProfile = match.profiles[primaryID] else {
                         throw NSError(
                             domain: "SigningAutoMatch",
@@ -1775,29 +1771,14 @@ struct SigningSignView: View {
                         )
                     }
 
-                    var profilePaths: [String: String] = [:]
-                    var mappedBundleIDs: [String: String] = [:]
-                    for (bundleID, profile) in match.profiles {
-                        profilePaths[bundleID] = signing.profileURL(for: profile).path
-                        let authorizedPattern = profile.bundleIDPattern.trimmingCharacters(in: .whitespacesAndNewlines)
-                        if authorizedPattern.hasSuffix("*") {
-                            let prefix = String(authorizedPattern.dropLast())
-                            mappedBundleIDs[bundleID] = bundleID.hasPrefix(prefix)
-                                ? bundleID
-                                : prefix + (bundleID.split(separator: ".").last.map(String.init) ?? bundleID)
-                        } else if !authorizedPattern.isEmpty {
-                            if bundleID != primaryID && profile.id == primaryProfile.id {
-                                let suffix = bundleID.hasPrefix(primaryID + ".")
-                                    ? String(bundleID.dropFirst(primaryID.count + 1))
-                                    : (bundleID.split(separator: ".").last.map(String.init) ?? bundleID)
-                                mappedBundleIDs[bundleID] = authorizedPattern + "." + suffix
-                            } else {
-                                mappedBundleIDs[bundleID] = authorizedPattern
-                            }
-                        } else {
-                            mappedBundleIDs[bundleID] = bundleID
-                        }
-                    }
+                    let profilePaths = Dictionary(uniqueKeysWithValues: match.profiles.map {
+                        ($0.key, signing.profileURL(for: $0.value).path)
+                    })
+                    let mappedBundleIDs = signing.mappedBundleIdentifiers(
+                        for: match.profiles,
+                        primaryBundleID: primaryID,
+                        primaryBundleIDOverride: isBatch ? "" : requestedBundleID
+                    )
                     let customEntitlementsData = try validatedEntitlementsData(for: primaryProfile)
 
                     requests.append(SigningRequest(
