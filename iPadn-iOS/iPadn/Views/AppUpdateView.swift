@@ -309,10 +309,6 @@ struct AppUpdateView: View {
     @MainActor
     private func signUpdatePackage(_ package: URL, app: StoreApp) async throws -> URL {
         let signing = SigningStore.shared
-        guard let certificate = match.certificate else {
-            throw UpdateInstallError.unavailable("没有可用的签名证书。")
-        }
-
         let scannedBundleIDs = try await Task.detached(priority: .utility) {
             try SigningEngine.bundleIdentifiers(in: package)
         }.value
@@ -322,6 +318,7 @@ struct AppUpdateView: View {
             throw UpdateInstallError.unavailable("当前证书没有可用的第三方签名描述文件，请先在签名中心导入证书和描述文件。")
         }
 
+        let certificate = match.certificate
         let certificateURL = signing.certificateURL(for: certificate)
         let profileURL = signing.profileURL(for: profile)
         guard FileManager.default.fileExists(atPath: certificateURL.path),
@@ -333,6 +330,7 @@ struct AppUpdateView: View {
             certificateURL: certificateURL,
             profileURL: profileURL,
             primaryProfileBundleIDPattern: primaryID,
+            bundleIdentifier: match.profiles[primaryID].map { $0.bundleIDPattern.hasSuffix("*") ? primaryID : $0.bundleIDPattern } ?? primaryID,
             profileURLsByBundleIDPattern: Dictionary(uniqueKeysWithValues: match.profiles.map { ($0.key, signing.profileURL(for: $0.value).path) }),
             bundleIdentifiersByOriginal: Dictionary(uniqueKeysWithValues: match.profiles.map { original, matchedProfile in
                 let pattern = matchedProfile.bundleIDPattern.trimmingCharacters(in: .whitespacesAndNewlines)
