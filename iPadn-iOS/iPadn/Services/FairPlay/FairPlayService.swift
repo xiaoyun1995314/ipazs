@@ -136,7 +136,9 @@ final class FairPlayService: ObservableObject {
                 // still exist before the record can be marked as successfully decrypted.
                 let outputExists = FileManager.default.fileExists(atPath: value.outputURL.path)
                 let outputBytes = (try? FileManager.default.attributesOfItem(atPath: value.outputURL.path)[.size] as? NSNumber)?.int64Value ?? 0
-                let outputIsUsable = outputExists && outputBytes > 0
+                let outputDirectory = DecryptRecordStore.shared.outputDirectory.standardizedFileURL
+                let outputIsInPersistentDirectory = value.outputURL.deletingLastPathComponent().standardizedFileURL == outputDirectory
+                let outputIsUsable = outputExists && outputBytes > 0 && outputIsInPersistentDirectory
                 self.resultURL = clean && !untouched && outputIsUsable ? value.outputURL : nil
                 self.phase = clean && !untouched ? .finished : (untouched ? .finished : .failed)
                 if untouched {
@@ -162,6 +164,13 @@ final class FairPlayService: ObservableObject {
                         details: "verified output missing or empty"
                     )
                     self.errorText = self.failure?.reason
+                    if let id = self.activeRecordID {
+                        DecryptRecordStore.shared.update(id: id) { record in
+                            record.failure = self.failure
+                            record.state = .failed
+                            record.verification = .failed
+                        }
+                    }
                 }
                 self.append(FairPlayLine(kind: clean && outputIsUsable ? .ok : .warn,
                     text: "done: decrypted=\(value.decrypted) plain=\(value.plain) failed=\(value.failed) "
