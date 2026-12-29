@@ -85,3 +85,4 @@ jobs:
 # [build-test-2.6.12] Verify signed IPA actions and installation flow.
 
 # [build-test-2.6.12] Verify strict nested Mach-O signing failure propagation.
+# [build-test-2.6.12] Verify signed IPA swipe actions and centered install button.
