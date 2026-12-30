@@ -714,7 +714,7 @@ enum VersionOrder {
 }
 
 enum DownloadFilter: String, CaseIterable, Identifiable {
-    case all = "全部", active = "进行中", paused = "已暂停", completed = "已完成", failed = "失败", testFlight = "TestFlight"
+    case all = "全部", active = "进行中", paused = "已暂停", completed = "已完成", failed = "失败", testFlight = "TF测试"
     var id: String { rawValue }
     /// Shown in menus and row headers; `rawValue` also tags the row identifiers.
     var title: String {
@@ -724,7 +724,7 @@ enum DownloadFilter: String, CaseIterable, Identifiable {
         case .paused: return AppText.text("已暂停")
         case .completed: return AppText.text("已完成")
         case .failed: return AppText.text("失败")
-        case .testFlight: return "TestFlight"
+        case .testFlight: return "TF测试"
         }
     }
     var symbol: String {
