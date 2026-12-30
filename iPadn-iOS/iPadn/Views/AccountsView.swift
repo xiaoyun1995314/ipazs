@@ -236,7 +236,7 @@ private struct AccountInstalledUtilityRows: View {
 private struct AccountTestFlightUtilityRow: View {
     var body: some View {
         NavigationLink(value: AccountRoute.testFlight) {
-            Label("TestFlight", systemImage: "airplane").font(.body.weight(.bold))
+            Label("TF测试", systemImage: "airplane").font(.body.weight(.bold))
         }
         .accessibilityIdentifier("account.testflight")
     }
