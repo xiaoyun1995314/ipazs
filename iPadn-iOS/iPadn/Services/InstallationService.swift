@@ -46,10 +46,10 @@ final class InstallationService: ObservableObject {
     /// a manifest pointing at it, so no certificate, profile or server setup
     /// is needed. Only name, bundle ID, version and the local URL leave the
     /// device; the IPA never does.
-    func automaticInstallURL(job: DownloadJob, file: URL) async throws -> URL {
+    func automaticInstallURL(job: DownloadJob, file: URL, expectedSHA256: String? = nil) async throws -> URL {
         let server = LoopbackServer()
         try await server.start()
-        let packageURL = try server.register(file)
+        let packageURL = try server.register(file, expectedSHA256: expectedSHA256)
         let url = try ManifestBuilder.externalInstallURL(app: job.app, packageURL: packageURL)
         keepHosting(server)
         return url
