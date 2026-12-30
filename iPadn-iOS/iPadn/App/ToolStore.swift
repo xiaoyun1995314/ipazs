@@ -2789,7 +2789,6 @@ final class ToolStore: ObservableObject {
 
     func handleURL(_ url: URL) {
         if url.isFileURL {
-            selectTab(.downloads)
             Task { do { try await downloads.importFile(url) } catch { errorMessage = error.localizedDescription } }
         } else if url.scheme == "ipazs" {
             let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
