@@ -425,13 +425,13 @@ struct SigningCertificatesView: View {
                     } label: {
                         Text("安装")
                             .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.white)
                             .fixedSize()
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-                            .contentShape(Rectangle())
+                            .frame(width: 74, height: 32)
+                            .background(UX.tint, in: Capsule())
+                            .contentShape(Capsule())
                     }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.regular)
-                    .frame(width: 74, height: 32, alignment: .center)
+                    .buttonStyle(.plain)
                     .disabled(installingSigned != nil)
                 }
             }
