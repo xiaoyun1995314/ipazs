@@ -236,7 +236,15 @@ private struct AccountInstalledUtilityRows: View {
 private struct AccountTestFlightUtilityRow: View {
     var body: some View {
         NavigationLink(value: AccountRoute.testFlight) {
-            Label("TF测试", systemImage: "airplane").font(.body.weight(.bold))
+            Label {
+                Text("TF测试").font(.body.weight(.bold))
+            } icon: {
+                Text("TF")
+                    .font(.system(size: 11, weight: .heavy, design: .rounded))
+                    .foregroundStyle(.tint)
+                    .frame(width: 24, height: 24)
+                    .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            }
         }
         .accessibilityIdentifier("account.testflight")
     }
