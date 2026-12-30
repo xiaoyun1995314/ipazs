@@ -1,6 +1,7 @@
 import Foundation
 import Network
 import Security
+import CryptoKit
 
 struct HTTPByteRange: Equatable {
     let start: UInt64
@@ -76,6 +77,7 @@ final class LoopbackServer: @unchecked Sendable {
     private var listener: NWListener?
     private var starters: [CheckedContinuation<Void, Error>] = []
     private var registeredFiles: [String: URL] = [:]
+    private var registeredFileHashes: [String: String] = [:]
     private var registeredData: [String: (Data, String)] = [:]
     private var compatibilityFiles: [String: URL] = [:]
     private let identity: SecIdentity?
@@ -294,10 +296,19 @@ final class LoopbackServer: @unchecked Sendable {
     }
     deinit { listener?.cancel() }
 
-    func register(_ url: URL) throws -> URL {
+    func register(_ url: URL, expectedSHA256: String? = nil) throws -> URL {
         guard let baseURL = baseURL, url.isFileURL else { throw ToolError.message(AppText.text("安装服务未就绪，请重试")) }
+        if let expectedSHA256 {
+            let actual = try Self.sha256(of: url)
+            guard actual.caseInsensitiveCompare(expectedSHA256) == .orderedSame else {
+                InstallLog.shared.add("update package hash mismatch before registration")
+                throw ToolError.message(AppText.text("签名安装包完整性校验失败，已停止安装。"))
+            }
+        }
         let key = UUID().uuidString
-        lock.lock(); registeredFiles[key] = url
+        lock.lock()
+        registeredFiles[key] = url
+        if let expectedSHA256 { registeredFileHashes[key] = expectedSHA256.lowercased() }
         if compatibilityMode { compatibilityFiles[url.lastPathComponent] = url }
         lock.unlock()
         return baseURL.appendingPathComponent("files").appendingPathComponent(key).appendingPathComponent(url.lastPathComponent)
@@ -406,15 +417,26 @@ final class LoopbackServer: @unchecked Sendable {
            ["index.html", "sap-signer.js", "wasm_exec.js", "unicorn_x86.js", "sap.wasm", "libCoreADI.so", "libstoreservicescore.so"].contains(parts[1]) {
             sendFile(connection, url: root.appendingPathComponent(parts[1]), range: headers["range"], head: method == "HEAD")
         } else if parts.count == 3, parts[0] == "files" {
-            lock.lock(); let file = registeredFiles[parts[1]]; lock.unlock()
+            lock.lock()
+            let file = registeredFiles[parts[1]]
+            let expectedSHA256 = registeredFileHashes[parts[1]]
+            lock.unlock()
             guard let file = file, file.lastPathComponent == parts[2] else { InstallLog.shared.add("\(method) package: 404"); reply(connection, status: 404); return }
             InstallLog.shared.add("\(method) package" + (headers["range"] == nil ? "" : " (range)"))
-            sendFile(connection, url: file, range: headers["range"], head: method == "HEAD", package: true)
+            sendFile(connection, url: file, range: headers["range"], head: method == "HEAD", package: true, expectedSHA256: expectedSHA256)
         } else { reply(connection, status: 404) }
     }
 
-    private func sendFile(_ connection: NWConnection, url: URL, range: String?, head: Bool, package: Bool = false) {
+    private func sendFile(_ connection: NWConnection, url: URL, range: String?, head: Bool, package: Bool = false, expectedSHA256: String? = nil) {
         do {
+            if let expectedSHA256 {
+                let actual = try Self.sha256(of: url)
+                guard actual.caseInsensitiveCompare(expectedSHA256) == .orderedSame else {
+                    InstallLog.shared.add("package hash mismatch at request; transfer blocked")
+                    reply(connection, status: 409)
+                    return
+                }
+            }
             let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
             let size = (attributes[.size] as? NSNumber)?.uint64Value ?? 0
             let selected: HTTPByteRange?
@@ -434,6 +456,18 @@ final class LoopbackServer: @unchecked Sendable {
             })
         } catch { reply(connection, status: 404) }
     }
+    private static func sha256(of url: URL) throws -> String {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        var hasher = SHA256()
+        while true {
+            let chunk = try handle.read(upToCount: 1024 * 1024) ?? Data()
+            if chunk.isEmpty { break }
+            hasher.update(data: chunk)
+        }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
     private func sendChunk(_ connection: NWConnection, file: FileHandle, remaining: UInt64, package: Bool) {
         guard remaining > 0 else { try? file.close(); connection.cancel(); return }
         do {
