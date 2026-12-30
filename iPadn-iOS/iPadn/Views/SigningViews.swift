@@ -1021,7 +1021,6 @@ struct SigningSignView: View {
     @State private var progress: Double = 0
     @State private var phase = ""
     @State private var detail = ""
-    @AppStorage("signing_operation_log_v1") private var signingLogStorage = "[]"
     @State private var signingLog: [String] = []
     @State private var errorText: String?
     @State private var resultURL: URL?
@@ -1192,22 +1191,8 @@ struct SigningSignView: View {
                 scanEmbeddedPlugins()
             }
             .onAppear {
-                if signingLog.isEmpty,
-                   let data = signingLogStorage.data(using: .utf8),
-                   let saved = try? JSONDecoder().decode([String].self, from: data) {
-                    signingLog = saved
-                }
-                if signingLog.isEmpty {
-                    signingLog = UserDefaults.standard.stringArray(forKey: "signing_recent_log") ?? []
-                }
-            }
-            .onChange(of: signingLog) { value in
-                let bounded = Array(value.suffix(200))
-                if let data = try? JSONEncoder().encode(bounded),
-                   let encoded = String(data: data, encoding: .utf8) {
-                    signingLogStorage = encoded
-                }
-                UserDefaults.standard.set(Array(value.suffix(100)), forKey: "signing_recent_log")
+                // 每次进入签名页都从空日志开始，绝不把上一次任务显示成实时日志。
+                signingLog.removeAll()
             }
             .onChange(of: processingMode) { newMode in
                 if newMode == .modify { batchSigningEnabled = false }
