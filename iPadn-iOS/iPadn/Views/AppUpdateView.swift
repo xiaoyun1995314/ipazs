@@ -287,7 +287,7 @@ struct AppUpdateView: View {
                 let expectedVersion = Self.normalizedReleaseVersion(release.version)
                 guard !expectedVersion.isEmpty,
                       Self.normalizedReleaseVersion(app.version) == expectedVersion,
-                      app.bundleID == (Bundle.main.bundleIdentifier ?? "") else {
+                      !app.bundleID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                     throw UpdateInstallError.unavailable("下载的 IPA 与当前更新版本不一致，已停止安装。")
                 }
 
@@ -385,7 +385,7 @@ struct AppUpdateView: View {
             sourceName: app.name,
             bundleIdentifier: mappedBundleIDs[primaryID] ?? primaryID,
             embedProvision: true,
-            outputDirectory: signing.signedOutputDirectory
+            outputDirectory: AppUpdateService.signedInstallDirectory
         )
         return try await Task.detached(priority: .userInitiated) {
             try SigningEngine.sign(request: request)
