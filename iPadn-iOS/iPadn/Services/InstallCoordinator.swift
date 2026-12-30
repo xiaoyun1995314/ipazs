@@ -9,7 +9,7 @@ enum PackageSource: String, CaseIterable {
     var label: String {
         switch self {
         case .appStore: return "App Store"
-        case .testFlight: return "TestFlight"
+        case .testFlight: return "TF测试"
         case .local: return AppText.text("本地")
         }
     }
