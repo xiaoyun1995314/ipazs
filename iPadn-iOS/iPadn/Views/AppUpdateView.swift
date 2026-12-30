@@ -296,10 +296,11 @@ struct AppUpdateView: View {
                 let signedApp = try await Task.detached(priority: .userInitiated) {
                     try PackageService.inspect(signedPackage, preferInfoPlistName: true)
                 }.value
+                let signedAttributes = try? FileManager.default.attributesOfItem(atPath: signedPackage.path)
+                let signedSize = (signedAttributes?[.size] as? NSNumber)?.int64Value ?? 0
                 guard Self.normalizedReleaseVersion(signedApp.version) == expectedVersion,
                       !signedApp.bundleID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                       signedPackage.standardizedFileURL != package.standardizedFileURL,
-                      let signedSize = (try? FileManager.default.attributesOfItem(atPath: signedPackage.path)[.size] as? NSNumber)?.int64Value,
                       signedSize > 0 else {
                     throw UpdateInstallError.unavailable("签名产物不是本次下载的新版 IPA，或签名文件无效，已停止安装。")
                 }
