@@ -221,6 +221,8 @@
 			<array>
 				<string>com.apple.itunes.ipa</string>
 				<string>public.zip-archive</string>
+				<string>app.local.ipazs.deb</string>
+				<string>app.local.ipazs.dylib</string>
 			</array>
 		</dict>
 	</array>
@@ -240,6 +242,40 @@
 				<key>public.filename-extension</key>
 				<array>
 					<string>ipa</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>app.local.ipazs.deb</string>
+			<key>UTTypeDescription</key>
+			<string>Debian Package</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>deb</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>app.local.ipazs.dylib</string>
+			<key>UTTypeDescription</key>
+			<string>Dynamic Library</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>dylib</string>
 				</array>
 			</dict>
 		</dict>
