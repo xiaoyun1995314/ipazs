@@ -250,6 +250,12 @@ enum AppUpdateService {
     static var packageFolder: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("AppUpdate", isDirectory: true)
     }
+    /// Signed update IPAs stay outside SigningStore.signedOutputDirectory, so they
+    /// never appear in the user's Signed list. The folder is removed with packageFolder
+    /// after a later launch confirms that the requested update version is installed.
+    static var signedInstallDirectory: URL {
+        packageFolder.appendingPathComponent("InstallSigned", isDirectory: true)
+    }
     static func packageFile(for release: AppRelease, variant: AppRelease.Variant = .standard) -> URL {
         let suffix = variant == .lite ? "-lite" : ""
         return packageFolder.appendingPathComponent("ipazs-\(release.version)\(suffix).ipa")
@@ -257,8 +263,7 @@ enum AppUpdateService {
     /// Compare the version embedded in an IPA with the release being displayed.
     private static func isExpectedReleasePackage(_ file: URL, release: AppRelease) -> Bool {
         guard let app = try? PackageService.inspect(file),
-              !app.bundleID.isEmpty,
-              app.bundleID == (Bundle.main.bundleIdentifier ?? "") else { return false }
+              !app.bundleID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
         let expected = release.version.trimmingCharacters(in: .whitespacesAndNewlines)
             .replacingOccurrences(of: #"^[vV]"#, with: "", options: .regularExpression)
         let actual = app.version.trimmingCharacters(in: .whitespacesAndNewlines)
