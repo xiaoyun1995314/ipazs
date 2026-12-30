@@ -225,7 +225,7 @@ private struct AccountInstalledUtilityRows: View {
             }
             .accessibilityIdentifier("accounts.installed-apps")
             NavigationLink(value: AccountRoute.wifiTransfer) {
-                Label("Wi‑Fi 传输", systemImage: "laptopcomputer.and.arrow.down").font(.body.weight(.bold))
+                Label("Wi‑Fi 传输", systemImage: "antenna.radiowaves.left.and.right").font(.body.weight(.bold))
             }
             .accessibilityIdentifier("account.wifi-transfer")
         }
