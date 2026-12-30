@@ -91,7 +91,7 @@ struct TestFlightHomeView: View {
         List {
             if model.dsidConflict {
                 Section {
-                    InlineIssue(message: AppText.text("检测到账号标识与商店记录不一致，本次 TestFlight 会话已隔离运行，原有账号记录未修改。"))
+                    InlineIssue(message: AppText.text("检测到账号标识与商店记录不一致，本次 TF测试 会话已隔离运行，原有账号记录未修改。"))
                 }
             }
 
@@ -127,7 +127,7 @@ struct TestFlightHomeView: View {
 
             if model.pageState == .sessionExpired {
                 Section {
-                    InlineIssue(message: AppText.text("TestFlight 会话已过期，请重新验证。已下载的本地安装包仍可安装或分享。")) {
+                    InlineIssue(message: AppText.text("TF测试 会话已过期，请重新验证。已下载的本地安装包仍可安装或分享。")) {
                         model.start(storeAccountDsid: selectedAppleAccount?.dsid ?? "")
                     }
                 }
@@ -168,7 +168,7 @@ struct TestFlightHomeView: View {
         .safeAreaInset(edge: .bottom) {
             Color.clear.frame(height: 56)
         }
-        .navigationTitle("TestFlight")
+        .navigationTitle("TF测试")
         .navigationBarTitleDisplayMode(.large)
         .searchable(text: $searchText, prompt: "搜索")
         .refreshable {
@@ -332,7 +332,7 @@ struct TestFlightHomeView: View {
     private var noAccountSection: some View {
         Section {
             EmptyState(
-                title: "连接 TestFlight",
+                title: "连接 TF测试",
                 message: "登录后可浏览当前 Apple 账号参与的测试版 App，并直接下载或安装。",
                 symbol: "airplane",
                 actionTitle: "登录 Apple 账户",
@@ -351,10 +351,10 @@ struct TestFlightHomeView: View {
     private var readyCompactSection: some View {
         Section {
             EmptyState(
-                title: "连接 TestFlight",
+                title: "连接 TF测试",
                 message: "将复用当前 ipazs 账号凭据建立持久化会话，验证一次后无需重复登录。",
                 symbol: "airplane",
-                actionTitle: "验证并连接 TestFlight",
+                actionTitle: "验证并连接 TF测试",
                 action: { model.start(storeAccountDsid: selectedAppleAccount?.dsid ?? "") }
             )
         }
@@ -531,7 +531,7 @@ struct TestFlightHomeView: View {
         Section {
             EmptyState(
                 title: "暂无可测试的 App",
-                message: "当前 Apple 账号尚未加入任何 TestFlight 测试项目，可尝试刷新或长按右上角头像切换其他账号。",
+                message: "当前 Apple 账号尚未加入任何 TF测试 测试项目，可尝试刷新或长按右上角头像切换其他账号。",
                 symbol: "airplane",
                 actionTitle: "刷新",
                 action: { Task { await model.refreshCatalog(force: true) } }
@@ -741,7 +741,7 @@ struct TestFlightHomeView: View {
                             .foregroundStyle(days <= 7 ? Color.orange : Color.secondary)
                     }
                 } else if versionLine.isEmpty {
-                    Text(verbatim: app.developerName ?? "TestFlight")
+                    Text(verbatim: app.developerName ?? "TF测试")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -784,7 +784,7 @@ struct TestFlightHomeView: View {
         } else if let dev = app.developerName, !dev.isEmpty, parts.isEmpty {
             parts.append(dev)
         }
-        return parts.isEmpty ? "TestFlight" : parts.joined(separator: " · ")
+        return parts.isEmpty ? "TF测试" : parts.joined(separator: " · ")
     }
 
     @ViewBuilder
@@ -1276,7 +1276,7 @@ final class TFHomeModel: ObservableObject {
         dsidTail = ""
         dsidConflict = false
         pageState = .readyToSignIn
-        append("已清除当前账号的 TestFlight 持久会话")
+        append("已清除当前账号的 TF测试 持久会话")
     }
 
     /// 0ms render from cache -> L3 (Keychain session) -> L2 (AccountScope 10-cookie snapshot)
@@ -1587,7 +1587,7 @@ final class TFHomeModel: ObservableObject {
                     self.awaitingCodeInput = false
                     self.needsCode = false
                     self.isSubmittingCode = false
-                    self.pageState = .authenticating(AppText.text("建立 TestFlight 会话…"))
+                    self.pageState = .authenticating(AppText.text("建立 TF测试 会话…"))
                 }
                 let session = try await TFAPI.authenticate(context: context, log: append)
                 guard !Task.isCancelled else { return }
@@ -2815,7 +2815,7 @@ final class TFHomeModel: ObservableObject {
             return AppText.text("该测试版本暂不可用，可能已被开发者移除")
         }
         if text.contains("[404 ") || text.contains("不可用或不存在") {
-            return AppText.text("该测试版本已不可用或已从 TestFlight 移除")
+            return AppText.text("该测试版本已不可用或已从 TF测试 移除")
         }
         if text.contains("install HTTP") || text.contains("元数据形态") {
             return AppText.text("该测试版本暂不可用，请稍后重试")
