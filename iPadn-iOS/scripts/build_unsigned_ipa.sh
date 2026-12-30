@@ -55,6 +55,10 @@ if [ -n "${IPAZS_BUILD_VERSION:-}" ]; then
   version_args+=("MARKETING_VERSION=${IPAZS_BUILD_VERSION}")
   echo "Building ipazs version ${IPAZS_BUILD_VERSION}"
 fi
+if [ -n "${IPAZS_BUILD_NUMBER:-}" ]; then
+  version_args+=("CURRENT_PROJECT_VERSION=${IPAZS_BUILD_NUMBER}")
+  echo "Building ipazs build ${IPAZS_BUILD_NUMBER}"
+fi
 start_phase "编译iOS应用"
 xcodebuild -project "$project_root/iPadn.xcodeproj" -scheme iPadn -configuration Release \
   -sdk iphoneos -destination 'generic/platform=iOS' \
