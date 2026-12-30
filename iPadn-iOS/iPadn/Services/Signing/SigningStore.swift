@@ -420,33 +420,60 @@ final class SigningStore: ObservableObject {
         primaryBundleIDOverride: String = ""
     ) -> [String: String] {
         guard let primaryProfile = matchedProfiles[primaryBundleID] else { return [:] }
+
+        // Generate deterministic identifiers from the IPA's original Bundle ID.
+        // This keeps repeat signing/updates stable while preventing unrelated apps
+        // signed with the same exact third-party App ID from installing over each other.
+        func stableSuffix(for originalID: String) -> String {
+            let digest = SHA256.hash(data: Data(originalID.utf8))
+            return digest.prefix(6).map { String(format: "%02X", $0) }.joined().lowercased()
+        }
+
         var result: [String: String] = [:]
+        let primaryPattern = primaryProfile.bundleIDPattern.trimmingCharacters(in: .whitespacesAndNewlines)
+        let primaryMappedID: String
+        if primaryPattern.hasSuffix("*") {
+            let prefix = String(primaryPattern.dropLast())
+            primaryMappedID = originalIDHasPrefix(primaryBundleID, prefix: prefix)
+                ? primaryBundleID
+                : prefix + primaryBundleID.replacingOccurrences(of: ".", with: "-")
+        } else if !primaryPattern.isEmpty {
+            primaryMappedID = primaryPattern + "." + stableSuffix(for: primaryBundleID)
+        } else {
+            primaryMappedID = primaryBundleID
+        }
+
         for (originalID, profile) in matchedProfiles {
             let pattern = profile.bundleIDPattern.trimmingCharacters(in: .whitespacesAndNewlines)
             let mappedID: String
-            if pattern.hasSuffix("*") {
+            if originalID == primaryBundleID {
+                mappedID = primaryMappedID
+            } else if pattern.hasSuffix("*") {
                 let prefix = String(pattern.dropLast())
                 mappedID = originalID.hasPrefix(prefix)
                     ? originalID
-                    : prefix + (originalID.split(separator: ".").last.map(String.init) ?? originalID)
+                    : prefix + originalID.replacingOccurrences(of: ".", with: "-")
+            } else if !pattern.isEmpty && profile.id == primaryProfile.id,
+                      originalID.hasPrefix(primaryBundleID + ".") {
+                let relative = String(originalID.dropFirst(primaryBundleID.count + 1))
+                mappedID = primaryMappedID + "." + relative
             } else if !pattern.isEmpty {
-                if originalID != primaryBundleID && profile.id == primaryProfile.id {
-                    let suffix = originalID.hasPrefix(primaryBundleID + ".")
-                        ? String(originalID.dropFirst(primaryBundleID.count + 1))
-                        : (originalID.split(separator: ".").last.map(String.init) ?? originalID)
-                    mappedID = pattern + "." + suffix
-                } else {
-                    mappedID = pattern
-                }
+                mappedID = pattern + "." + stableSuffix(for: originalID)
             } else {
                 mappedID = originalID
             }
             result[originalID] = mappedID
         }
-        if !primaryBundleIDOverride.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            result[primaryBundleID] = primaryBundleIDOverride.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        let override = primaryBundleIDOverride.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !override.isEmpty {
+            result[primaryBundleID] = override
         }
         return result
+    }
+
+    private func originalIDHasPrefix(_ originalID: String, prefix: String) -> Bool {
+        originalID.hasPrefix(prefix)
     }
 
     private func isBetterProfile(
