@@ -615,6 +615,13 @@ struct PackagesView: View {
 
     @ViewBuilder private var pluginLibrarySections: some View {
         Section {
+            SearchInput(text: $term, placeholder: "搜索插件名称", capsule: true)
+        }
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+
+        Section {
             Button {
                 pluginExtractionSourceURL = nil
                 showingPluginInjection = true
@@ -632,13 +639,6 @@ struct PackagesView: View {
             .buttonStyle(.plain)
         }
         .listRowBackground(Color.clear)
-
-        Section {
-            SearchInput(text: $term, placeholder: "搜索插件名称", capsule: true)
-        }
-        .listRowBackground(Color.clear)
-        .listRowSeparator(.hidden)
-        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
 
         Group {
             if !isViewingPluginFolder {
