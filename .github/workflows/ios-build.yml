@@ -23,9 +23,12 @@ jobs:
 
       - name: Select Xcode & print version
         run: |
-          sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+          # Build with the iOS 26 SDK so standard SwiftUI/UIKit components
+          # can adopt the system Liquid Glass appearance on iOS 26+.
+          sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
           xcodebuild -version
-          echo "Xcode path validated"
+          xcodebuild -showsdks
+          echo "Xcode 26 SDK path validated"
 
       - name: Setup Go
         uses: actions/setup-go@v5
