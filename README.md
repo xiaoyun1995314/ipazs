@@ -7,7 +7,7 @@
 **在 iPhone 和 iPad 上搜索、下载、安装你拥有的 App。**
 支持 iPhone、iPad、Apple TV 与 Mac 应用，包括历史版本与已下架应用。
 
-✨ **v2.7.0 正式版 · 更新页签名与安装流程修复** · 📢 **反馈与问题请在 GitHub Issues 提交**
+✨ **v2.7.2 正式版 · Liquid Glass 系统兼容优化** · 📢 **反馈与问题请在 GitHub Issues 提交**
 
 [![最新版本](https://img.shields.io/github/v/release/xiaoyun1995314/ipazs?label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC&logo=github&logoColor=white&labelColor=2E3136&color=3A6EA5)](https://github.com/xiaoyun1995314/ipazs/releases/latest)
 [![新版下载量](https://img.shields.io/github/downloads/xiaoyun1995314/ipazs/total?label=%E4%B8%8B%E8%BD%BD%E9%87%8F&logo=icloud&logoColor=white&labelColor=2E3136&color=2D8A68)](https://github.com/xiaoyun1995314/ipazs/releases)
@@ -39,20 +39,18 @@
   <img src="docs/images/zh/08-languages.jpg" width="24%" alt="阿拉伯语界面">
 </p>
 
-## 2.7.0 正式版更新
+## 2.7.2 正式版更新
 
-本次版本重点修复更新页下载新版 IPA 后的签名与安装流程，签名逻辑恢复为已验证可用的证书和描述文件选择方式。
+本次版本更新构建环境，使用 Xcode 26.6 与 iOS 26.5 SDK 编译，使系统原生 SwiftUI / UIKit 组件在 iOS 26 及以上版本中可采用系统 Liquid Glass 外观；不强制改写自定义界面，也不改变现有功能布局。
 
-### ⬇️ 更新页签名与安装
-- **证书选择**：使用当前选中的有效证书，并优先选择兼容且有效的描述文件。
-- **保留应用身份**：签名时保留下载 IPA 原有的应用身份，避免自动映射 Bundle ID 改变签名目标。
-- **临时文件隔离**：更新安装用的签名产物保存在独立临时目录，不会混入签名中心的已签名项目列表。
-- **安装前校验**：安装前检查目标应用身份，避免误覆盖其他应用。
+### 系统外观与兼容性
+- 使用 Xcode 26.6 / iOS 26.5 SDK 构建，允许系统原生组件按系统规则呈现 Liquid Glass 效果。
+- 保留 iOS / iPadOS 16.0 最低部署版本，旧系统继续使用兼容外观。
+- 不额外改动现有页面布局、业务功能及自定义组件样式。
 
-**版本：** 2.7.0（Build 65）  
+**版本：** 2.7.2（Build 66）  
 **系统要求：** iOS / iPadOS 16.0 或更高版本。  
 **安装说明：** IPA 为未签名安装包，请使用自己的签名工具签名后安装。
-
 ---
 
 ## 2.5.2 更新

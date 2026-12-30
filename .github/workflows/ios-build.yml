@@ -11,7 +11,8 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-15-intel
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release-2.7.2]')
+    runs-on: macos-26-intel
     timeout-minutes: 60
     defaults:
       run:
@@ -25,7 +26,7 @@ jobs:
         run: |
           # Build with the iOS 26 SDK so standard SwiftUI/UIKit components
           # can adopt the system Liquid Glass appearance on iOS 26+.
-          sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
+          sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
           xcodebuild -version
           xcodebuild -showsdks
           echo "Xcode 26 SDK path validated"
@@ -55,15 +56,15 @@ jobs:
           echo "==================== build log tail ===================="
           tail -n 200 build/build.log
         env:
-          IPAZS_BUILD_VERSION: "2.7.0"
-          IPAZS_BUILD_NUMBER: "65"
+          IPAZS_BUILD_VERSION: "2.7.2"
+          IPAZS_BUILD_NUMBER: "66"
           CODE_SIGNING_ALLOWED: "NO"
           CODE_SIGN_IDENTITY: ""
 
       - name: Prepare versioned IPA
         run: |
           test -s build/ipazs-unsigned.ipa
-          mv build/ipazs-unsigned.ipa build/ipazs-2.7.0.ipa
+          mv build/ipazs-unsigned.ipa build/ipazs-2.7.2.ipa
 
       - name: Upload IPA Artifact
         id: ipa
@@ -77,16 +78,16 @@ jobs:
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.7.0
+          tag_name: v2.7.2
           target_commitish: ${{ github.sha }}
-          name: ipazs 2.7.0
+          name: ipazs 2.7.2
           draft: false
           prerelease: false
           make_latest: true
           fail_on_unmatched_files: true
-          files: iPadn-iOS/build/ipazs-2.7.0.ipa
+          files: iPadn-iOS/build/ipazs-2.7.2.ipa
           body: |
-            ## ipazs 2.7.0（Build 65）
+            ## ipazs 2.7.2（Build 66）
 
             本次版本修复更新页新版签名与安装流程，恢复已验证可用的证书和描述文件选择逻辑。
 
@@ -97,7 +98,7 @@ jobs:
             - 安装前校验目标应用身份，避免误覆盖其他应用。
 
             ### 版本信息
-            - 版本：2.7.0（Build 65）
+            - 版本：2.7.2（Build 66）
             - 系统要求：iOS / iPadOS 16.0 或更高版本
             - IPA 为未签名安装包，请使用自己的签名工具签名后安装。
       - name: Sync AltStore source package metadata
@@ -106,7 +107,7 @@ jobs:
         with:
           script: |
             const fs = require('fs');
-            const packagePath = 'iPadn-iOS/build/ipazs-2.7.0.ipa';
+            const packagePath = 'iPadn-iOS/build/ipazs-2.7.2.ipa';
             const packageSize = fs.statSync(packagePath).size;
             const owner = context.repo.owner;
             const repo = context.repo.repo;
@@ -116,16 +117,16 @@ jobs:
             const app = source.apps.find(item => item.bundleIdentifier === 'app.local.ipazs');
             if (!app) throw new Error('ipazs app entry is missing from altstore-source.json');
             app.versions ||= [];
-            let version = app.versions.find(item => item.version === '2.7.0');
+            let version = app.versions.find(item => item.version === '2.7.2');
             const previousVersion = app.versions.find(item => item.version === app.version) || app.versions[0];
             if (!version) {
-              if (!previousVersion) throw new Error('No existing version entry available to create 2.7.0');
-              version = { ...previousVersion, version: '2.7.0' };
+              if (!previousVersion) throw new Error('No existing version entry available to create 2.7.2');
+              version = { ...previousVersion, version: '2.7.2' };
               app.versions.unshift(version);
             }
             const versionDate = new Date().toISOString();
             const versionDescription = [
-              '## ipazs 2.7.0（Build 65）',
+              '## ipazs 2.7.2（Build 66）',
               '',
               '本次版本修复更新页新版签名与安装流程，恢复已验证可用的证书和描述文件选择逻辑。',
               '',
@@ -134,27 +135,27 @@ jobs:
               '• 保留下载 IPA 原有应用身份，避免自动映射 Bundle ID 改变签名目标。',
               '• 签名产物使用独立临时目录，安装前校验目标应用身份。',
               '',
-              '版本：2.7.0（Build 65）',
+              '版本：2.7.2（Build 66）',
               '系统要求：iOS / iPadOS 16.0 或更高版本。',
               'IPA 为未签名安装包，请使用自己的签名工具签名后安装。'
             ].join('\n');
-            version.buildVersion = '65';
-            version.downloadURL = 'https://github.com/xiaoyun1995314/ipazs/releases/download/v2.7.0/ipazs-2.7.0.ipa';
+            version.buildVersion = '66';
+            version.downloadURL = 'https://github.com/xiaoyun1995314/ipazs/releases/download/v2.7.2/ipazs-2.7.2.ipa';
             version.size = packageSize;
             version.date = versionDate;
             version.localizedDescription = versionDescription;
-            app.version = '2.7.0';
+            app.version = '2.7.2';
             app.versionDate = versionDate;
             app.versionDescription = versionDescription;
             app.size = packageSize;
-            source.version = '2.7.0';
+            source.version = '2.7.2';
             source.versionDate = versionDate;
             source.versionDescription = versionDescription;
             source.downloadURL = version.downloadURL;
             source.size = packageSize;
             await github.rest.repos.createOrUpdateFileContents({
               owner, repo, path, branch: 'main', sha: current.data.sha,
-              message: 'chore: sync v2.7.0 IPA size in source catalog',
+              message: 'chore: sync v2.7.2 IPA size in source catalog',
               content: Buffer.from(JSON.stringify(source, null, 2)).toString('base64')
             });
 
@@ -172,7 +173,7 @@ jobs:
               return;
             }
             const fs = require('fs');
-            const packagePath = 'iPadn-iOS/build/ipazs-2.7.0.ipa';
+            const packagePath = 'iPadn-iOS/build/ipazs-2.7.2.ipa';
             const packageSize = fs.statSync(packagePath).size;
             const owner = 'xiaoyun1995314';
             const repo = 'my-source';
@@ -182,25 +183,25 @@ jobs:
             const app = source.apps.find(item => item.bundleID === 'app.local.ipazs');
             if (!app) throw new Error('ipazs entry (bundleID app.local.ipazs) is missing from my-source/appstore.json');
             const versionDate = new Date().toISOString();
-            app.version = '2.7.0';
+            app.version = '2.7.2';
             app.versionDate = versionDate;
             app.size = packageSize;
-            app.downloadURL = 'https://github.com/xiaoyun1995314/ipazs/releases/download/v2.7.0/ipazs-2.7.0.ipa';
+            app.downloadURL = 'https://github.com/xiaoyun1995314/ipazs/releases/download/v2.7.2/ipazs-2.7.2.ipa';
             app.versionDescription = [
-              'ipazs 2.7.0 更新内容（Build 65）',
+              'ipazs 2.7.2 更新内容（Build 66）',
               '',
               '【更新签名与安装】',
               '• 更新页签名使用当前选中的有效证书，并选择兼容的有效描述文件。',
               '• 保留下载 IPA 原有应用身份，避免自动映射 Bundle ID 改变签名目标。',
               '• 签名产物使用独立临时目录，安装前校验目标应用身份。',
               '',
-              '版本：2.7.0（Build 65）',
+              '版本：2.7.2（Build 66）',
               '系统要求：iOS / iPadOS 16.0 或更高版本。',
               'IPA 为未签名安装包，请使用自己的签名工具签名后安装。'
             ].join('\n');
             await github.rest.repos.createOrUpdateFileContents({
               owner, repo, path, branch: 'main', sha: current.data.sha,
-              message: 'chore: publish ipazs 2.7.0 in 訫云 software source',
+              message: 'chore: publish ipazs 2.7.2 in 訫云 software source',
               content: Buffer.from(JSON.stringify(source, null, 2)).toString('base64')
             });
 
