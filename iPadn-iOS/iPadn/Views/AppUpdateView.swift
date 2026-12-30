@@ -338,10 +338,10 @@ struct AppUpdateView: View {
             profileURL: profileURL,
             profileURLsByBundleIDPattern: profilePaths,
             primaryProfileBundleIDPattern: primaryID,
-            bundleIdentifier: mappedBundleIDs[primaryID] ?? primaryID,
             bundleIdentifiersByOriginal: mappedBundleIDs,
             password: match.password,
             sourceName: app.name,
+            bundleIdentifier: mappedBundleIDs[primaryID] ?? primaryID,
             embedProvision: true,
             outputDirectory: signing.signedOutputDirectory
         )
