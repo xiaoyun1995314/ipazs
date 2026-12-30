@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import CryptoKit
 
 /// A newer ipazs release: what changed, and its installation package.
 struct AppUpdateView: View {
@@ -279,18 +280,41 @@ struct AppUpdateView: View {
         Task { @MainActor in
             defer { installing = false }
             do {
-                // Always inspect and sign the exact downloaded IPA, not the installed app.
+                // Validate the downloaded release identity before signing.
                 let app = try await Task.detached(priority: .userInitiated) {
                     try PackageService.inspect(package)
                 }.value
+                let expectedVersion = Self.normalizedReleaseVersion(release.version)
+                guard !expectedVersion.isEmpty,
+                      Self.normalizedReleaseVersion(app.version) == expectedVersion,
+                      app.bundleID == (Bundle.main.bundleIdentifier ?? "") else {
+                    throw UpdateInstallError.unavailable("下载的 IPA 与当前更新版本不一致，已停止安装。")
+                }
+
                 let signedPackage = try await signUpdatePackage(package, app: app)
+                // Re-open the signing output and verify that it is still the requested release.
+                let signedApp = try await Task.detached(priority: .userInitiated) {
+                    try PackageService.inspect(signedPackage, preferInfoPlistName: true)
+                }.value
+                guard Self.normalizedReleaseVersion(signedApp.version) == expectedVersion,
+                      !signedApp.bundleID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                      signedPackage.standardizedFileURL != package.standardizedFileURL,
+                      let signedSize = (try? FileManager.default.attributesOfItem(atPath: signedPackage.path)[.size] as? NSNumber)?.int64Value,
+                      signedSize > 0 else {
+                    throw UpdateInstallError.unavailable("签名产物不是本次下载的新版 IPA，或签名文件无效，已停止安装。")
+                }
+
+                let signedDigest = try await Task.detached(priority: .utility) {
+                    try Self.sha256(of: signedPackage)
+                }.value
                 let job = DownloadJob(
-                    app: StoreApp(id: app.bundleID, name: app.name, bundleID: app.bundleID, version: app.version),
+                    app: StoreApp(id: signedApp.bundleID, name: signedApp.name, bundleID: signedApp.bundleID, version: signedApp.version),
                     status: .completed
                 )
                 let installURL = try await store.installation.automaticInstallURL(
                     job: job,
-                    file: signedPackage
+                    file: signedPackage,
+                    expectedSHA256: signedDigest
                 )
                 let opened = await UIApplication.shared.open(installURL)
                 guard opened else {
@@ -303,6 +327,23 @@ struct AppUpdateView: View {
                 store.errorMessage = error.localizedDescription
             }
         }
+    }
+
+    private static func normalizedReleaseVersion(_ value: String) -> String {
+        value.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: #"^[vV]"#, with: "", options: .regularExpression)
+    }
+
+    private static func sha256(of url: URL) throws -> String {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        var hasher = SHA256()
+        while true {
+            let chunk = try handle.read(upToCount: 1024 * 1024) ?? Data()
+            if chunk.isEmpty { break }
+            hasher.update(data: chunk)
+        }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
     /// Reuses the same certificate, provisioning-profile and signing engine as the Signing page.
