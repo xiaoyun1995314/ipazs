@@ -96,7 +96,7 @@ struct TestFlightDetailView: View {
         if let id = selectedBuild?.buildID, !id.isEmpty { return "Build \(id)" }
         if let b = detail?.buildVersion, !b.isEmpty { return "Build \(b)" }
         if let id = detail?.buildID, !id.isEmpty { return "Build \(id)" }
-        return "TestFlight"
+        return "TF测试"
     }
 
     private var daysRemaining: Int? {
