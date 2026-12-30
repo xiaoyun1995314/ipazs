@@ -433,7 +433,7 @@ struct SigningCertificatesView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.regular)
-                    .frame(width: 74, height: 28, alignment: .center)
+                    .frame(width: 74, height: 32, alignment: .center)
                     .disabled(installingSigned != nil)
                 }
             }
