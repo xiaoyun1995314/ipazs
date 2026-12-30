@@ -558,7 +558,7 @@ struct TFInstallSheet: View {
                 } header: {
                     Text("安装方式")
                 } footer: {
-                    Text("选择一次后会自动记住；TestFlight 安装包自带有效签名，原生安装无需解密或自签。")
+                    Text("选择一次后会自动记住；TF测试 安装包自带有效签名，原生安装无需解密或自签。")
                 }
 
                 if showChannelGuide {
@@ -799,7 +799,7 @@ struct TFAccountSheet: View {
                         VStack(alignment: .leading, spacing: 3) {
                             HStack(spacing: 7) {
                                 Text(verbatim: selectedAppleAccount.map { $0.name.isEmpty ? $0.id : $0.name }
-                                     ?? (model.email.isEmpty ? "TestFlight" : model.email))
+                                     ?? (model.email.isEmpty ? "TF测试" : model.email))
                                     .font(.headline)
                                     .lineLimit(1)
                                 Circle()
@@ -818,7 +818,7 @@ struct TFAccountSheet: View {
                     .padding(.vertical, 4)
 
                     if model.dsidConflict {
-                        InlineIssue(message: AppText.text("检测到账号标识与商店记录不一致，本次 TestFlight 会话已隔离运行，原有账号记录未修改。"))
+                        InlineIssue(message: AppText.text("检测到账号标识与商店记录不一致，本次 TF测试 会话已隔离运行，原有账号记录未修改。"))
                     }
                 }
 
@@ -873,7 +873,7 @@ struct TFAccountSheet: View {
                 } header: {
                     Text("切换账号")
                 } footer: {
-                    Text("共用 iPadn 账号密码；已授权过的账号切换时会自动恢复 TestFlight 会话，无需每次手动登录。")
+                    Text("共用 iPadn 账号密码；已授权过的账号切换时会自动恢复 TF测试 会话，无需每次手动登录。")
                 }
 
                 // Settings & Diagnostics
@@ -927,12 +927,12 @@ struct TFAccountSheet: View {
 
                 if model.isSignedIn || TFSessionStore.hasSession(dsid: selectedAppleAccount?.dsid ?? "", email: model.email) {
                     Section {
-                        Button("清除当前 TestFlight 会话", role: .destructive) {
+                        Button("清除当前 TF测试 会话", role: .destructive) {
                             confirmingSignOut = true
                         }
                         .frame(maxWidth: .infinity)
                     } footer: {
-                        Text("仅清除本账号保存的 TestFlight 会话，不会退出 iPadn 商店账号。")
+                        Text("仅清除本账号保存的 TF测试 会话，不会退出 iPadn 商店账号。")
                     }
                 }
             }
@@ -944,7 +944,7 @@ struct TFAccountSheet: View {
                     Button("完成") { dismiss() }
                 }
             }
-            .actionConfirmation(isPresented: $confirmingSignOut, title: "清除当前 TestFlight 会话？", message: "下次使用此账号访问 TestFlight 时需要重新验证；已下载的安装包会保留。", confirmTitle: "清除会话") {
+            .actionConfirmation(isPresented: $confirmingSignOut, title: "清除当前 TF测试 会话？", message: "下次使用此账号访问 TF测试 时需要重新验证；已下载的安装包会保留。", confirmTitle: "清除会话") {
                 model.clearPersistedSession(storeAccountDsid: selectedAppleAccount?.dsid ?? "")
                 dismiss()
             }
