@@ -285,10 +285,16 @@ info = {"CFBundleDevelopmentRegion": "$(DEVELOPMENT_LANGUAGE)", "CFBundleExecuta
                                                     for name in ALTERNATE_ICONS}},
         "CFBundleIcons~ipad": {"CFBundleAlternateIcons": {name: {"CFBundleIconFiles": [name + "60x60", name + "76x76", name + "83x83"], "UIPrerenderedIcon": False}
                                                          for name in ALTERNATE_ICONS}},
-        "CFBundleDocumentTypes": [{"CFBundleTypeName": "IPA 安装包", "CFBundleTypeRole": "Viewer", "LSHandlerRank": "Alternate",
-                                   "LSItemContentTypes": ["com.apple.itunes.ipa", "public.zip-archive"]}],
-        "UTImportedTypeDeclarations": [{"UTTypeIdentifier": "com.apple.itunes.ipa", "UTTypeDescription": "iOS App Archive",
-                                        "UTTypeConformsTo": ["public.zip-archive"], "UTTypeTagSpecification": {"public.filename-extension": ["ipa"]}}],
+        "CFBundleDocumentTypes": [{"CFBundleTypeName": "应用与插件文件", "CFBundleTypeRole": "Viewer", "LSHandlerRank": "Alternate",
+                                   "LSItemContentTypes": ["com.apple.itunes.ipa", "public.zip-archive", "app.local.ipazs.deb", "app.local.ipazs.dylib"]}],
+        "UTImportedTypeDeclarations": [
+            {"UTTypeIdentifier": "com.apple.itunes.ipa", "UTTypeDescription": "iOS App Archive",
+             "UTTypeConformsTo": ["public.zip-archive"], "UTTypeTagSpecification": {"public.filename-extension": ["ipa"]}},
+            {"UTTypeIdentifier": "app.local.ipazs.deb", "UTTypeDescription": "Debian Package",
+             "UTTypeConformsTo": ["public.data"], "UTTypeTagSpecification": {"public.filename-extension": ["deb"]}},
+            {"UTTypeIdentifier": "app.local.ipazs.dylib", "UTTypeDescription": "Dynamic Library",
+             "UTTypeConformsTo": ["public.data"], "UTTypeTagSpecification": {"public.filename-extension": ["dylib"]}}
+        ],
         "NSAppTransportSecurity": {"NSAllowsLocalNetworking": True,
                                     "NSExceptionDomains": {"127.0.0.1": {"NSExceptionAllowsInsecureHTTPLoads": True}}},
         "NSLocalNetworkUsageDescription": "通过本机回环地址加载签名资源和提供安装包文件，并查找本机的安装服务。",
