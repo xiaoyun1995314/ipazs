@@ -300,9 +300,10 @@ struct AppUpdateView: View {
                 let signedSize = (signedAttributes?[.size] as? NSNumber)?.int64Value ?? 0
                 guard Self.normalizedReleaseVersion(signedApp.version) == expectedVersion,
                       !signedApp.bundleID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                      signedApp.bundleID == (Bundle.main.bundleIdentifier ?? ""),
                       signedPackage.standardizedFileURL != package.standardizedFileURL,
                       signedSize > 0 else {
-                    throw UpdateInstallError.unavailable("签名产物不是本次下载的新版 IPA，或签名文件无效，已停止安装。")
+                    throw UpdateInstallError.unavailable("签名后的新版 IPA 与当前安装应用的标识或版本不一致，已停止安装，避免安装成另一个 APP。")
                 }
 
                 let signedDigest = try await Task.detached(priority: .utility) {
