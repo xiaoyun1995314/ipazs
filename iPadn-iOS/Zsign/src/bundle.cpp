@@ -612,21 +612,33 @@ bool ZBundle::ModifyBundleInfo(const string& strBundleId, const string& strBundl
 		// Localized InfoPlist.strings overrides the root Info.plist on iOS.
 		// Update every existing localization, not only the two Chinese folder names,
 		// otherwise the device language can keep showing the original app name.
-		ZFile::EnumFolder(m_strAppFolder.c_str(), true, NULL, [&](bool bFolder, const string& strPath) {
-			if (!bFolder && ZFile::IsPathSuffix(strPath, ".lproj/InfoPlist.strings")) {
-				jvalue jvInfoStrings;
-				if (jvInfoStrings.read_plist_from_file(strPath.c_str())) {
-					jvInfoStrings["CFBundleName"] = strNewDisplayName;
-					jvInfoStrings["CFBundleDisplayName"] = strNewDisplayName;
-					if (!jvInfoStrings.style_write_plist_to_file(strPath.c_str())) {
-						ZLog::ErrorV(">>> Can't update localized display name: %s\\n", strPath.c_str());
-						return true;
+		ZFile::EnumFolder(m_strAppFolder.c_str(), true,
+			// 只修改主 App 自己的本地化名称。嵌套 .app/.appex/Framework 等
+			// 会独立签名；若在子组件签名后再改其 InfoPlist.strings，
+			// 会使子组件 CodeResources 封印失效，最终 IPA 无法安装。
+			[](bool bFolder, const string& strPath) {
+				if (!bFolder) return false;
+				return ZFile::IsPathSuffix(strPath, ".app")
+					|| ZFile::IsPathSuffix(strPath, ".appex")
+					|| ZFile::IsPathSuffix(strPath, ".framework")
+					|| ZFile::IsPathSuffix(strPath, ".xctest")
+					|| ZFile::IsPathSuffix(strPath, ".bundle");
+			},
+			[&](bool bFolder, const string& strPath) {
+				if (!bFolder && ZFile::IsPathSuffix(strPath, ".lproj/InfoPlist.strings")) {
+					jvalue jvInfoStrings;
+					if (jvInfoStrings.read_plist_from_file(strPath.c_str())) {
+						jvInfoStrings["CFBundleName"] = strNewDisplayName;
+						jvInfoStrings["CFBundleDisplayName"] = strNewDisplayName;
+						if (!jvInfoStrings.style_write_plist_to_file(strPath.c_str())) {
+							ZLog::ErrorV(">>> Can't update localized display name: %s\\n", strPath.c_str());
+							return true;
+						}
+						ZLog::PrintV(">>> Updated localized display name: %s\\n", strPath.c_str());
 					}
-					ZLog::PrintV(">>> Updated localized display name: %s\\n", strPath.c_str());
 				}
-			}
-			return false;
-		});
+				return false;
+			});
 
 #ifdef _WIN32
 		strOldDisplayName = ic.U82A(strOldDisplayName);
