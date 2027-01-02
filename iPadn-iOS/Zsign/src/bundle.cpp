@@ -4,6 +4,95 @@
 #include "macho.h"
 #include "sys/stat.h"
 #include "sys/types.h"
+#include <cstdio>
+
+// 识别需要独立代码签名的 Mach-O 类型。
+// 不依赖 .dylib 后缀，兼容应用包中没有扩展名的动态库/可执行组件。
+static bool IsSignableMachOFileType(uint32_t fileType)
+{
+	switch (fileType) {
+	case MH_EXECUTE:
+	case MH_DYLIB:
+	case MH_BUNDLE:
+	case MH_DYLINKER:
+		return true;
+	default:
+		return false;
+	}
+}
+
+static bool ReadMachOFileType(FILE* fp, uint64_t offset, uint32_t& fileType)
+{
+	if (NULL == fp || offset > (uint64_t)LONG_MAX ||
+		0 != fseek(fp, (long)offset, SEEK_SET)) {
+		return false;
+	}
+
+	uint32_t header[4] = { 0 };
+	if (4 != fread(header, sizeof(uint32_t), 4, fp)) {
+		return false;
+	}
+
+	const uint32_t magic = header[0];
+	if (MH_MAGIC == magic || MH_MAGIC_64 == magic) {
+		fileType = header[3];
+	} else if (MH_CIGAM == magic || MH_CIGAM_64 == magic) {
+		fileType = LE(header[3]);
+	} else {
+		return false;
+	}
+	return IsSignableMachOFileType(fileType);
+}
+
+static bool IsSignableMachOFile(const string& path)
+{
+	FILE* fp = fopen(path.c_str(), "rb");
+	if (NULL == fp) {
+		return false;
+	}
+	uint32_t magic = 0;
+	if (1 != fread(&magic, sizeof(magic), 1, fp)) {
+		fclose(fp);
+		return false;
+	}
+
+	bool signable = false;
+	if (MH_MAGIC == magic || MH_MAGIC_64 == magic ||
+		MH_CIGAM == magic || MH_CIGAM_64 == magic) {
+		uint32_t fileType = 0;
+		signable = ReadMachOFileType(fp, 0, fileType);
+	} else if (FAT_MAGIC == magic || FAT_CIGAM == magic) {
+		uint32_t rawCount = 0;
+		if (0 == fseek(fp, sizeof(uint32_t), SEEK_SET) &&
+			1 == fread(&rawCount, sizeof(rawCount), 1, fp)) {
+			const uint32_t count = FAT_MAGIC == magic ? rawCount : LE(rawCount);
+			// 合法 iOS 通用二进制的架构数量很少；限制上界以避免异常文件造成无效遍历。
+			if (count > 0 && count <= 64) {
+				signable = true;
+				for (uint32_t index = 0; index < count; ++index) {
+					fat_arch arch = { 0 };
+					const long archOffset = (long)sizeof(fat_header) +
+						(long)index * (long)sizeof(fat_arch);
+					if (0 != fseek(fp, archOffset, SEEK_SET) ||
+						1 != fread(&arch, sizeof(arch), 1, fp)) {
+						signable = false;
+						break;
+					}
+					const uint32_t sliceOffset = FAT_MAGIC == magic
+						? arch.offset : LE(arch.offset);
+					uint32_t fileType = 0;
+					if (!ReadMachOFileType(fp, sliceOffset, fileType)) {
+						signable = false;
+						break;
+					}
+				}
+			}
+		}
+	}
+
+	fclose(fp);
+	return signable;
+}
 
 std::set<std::string> ZBundle::s_skipSignPaths;
 
@@ -124,16 +213,32 @@ bool ZBundle::GetObjectsToSign(const string& strFolder, jvalue& jvInfo)
 		return depthA > depthB;
 	});
 	
+	// Bundle 主可执行文件由对应 bundle 节点签名；其余 Mach-O 文件统一作为独立文件签名。
+	// 这样既避免重复签名 bundle 主程序，也能覆盖无 .dylib 后缀的动态库和可执行组件。
+	set<string> bundleExecutables;
+	string rootExecutable = jvInfo["bundle_executable"];
+	if (!rootExecutable.empty()) {
+		bundleExecutables.insert(rootExecutable);
+	}
+
 	for (const string& bundlePath : allBundles) {
 		jvalue jvNode;
 		if (GetSignFolderInfo(bundlePath, jvNode)) {
+			string relativeBundlePath = jvNode["path"];
+			string executableName = jvNode["bundle_executable"];
+			if (!relativeBundlePath.empty() && !executableName.empty()) {
+				bundleExecutables.insert(relativeBundlePath + "/" + executableName);
+			}
 			jvInfo["folders"].push_back(jvNode);
 		}
 	}
-	
+
 	ZFile::EnumFolder(strFolder.c_str(), true, NULL, [&](bool bFolder, const string& strPath) {
-		if (!bFolder && ZFile::IsPathSuffix(strPath, ".dylib")) {
-			jvInfo["files"].push_back(strPath.substr(m_strAppFolder.size() + 1));
+		if (!bFolder && IsSignableMachOFile(strPath)) {
+			string relativePath = strPath.substr(m_strAppFolder.size() + 1);
+			if (bundleExecutables.find(relativePath) == bundleExecutables.end()) {
+				jvInfo["files"].push_back(relativePath);
+			}
 		}
 		return false;
 	});
