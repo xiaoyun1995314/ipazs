@@ -1023,6 +1023,10 @@ struct SigningSignView: View {
     @State private var detail = ""
     @State private var signingLog: [String] = []
     @State private var errorText: String?
+
+    private var signingLogText: String {
+        signingLog.joined(separator: "\n")
+    }
     @State private var resultURL: URL?
     @State private var batchOutputCount = 0
     @State private var installProgress = ""
@@ -1535,26 +1539,42 @@ struct SigningSignView: View {
                 }
             }
             if !signingLog.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        Label("实时执行日志", systemImage: "text.alignleft")
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "waveform.path")
+                            .foregroundStyle(Color.cyan)
+                        Text("实时执行日志")
                             .font(.subheadline.weight(.semibold))
                         Spacer()
                         Text("\(signingLog.count) 条")
                             .font(.caption.monospacedDigit())
                             .foregroundStyle(.secondary)
+                        Button {
+                            UIPasteboard.general.string = signingLogText
+                        } label: {
+                            Label("复制", systemImage: "doc.on.doc")
+                                .font(.caption.weight(.medium))
+                        }
+                        .buttonStyle(.borderless)
+                        ShareLink(item: signingLogText,
+                                  subject: Text("ipazs 签名日志"),
+                                  preview: SharePreview("ipazs 签名日志")) {
+                            Label("分享", systemImage: "square.and.arrow.up")
+                                .font(.caption.weight(.medium))
+                        }
                     }
+                    .foregroundStyle(.primary)
+
                     ScrollView(.vertical) {
-                        LazyVStack(alignment: .leading, spacing: 7) {
-                            ForEach(Array(signingLog.suffix(100).enumerated()), id: \.offset) { index, entry in
-                                HStack(alignment: .top, spacing: 8) {
-                                    Image(systemName: entry.contains("失败") ? "xmark.circle.fill" : (busy && index == signingLog.suffix(100).count - 1 ? "circle.fill" : "checkmark.circle.fill"))
-                                        .font(.caption)
-                                        .foregroundStyle(entry.contains("失败") ? .red : (busy && index == signingLog.suffix(100).count - 1 ? UX.tint : .green))
-                                        .padding(.top, 2)
+                        LazyVStack(alignment: .leading, spacing: 8) {
+                            ForEach(Array(signingLog.suffix(160).enumerated()), id: \.offset) { index, entry in
+                                HStack(alignment: .top, spacing: 9) {
+                                    RoundedRectangle(cornerRadius: 2)
+                                        .fill(entry.contains("失败") ? Color.red : (busy && index == signingLog.suffix(160).count - 1 ? Color.cyan : Color.green))
+                                        .frame(width: 3, height: 15)
                                     Text(verbatim: entry)
                                         .font(.system(.caption, design: .monospaced))
-                                        .foregroundStyle(.primary)
+                                        .foregroundStyle(entry.contains("失败") ? Color.red : Color.primary.opacity(0.92))
                                         .frame(maxWidth: .infinity, alignment: .leading)
                                         .textSelection(.enabled)
                                 }
@@ -1562,9 +1582,30 @@ struct SigningSignView: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .frame(maxHeight: 190)
-                    .padding(10)
-                    .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .frame(maxHeight: 220)
+                    .padding(12)
+                    .background {
+                        RoundedRectangle(cornerRadius: 13, style: .continuous)
+                            .fill(Color(uiColor: .secondarySystemBackground).opacity(0.72))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                    .strokeBorder(Color.cyan.opacity(0.24), lineWidth: 1)
+                            }
+                            .shadow(color: Color.cyan.opacity(0.07), radius: 12, y: 3)
+                    }
+                }
+                .padding(12)
+                .background {
+                    RoundedRectangle(cornerRadius: 17, style: .continuous)
+                        .fill(Color(uiColor: .tertiarySystemBackground).opacity(0.58))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 17, style: .continuous)
+                                .strokeBorder(
+                                    LinearGradient(colors: [Color.cyan.opacity(0.38), Color.blue.opacity(0.12)],
+                                                   startPoint: .topLeading, endPoint: .bottomTrailing),
+                                    lineWidth: 1
+                                )
+                        }
                 }
                 .padding(.vertical, 4)
             }
@@ -1743,6 +1784,11 @@ struct SigningSignView: View {
                         try SigningEngine.bundleIdentifiers(in: target.url)
                     }.value
 
+                    signingLog.append("扫描完成：\(target.name)，发现 \(scannedBundleIDs.count) 个应用组件")
+                    for (index, identifier) in scannedBundleIDs.enumerated() {
+                        signingLog.append("组件 \(index + 1)：\(identifier)")
+                    }
+
                     // 始终用 IPA 内的原始 ID 做组件索引；自定义 ID 只在最终签名映射时覆盖主 App。
                     guard let match = signing.bestSigningMatch(for: scannedBundleIDs),
                           let primaryID = scannedBundleIDs.first,
@@ -1763,6 +1809,13 @@ struct SigningSignView: View {
                         primaryBundleIDOverride: isBatch ? "" : requestedBundleID
                     )
                     let customEntitlementsData = try validatedEntitlementsData(for: primaryProfile)
+                    signingLog.append("使用证书：\(match.certificate.displayName)")
+                    signingLog.append("主应用描述文件：\(primaryProfile.displayName)")
+                    for identifier in scannedBundleIDs {
+                        let mapped = mappedBundleIDs[identifier] ?? identifier
+                        let profileName = match.profiles[identifier]?.displayName ?? "沿用主描述文件"
+                        signingLog.append("签名映射：\(identifier) → \(mapped)；描述文件：\(profileName)")
+                    }
 
                     requests.append(SigningRequest(
                         ipaURL: target.url,
