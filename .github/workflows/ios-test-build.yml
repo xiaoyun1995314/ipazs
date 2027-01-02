@@ -86,3 +86,5 @@ jobs:
 
 # [build-test-2.6.12] Verify strict nested Mach-O signing failure propagation.
 # [build-test-2.6.12] Verify signed IPA swipe actions and centered install button.
+
+# [diagnostic-build] Test merged decrypt and signing component scan fixes.
