@@ -238,9 +238,8 @@ enum FairPlayVerifier {
 
     private struct EnoughData: Error {}
 
-    /// Reads an entry, stopping once `limit` bytes are in memory. Verification
-    /// only needs the header plus the crypt range, so a very large executable
-    /// does not have to be materialised completely.
+    /// Reads a bounded prefix for Mach-O headers and FAT architecture tables.
+    /// Decrypted crypt ranges are measured separately by streaming extraction.
     private static func read(_ archive: Archive, _ entry: Entry, limit: Int) -> Data {
         var data = Data()
         let cappedLimit = max(limit, 64 << 10)
