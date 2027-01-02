@@ -504,19 +504,24 @@ bool ZBundle::ModifyBundleInfo(const string& strBundleId, const string& strBundl
 		jvInfo["CFBundleName"] = strNewDisplayName;
 		jvInfo["CFBundleDisplayName"] = strNewDisplayName;
 
-		jvalue jvInfoStrings;
-		if (jvInfoStrings.read_plist_from_file("%s/zh_CN.lproj/InfoPlist.strings", m_strAppFolder.c_str())) {
-			jvInfoStrings["CFBundleName"] = strNewDisplayName;
-			jvInfoStrings["CFBundleDisplayName"] = strNewDisplayName;
-			jvInfoStrings.style_write_plist_to_file("%s/zh_CN.lproj/InfoPlist.strings", m_strAppFolder.c_str());
-		}
-
-		jvInfoStrings.clear();
-		if (jvInfoStrings.read_plist_from_file("%s/zh-Hans.lproj/InfoPlist.strings", m_strAppFolder.c_str())) {
-			jvInfoStrings["CFBundleName"] = strNewDisplayName;
-			jvInfoStrings["CFBundleDisplayName"] = strNewDisplayName;
-			jvInfoStrings.style_write_plist_to_file("%s/zh-Hans.lproj/InfoPlist.strings", m_strAppFolder.c_str());
-		}
+		// Localized InfoPlist.strings overrides the root Info.plist on iOS.
+		// Update every existing localization, not only the two Chinese folder names,
+		// otherwise the device language can keep showing the original app name.
+		ZFile::EnumFolder(m_strAppFolder.c_str(), true, NULL, [&](bool bFolder, const string& strPath) {
+			if (!bFolder && ZFile::IsPathSuffix(strPath, ".lproj/InfoPlist.strings")) {
+				jvalue jvInfoStrings;
+				if (jvInfoStrings.read_plist_from_file(strPath.c_str())) {
+					jvInfoStrings["CFBundleName"] = strNewDisplayName;
+					jvInfoStrings["CFBundleDisplayName"] = strNewDisplayName;
+					if (!jvInfoStrings.style_write_plist_to_file(strPath.c_str())) {
+						ZLog::ErrorV(">>> Can't update localized display name: %s\\n", strPath.c_str());
+						return true;
+					}
+					ZLog::PrintV(">>> Updated localized display name: %s\\n", strPath.c_str());
+				}
+			}
+			return false;
+		});
 
 #ifdef _WIN32
 		strOldDisplayName = ic.U82A(strOldDisplayName);
