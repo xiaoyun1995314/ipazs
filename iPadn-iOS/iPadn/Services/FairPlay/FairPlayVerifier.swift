@@ -169,6 +169,73 @@ enum FairPlayVerifier {
         return payloadRelativePath.hasSuffix("/" + key)
     }
 
+    private struct RangeMetrics {
+        var byteCount = 0
+        var histogram = [Int](repeating: 0, count: 256)
+        var codeWords = 0
+        private var pending: [UInt8] = []
+
+        mutating func consume(_ data: Data) {
+            for byte in data {
+                histogram[Int(byte)] += 1
+                pending.append(byte)
+                if pending.count == 4 {
+                    let word = UInt32(pending[0])
+                        | (UInt32(pending[1]) << 8)
+                        | (UInt32(pending[2]) << 16)
+                        | (UInt32(pending[3]) << 24)
+                    if word == 0xd65f03c0 || word == 0xd503237f || word == 0xd65f0fff {
+                        codeWords += 1
+                    }
+                    pending.removeAll(keepingCapacity: true)
+                }
+            }
+            byteCount += data.count
+        }
+
+        var entropy: Double {
+            guard byteCount > 0 else { return 0 }
+            let total = Double(byteCount)
+            var value = 0.0
+            for count in histogram where count > 0 {
+                let q = Double(count) / total
+                value -= q * log2(q)
+            }
+            return value
+        }
+    }
+
+    /// Measures a crypt range while streaming the ZIP entry. This deliberately
+    /// avoids materialising hundreds of megabytes for large App Store executables.
+    /// The byte count is the number actually read from the requested range, so a
+    /// truncated entry remains detectable instead of being hidden by a memory cap.
+    private static func measureRange(_ archive: Archive, _ entry: Entry,
+                                     start: Int, length: Int) -> RangeMetrics {
+        var metrics = RangeMetrics()
+        guard start >= 0, length > 0 else { return metrics }
+        let (end, overflow) = start.addingReportingOverflow(length)
+        guard !overflow else { return metrics }
+        var cursor = 0
+        do {
+            _ = try archive.extract(entry, bufferSize: 1 << 16, skipCRC32: true) { chunk in
+                let chunkStart = cursor
+                let chunkEnd = chunkStart + chunk.count
+                let overlapStart = max(start, chunkStart)
+                let overlapEnd = min(end, chunkEnd)
+                if overlapStart < overlapEnd {
+                    let lower = overlapStart - chunkStart
+                    let upper = overlapEnd - chunkStart
+                    metrics.consume(chunk.subdata(in: lower..<upper))
+                }
+                cursor = chunkEnd
+            }
+        } catch {
+            // Preserve the measured prefix. The caller compares byteCount with
+            // the declared cryptsize and reports an incomplete range if needed.
+        }
+        return metrics
+    }
+
     private struct EnoughData: Error {}
 
     /// Reads an entry, stopping once `limit` bytes are in memory. Verification
@@ -201,7 +268,8 @@ enum FairPlayVerifier {
         var remaining = 0
         var failures: [String] = []
         var total: Int64 = 0
-        let maxVerifySliceCap = 256 << 20
+        // Keep the header probe bounded; crypt ranges themselves are streamed below.
+        let maxHeaderProbe = 256 << 20
 
         for entry in archive where entry.type == .file {
             guard entry.uncompressedSize >= 32 else { continue }
@@ -210,21 +278,12 @@ enum FairPlayVerifier {
             if let offsets = fat64ArchOffsets(head),
                let maxOffset = offsets.max(),
                maxOffset >= 0,
-               maxOffset < maxVerifySliceCap,
+               maxOffset < maxHeaderProbe,
                maxOffset + (64 << 10) > head.count {
-                head = read(archive, entry, limit: min(maxOffset + (64 << 10), maxVerifySliceCap))
+                head = read(archive, entry, limit: min(maxOffset + (64 << 10), maxHeaderProbe))
             }
             let inspectedSlices = slices(head)
             guard !inspectedSlices.isEmpty else { continue }
-            let maxNeededU64 = inspectedSlices.map { info -> UInt64 in
-                let (start, startOverflow) = UInt64(max(0, info.sliceOffset))
-                    .addingReportingOverflow(UInt64(max(0, info.cryptoff)))
-                let (end, endOverflow) = start.addingReportingOverflow(UInt64(max(0, info.cryptsize)))
-                return startOverflow || endOverflow ? UInt64.max : end
-            }.max() ?? 0
-            let cappedNeeded = Int(min(maxNeededU64, UInt64(maxVerifySliceCap)))
-            let needed = min(max(64 << 10, cappedNeeded), maxVerifySliceCap)
-            let data = needed <= head.count ? head : read(archive, entry, limit: needed)
             let relative = entry.path.hasPrefix("Payload/")
                 ? String(entry.path.dropFirst("Payload/".count))
                 : entry.path
@@ -239,16 +298,13 @@ enum FairPlayVerifier {
             var sliceIndex = 0
             for info in inspectedSlices {
                 let (rawStart, startOverflow) = info.sliceOffset.addingReportingOverflow(info.cryptoff)
-                let start = startOverflow ? data.count : rawStart
-                let available = (start >= 0 && start <= data.count) ? (data.count - start) : 0
+                let start = startOverflow ? -1 : rawStart
                 let declaredSize = max(0, info.cryptsize)
-                let size = min(declaredSize, available)
+                let metrics = measureRange(archive, entry, start: start, length: declaredSize)
+                let size = metrics.byteCount
                 let rangeComplete = size == declaredSize
-                let crypt = (start >= 0 && start <= data.count && size > 0)
-                    ? data.subdata(in: start..<(start + size))
-                    : Data()
-                let sliceEntropy = entropy(crypt)
-                let sliceWords = codeWords(crypt)
+                let sliceEntropy = metrics.entropy
+                let sliceWords = metrics.codeWords
                 let slicePlausible = expected == nil
                     || sliceEntropy < 7.5
                     || (sliceEntropy < 7.8 && sliceWords >= 8)
